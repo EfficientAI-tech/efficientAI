@@ -24,6 +24,7 @@ export default async function Layout({ children }: LayoutProps<'/docs'>) {
   const options = baseOptions();
   const tree = source.getPageTree();
   const docsRoot = findRootFolder(tree, 'Docs');
+  const sdkRoot = findRootFolder(tree, 'SDK');
   const apiRoot = findRootFolder(tree, 'API Reference');
   const changelogRoot = findRootFolder(tree, 'Changelog');
   const blogRoot = findRootFolder(tree, 'Blogs');
@@ -32,6 +33,11 @@ export default async function Layout({ children }: LayoutProps<'/docs'>) {
       title: 'Docs',
       url: '/docs/quickstart/',
       urls: new Set(docsRoot ? folderUrls(docsRoot) : ['/docs/', '/docs/quickstart/']),
+    },
+    {
+      title: 'SDK',
+      url: '/docs/sdk/',
+      urls: new Set(sdkRoot ? folderUrls(sdkRoot) : ['/docs/sdk/']),
     },
     {
       title: 'API Reference',

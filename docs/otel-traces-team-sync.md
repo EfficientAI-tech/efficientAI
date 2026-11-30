@@ -17,7 +17,7 @@
 | **Workers** | Queue **`traces`** — **mandatory** for default ingest: Docker **`worker-traces`** or **`[WORKER-TRACES]`** from **`eai start-all`** (always spawned; no `--no-traces-worker`) |
 | **Runtime wiring** | Playground + voice WebSocket: `call_short_id`, in-process OTLP export, link/close trace session |
 | **UI** | **Calls** hub (`/observability/calls`): list, detail, waterfall, span-based transcript |
-| **SDK** | `efficientai[otel]` — session API + OTLP export (`src/efficientai/integrations/efficientai_traces/`) |
+| **SDK** | `efficientai-sdk` — session API + OTLP export (`sdks/python/src/efficientai_sdk/`) |
 | **Evaluators** | Trace linked to evaluator results; OTEL correlation API |
 | **Ops** | Readiness checks ClickHouse when `clickhouse.url` is set; CH schema bootstrapped on API startup |
 | **Migrations** | `078` / `084` / `085` trace-related PG (legacy); **`092` drops PG trace tables** → CH required for traces in prod |

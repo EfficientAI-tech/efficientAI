@@ -5,7 +5,7 @@ type DocsActionLinkProps = ComponentPropsWithoutRef<'a'> & {
 };
 
 export function DocsActionLink({ icon, className, children, ...props }: DocsActionLinkProps) {
-  const mergedClassName = ['docs-action-link', className].filter(Boolean).join(' ');
+  const mergedClassName = ['docs-action-link', 'cursor-pointer', className].filter(Boolean).join(' ');
 
   return (
     <a {...props} className={mergedClassName}>

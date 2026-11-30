@@ -1,0 +1,79 @@
+---
+title: Trace a call
+icon: Activity
+description: Record a voice or chat call with the Python SDK so it shows up under Observability.
+---
+
+# Trace a call
+
+Install and verify your key on the [Python SDK](/docs/sdk/) page.
+
+Use this guide when **you** emit spans (no Pipecat/LiveKit helper). For framework bots, start on the matching page instead:
+
+| Stack | Page |
+|---|---|
+| Pipecat | [Pipecat](/docs/sdk/pipecat/) |
+| LiveKit Agents | [LiveKit](/docs/sdk/livekit/) |
+| Custom (this page) | Manual `trace.session` + turn helpers |
+
+Wrap each conversation in a trace session. It opens a trace, tags spans with a six-digit **Call ID**, then flushes and closes when the block ends. Samples use `AsyncEfficientAI`; synchronous code uses `EfficientAI()` with a plain `with`.
+
+## Voice
+
+```python
+from efficientai_sdk import AsyncEfficientAI
+
+efficientai = AsyncEfficientAI()
+
+
+async def handle_call():
+    async with efficientai.trace.session(transport="websocket") as call:
+        while conversation_is_active():
+            with call.turn():
+                with call.stt(model="nova-3", provider="deepgram") as stt:
+                    user_text = await transcribe()
+                    stt.set_transcript(user_text)
+                with call.llm(model="gpt-4o", provider="openai") as llm:
+                    reply = await generate(user_text)
+                    llm.set_output(reply).set_ttfb(first_token_seconds)
+                with call.tts(model="sonic", provider="cartesia") as tts:
+                    await speak(reply)
+                    tts.set_text(reply)
+```
+
+| Detail | Behavior |
+|---|---|
+| `set_ttfb` | Time to first byte/token (seconds); shown on Calls when set |
+| UI label | **Voice** + transport (WebSocket, Web call, or Phone) |
+
+## Chat
+
+```python
+async with efficientai.trace.session(channel="chat") as call:
+    with call.turn():
+        call.user_message(user_text)
+        with call.tool("lookup_order", arguments=args_json) as tool:
+            tool.set_result(result_json)
+        with call.retrieval(source="help-center", query=user_text) as kb:
+            kb.set_documents(len(docs))
+        with call.llm(model="gpt-4o", provider="openai") as llm:
+            llm.set_output(reply).set_ttfb(first_token_seconds)
+```
+
+Record the sent reply with `call.assistant_message(text)` if the model output changes before send. UI label: **Chat** (**HTTP API** or **WebSocket**).
+
+## OpenTelemetry already enabled
+
+| Step | Code |
+|---|---|
+| Once at startup | `efficientai.trace.instrument()` |
+| Other threads during a call | `with call.activate():` |
+
+## When tracing cannot connect
+
+| Symptom | Behavior |
+|---|---|
+| EfficientAI unreachable | Call continues; `call.enabled` is `False`; span helpers no-op |
+| Fail fast (tests) | `session(..., strict=True)` |
+
+One process can run many concurrent sessions; spans follow the current asyncio task.

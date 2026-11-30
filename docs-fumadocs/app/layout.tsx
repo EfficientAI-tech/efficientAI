@@ -21,7 +21,12 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: LayoutProps<'/'>) {
   return (
-    <html lang="en" className={`${plusJakartaSans.className} ${plusJakartaSans.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      className={`${plusJakartaSans.className} ${plusJakartaSans.variable}`}
+      data-scroll-behavior="smooth"
+      suppressHydrationWarning
+    >
       <body className="flex min-h-screen flex-col antialiased">
         <DocsProvider>{children}</DocsProvider>
       </body>

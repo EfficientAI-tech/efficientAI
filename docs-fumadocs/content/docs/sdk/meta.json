@@ -1,0 +1,15 @@
+{
+  "title": "SDK",
+  "icon": "Code",
+  "root": true,
+  "pages": [
+    "index",
+    "---Guides---",
+    "tracing",
+    "simulations",
+    "ci",
+    "---Frameworks---",
+    "pipecat",
+    "livekit"
+  ]
+}

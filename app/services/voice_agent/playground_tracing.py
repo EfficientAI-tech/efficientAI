@@ -36,9 +36,7 @@ def build_pipeline_tracing_kwargs(
         return {}
 
     try:
-        from efficientai.integrations.efficientai_traces.correlation import (
-            span_correlation_attributes,
-        )
+        from efficientai_sdk.tracing.correlation import span_correlation_attributes
         from efficientai.utils.tracing.setup import is_tracing_available, setup_tracing
     except ImportError:
         logger.warning(
@@ -90,7 +88,7 @@ def build_pipeline_tracing_kwargs(
 
 def flush_playground_tracing() -> None:
     try:
-        from efficientai.integrations.efficientai_traces import flush_efficientai_tracing
+        from efficientai_sdk.tracing.otel import flush_efficientai_tracing
 
         flush_efficientai_tracing()
     except ImportError:

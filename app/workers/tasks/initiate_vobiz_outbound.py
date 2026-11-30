@@ -35,9 +35,7 @@ def initiate_vobiz_outbound_call_task(
         row = db.query(CallRecording).filter(CallRecording.id == UUID(call_recording_id)).first()
         sip_headers = None
         if row:
-            from efficientai.integrations.efficientai_traces.correlation import (
-                build_outbound_sip_headers,
-            )
+            from efficientai_sdk.tracing.correlation import build_outbound_sip_headers
 
             sip_headers = build_outbound_sip_headers(
                 call_short_id=row.call_short_id,

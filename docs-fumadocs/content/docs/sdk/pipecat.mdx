@@ -1,0 +1,91 @@
+---
+title: Pipecat
+icon: Radio
+description: Send Pipecat pipeline spans to EfficientAI with one session wrapper and task_kwargs.
+---
+
+# Pipecat
+
+Pipecat emits STT, LLM, and TTS spans when tracing is on. The SDK opens one trace per call, tags those spans with a **Call ID**, and exports to **Observability → Calls**.
+
+Keys and env: [Python SDK](/docs/sdk/).
+
+## Set up the SDK
+
+```bash
+pip install "efficientai-sdk[otel]"
+```
+
+| Item | Value |
+|---|---|
+| Pipecat | Your existing install (e.g. `pipecat-ai[runner,webrtc]`) |
+| `.env` | `EFFICIENTAI_BASE_URL`, `EFFICIENTAI_API_KEY`, `EFFICIENTAI_WORKSPACE_ID` |
+
+## Wire your `bot.py`
+
+Pick **PipelineTask** or **PipelineWorker** below. Do not set a Call ID in `.env`.
+
+```python
+# Top of bot.py — add these imports next to your other Pipecat imports
+from dotenv import load_dotenv
+from efficientai_sdk import AsyncEfficientAI
+from efficientai_sdk.integrations.pipecat import task_kwargs
+from efficientai_sdk.tracing.session import resolve_trace_transport
+
+load_dotenv()
+efficientai = AsyncEfficientAI()
+```
+
+<WirePatternTabs defaultValue="task" groupId="sdk-pipecat-runner">
+
+<WirePatternTabList>
+  <WirePatternTab value="task">PipelineTask</WirePatternTab>
+  <WirePatternTab value="worker">PipelineWorker</WirePatternTab>
+</WirePatternTabList>
+
+<WirePatternPanel value="task">
+
+```python
+async def run_bot(transport, runner_args, pipeline):
+    transport_name = resolve_trace_transport(runner_args, transport)
+
+    # Wrap here: start of this call, before PipelineTask / PipelineRunner
+    async with efficientai.trace.session(transport=transport_name) as call:
+        task = PipelineTask(pipeline, **task_kwargs(call))
+        await PipelineRunner().run(task)
+```
+
+</WirePatternPanel>
+
+<WirePatternPanel value="worker">
+
+```python
+async def run_bot(transport, runner_args):
+    transport_name = resolve_trace_transport(runner_args, transport)
+
+    # Wrap here: start of this call, before you build workers and runner.run()
+    async with efficientai.trace.session(transport=transport_name) as call:
+        worker = PipelineWorker(pipeline, **task_kwargs(call))
+        await runner.add_workers(/* your workers */)
+        await runner.run()
+```
+
+</WirePatternPanel>
+
+</WirePatternTabs>
+
+## Verify
+
+| Step | Action |
+|---|---|
+| 1 | `uv run bot.py` |
+| 2 | Short WebRTC call from the Pipecat client, then hang up |
+| 3 | **Observability → Calls** → refresh → open the new row |
+
+## Common issues
+
+| Problem | What to check |
+|---|---|
+| No rows in Calls | API key and workspace match the UI; refresh after hang-up |
+| Bot runs but no trace | `efficientai-sdk[otel]` installed; env vars set |
+| Wrong transport in UI | `resolve_trace_transport` or explicit `transport=` |

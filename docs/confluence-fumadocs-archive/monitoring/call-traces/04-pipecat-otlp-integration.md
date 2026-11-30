@@ -118,11 +118,11 @@ Our example `bot.py` files already wire this. For your own bot:
 | 5 | `close_trace_session(trace_ctx)` on disconnect | Flush |
 
 ```python
-from efficientai.integrations.efficientai_traces import (
+from efficientai_sdk.integrations.pipecat import setup_pipecat_worker_tracing
+from efficientai_sdk.tracing import (
     close_trace_session,
     ensure_trace_session,
     resolve_trace_transport,
-    setup_pipecat_worker_tracing,
     warn_deployment_trace_env,
 )
 

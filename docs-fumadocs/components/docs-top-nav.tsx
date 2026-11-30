@@ -45,8 +45,8 @@ export function DocsTopNav({ tabs }: { tabs: DocsTopNavTab[] }) {
         </div>
 
         <nav className="docs-top-nav-tabs hidden min-w-0 flex-1 items-center gap-6 lg:flex">
-          {tabs.map((tab, idx) => (
-            <TabLink key={idx} href={tab.url} active={isLayoutTabActive(tab, pathname)}>
+          {tabs.map((tab) => (
+            <TabLink key={tab.url} href={tab.url} active={isLayoutTabActive(tab, pathname)}>
               {tab.title}
             </TabLink>
           ))}
@@ -59,8 +59,8 @@ export function DocsTopNav({ tabs }: { tabs: DocsTopNavTab[] }) {
 
       <div data-header-tabs="" className="docs-glass-nav mt-2 h-10 overflow-x-auto rounded-xl border px-4 lg:hidden">
         <div className="flex h-full items-end gap-5">
-          {tabs.map((tab, idx) => (
-            <TabLink key={idx} href={tab.url} active={isLayoutTabActive(tab, pathname)}>
+          {tabs.map((tab) => (
+            <TabLink key={tab.url} href={tab.url} active={isLayoutTabActive(tab, pathname)}>
               {tab.title}
             </TabLink>
           ))}

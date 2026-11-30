@@ -6,11 +6,14 @@ description: Start an EfficientAI suite from code or GitHub Actions and fail the
 
 # Run simulations in CI
 
-Use the Python SDK to run a suite on every pull request. The job exits non-zero when the pass rate is below the threshold you set.
+Run a suite from code or GitHub Actions. The job fails when the pass rate is below your threshold.
 
-Install and configure the client first: [Python SDK](/docs/integrations/python-sdk/).
+Install and env: [Python SDK](/docs/sdk/).
 
-The API key must be allowed to run suites and read their results in that workspace. Org admins, and API keys that are not tied to a user, already can. A key tied to a member needs both `sim.manage` and `sim.view` in that member's role.
+| API key type | Needs |
+|---|---|
+| Org admin or non-user key | Can run suites and read results |
+| Member-scoped key | Role grants `sim.manage` and `sim.view` |
 
 ## From code
 

@@ -7,6 +7,8 @@ import { createRelativeLink } from 'fumadocs-ui/mdx';
 import { ContributorsTocFooter } from '@/components/contributors';
 import { OpenAPIPage } from '@/components/api-page';
 import { CopyPageMarkdown } from '@/components/copy-page-markdown';
+import { CopyAgentPromptButton } from '@/components/copy-agent-prompt-button';
+import { resolveSdkAgentPromptId } from '@/lib/resolve-sdk-agent-prompt';
 import { readDocPageMarkdown } from '@/lib/read-page-markdown';
 import { CommunityContactFooter } from '@/components/community-contact-footer';
 import type { ComponentPropsWithoutRef, ComponentType } from 'react';
@@ -56,6 +58,7 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
       : null;
   const pageMarkdown =
     !markdownPath && !isEnterprisePage ? readDocPageMarkdown(page.slugs) : null;
+  const agentPromptId = resolveSdkAgentPromptId(page.slugs);
   const showToc = !isEnterprisePage;
   const toc = showToc ? pageData.toc : undefined;
   const full = isEnterprisePage ? false : Boolean(pageData.full);
@@ -82,9 +85,12 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
     >
       <DocsBody className={isEnterprisePage ? 'enterprise-doc' : undefined}>
         <div className={isEnterprisePage ? 'enterprise-doc-shell' : undefined}>
-          {markdownPath || pageMarkdown ? (
-            <div className="not-prose mb-4 flex justify-end">
-              <CopyPageMarkdown mdPath={markdownPath ?? undefined} markdown={pageMarkdown} />
+          {agentPromptId || markdownPath || pageMarkdown ? (
+            <div className="not-prose mb-4 flex justify-end gap-3">
+              {agentPromptId ? <CopyAgentPromptButton id={agentPromptId} /> : null}
+              {markdownPath || pageMarkdown ? (
+                <CopyPageMarkdown mdPath={markdownPath ?? undefined} markdown={pageMarkdown} />
+              ) : null}
             </div>
           ) : null}
           <MDX

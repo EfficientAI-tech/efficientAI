@@ -1,0 +1,70 @@
+---
+title: v1.9.1
+description: Release notes for v1.9.1.
+---
+
+# v1.9.1
+
+Released Nov 23, 2026. [View on GitHub](https://github.com/EfficientAI-tech/efficientAI/releases/tag/v1.9.1).
+
+Primary pull request: [#146](https://github.com/EfficientAI-tech/efficientAI/pull/146) by [@MSami625](https://github.com/MSami625).
+
+## What changed
+
+**Branch theme (`ui/platform-revamp`):** Platform UI polish plus a pre-prod **Evaluation Results → Dashboard** that scales on `dashboard-ops` and paginated runs—not full-list loads per tile.
+
+### Platform & shell (same branch)
+- **App layout / sidebar:** Collapsible desktop nav, cleaner section structure, workspace-aware links; settings entry points normalized under `/settings/*`.
+- **Prompts area:** Dedicated layout + tab bar; walkthrough/link updates across related pages so navigation matches the new structure.
+- **Results hub chrome:** Gold scope/filter bar (agent · suite · scenario · date · playground), dashboard settings portaled into the Runs toolbar, fixed Evaluation Results title.
+
+### Backend
+- `GET /api/v1/evaluator-results/dashboard-ops` (scoped aggregates, Redis cache, daily rollups for cost/tools/runs/scores/agents).
+- List query fixes: usage headline on model drill respects agent/suite/scenario; chart run-days honor dashboard `tz`; scoped playground IDs for usage rollups; judge/shared usage split by evaluator in share buckets; safer tool-call JSONB filters + `has_tool_calls`.
+
+### Frontend — Evals Results dashboard
+- Customizable grid (reorder, chart types, add/hide, localStorage layout): **Agents** (was Metric usage; merges old Total calls), Tools, completion/duration/scenario tiles, usage/cost views.
+- Drill-downs to real data: Usage (USD/INR), Tools (calls vs failures), **Agents** (agents + total runs headline), widget details with paginated runs.
+- **Run-insight drill:** One connected card—filters → breakdown → run list; scenario rows act as filters (toggle clear); metric drill scenario list clickable.
+- Insight registry + lazy drill host so new insight types stay additive.
+- Prod path is live ops only; `resultsDashboardSample.ts` kept on disk for local dev, not wired in the app.
+
+### Call imports (schema / CSV map UI + parse)
+- **Explicit “skip column”** for unmapped headers so imports don’t fail on stray columns; all unmapped columns must be mapped or marked skipped before save.
+- **Required parameters:** Per-schema “required on import” (with clearer copy); rows with blank required fields are **skipped** with persisted `source_row_skips`, not imported silently.
+- Clearer API/UI errors when every row is skipped or mapping is incomplete.
+
+### Also in this branch (post–dashboard slice, concise)
+- Tool drill day bounds aligned to chart timezone; empty tool drills fixed vs chart counts.
+- React Query keys for scenario metric means include suite/scenario scope.
+- TypeScript/build fixes on chart `sortKey`; API 500 fix on usage enrichment share-key tuple.
+- Tests: `dashboard_ops`, tool query, usage enrichment, bucket context, call-import parse/skip routes.
+
+---
+
+## Why
+
+One results surface for volume, duration, scenarios, metrics, usage, and tools under one date scope, with drills that scale (ops + 20/page lists). Sidebar/routing cleanup reduces friction across the rest of the app while this ships. Import mapping is stricter but predictable: skip columns you don’t need, skip rows that fail required fields.
+
+---
+
+## How to test
+
+**Shell:** Collapse/expand sidebar; open Settings and Prompts from new paths; spot-check a few old bookmarks redirect correctly.
+
+**Results hub:** Scope bar on Dashboard + Runs; date range + all time; playground.
+
+**Dashboard grid:** Drag, chart types, add/reset layout; open drills (Usage, Tools, **Agents**, duration/scenarios/agent widgets); confirm Agents shows agent count + total runs; scenario filter updates run list in one card.
+
+**Runs:** Open a run from any drill → result detail.
+
+**Call imports:** Map CSV—skip an unmapped column; map a required param and import rows with blanks → skipped rows reported, good rows import.
+
+`cd frontend && npm run build`
+
+---
+
+## Contributors
+
+- [@MSami625](https://github.com/MSami625)
+

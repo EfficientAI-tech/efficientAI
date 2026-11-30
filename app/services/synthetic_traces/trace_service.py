@@ -1133,7 +1133,7 @@ def build_otlp_setup_info(
         'pip install "efficientai-sdk[otel] @ '
         'git+https://github.com/EfficientAI-tech/efficientAI.git#subdirectory=sdks/python"'
     )
-    docs_url = "https://docs.efficientai.cloud/docs/integrations/python-sdk/"
+    docs_url = "https://docs.efficientai.cloud/docs/sdk/"
     env_block = "\n".join(
         [
             "# Save as .env next to your voice agent (Pipecat, LiveKit worker, custom, etc.).",

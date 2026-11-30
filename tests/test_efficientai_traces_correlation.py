@@ -1,6 +1,6 @@
 """Tests for EfficientAI trace correlation helpers."""
 
-from efficientai.integrations.efficientai_traces.correlation import (
+from efficientai_sdk.tracing.correlation import (
     build_outbound_sip_headers,
     extract_call_short_id,
     format_plivo_sip_headers,
@@ -69,7 +69,7 @@ def test_span_correlation_attributes_includes_workspace_id():
 
 
 def test_parse_trace_handshake_full_and_legacy():
-    from efficientai.integrations.efficientai_traces.handshake import parse_trace_handshake
+    from efficientai_sdk.tracing.handshake import parse_trace_handshake
 
     full = parse_trace_handshake(
         {

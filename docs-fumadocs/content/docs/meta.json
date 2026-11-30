@@ -2,6 +2,7 @@
   "title": "EfficientAI Docs",
   "pages": [
     "(docs)",
+    "sdk",
     "api-reference",
     "enterprise",
     "changelog",
