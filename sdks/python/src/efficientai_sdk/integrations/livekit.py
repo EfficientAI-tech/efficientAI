@@ -16,8 +16,9 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from contextlib import AbstractAsyncContextManager
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, AsyncContextManager, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from efficientai_sdk.tracing.handshake import parse_trace_handshake
 
@@ -75,7 +76,7 @@ class _LiveKitTraceSession:
     def __init__(
         self,
         client: AsyncEfficientAI,
-        session_cm: AsyncContextManager[CallTrace],
+        session_cm: AbstractAsyncContextManager[CallTrace],
         *,
         instrument: bool,
     ) -> None:
