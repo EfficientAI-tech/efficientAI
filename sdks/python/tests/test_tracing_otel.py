@@ -7,45 +7,15 @@ from __future__ import annotations
 import subprocess
 import sys
 import textwrap
-from collections.abc import Iterator, Sequence
 from typing import Any
 
 import pytest
 from opentelemetry import trace
-from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
-from opentelemetry.sdk.trace.export import SpanExportResult
+from opentelemetry.sdk.trace import TracerProvider
 
 from efficientai_sdk.integrations import pipecat
 from efficientai_sdk.tracing import otel
-
-
-class FakeOTLPExporter:
-    """Stands in for OTLPSpanExporter: records headers and exported spans."""
-
-    instances: list[FakeOTLPExporter] = []  # noqa: RUF012
-
-    def __init__(self, *, endpoint: str, headers: dict[str, str]) -> None:
-        self.endpoint = endpoint
-        self.headers = headers
-        self.spans: list[ReadableSpan] = []
-        FakeOTLPExporter.instances.append(self)
-
-    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
-        self.spans.extend(spans)
-        return SpanExportResult.SUCCESS
-
-    def shutdown(self) -> None:
-        return
-
-    def force_flush(self, timeout_millis: int = 30000) -> bool:
-        return True
-
-
-@pytest.fixture(autouse=True)
-def fake_exporter(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    FakeOTLPExporter.instances = []
-    monkeypatch.setattr(otel, "OTLPSpanExporter", FakeOTLPExporter)
-    yield
+from tests.fake_otlp import FakeOTLPExporter
 
 
 def latest() -> FakeOTLPExporter:

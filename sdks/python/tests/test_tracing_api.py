@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Sequence
 from typing import Any
 
 import httpx
@@ -10,7 +9,6 @@ import pytest
 import respx
 from opentelemetry import trace
 from opentelemetry.sdk.trace import ReadableSpan
-from opentelemetry.sdk.trace.export import SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
@@ -19,36 +17,12 @@ from efficientai_sdk.integrations import pipecat
 from efficientai_sdk.tracing import (
     TraceSessionError,
     get_call_attributes,
-    otel,
     setup_worker_tracing,
 )
+from tests.fake_otlp import FakeOTLPExporter
 
 BASE = "http://eai.test"
 SESSIONS = f"{BASE}/api/v1/observability/traces/sessions"
-
-
-class FakeOTLPExporter:
-    instances: list[FakeOTLPExporter] = []  # noqa: RUF012
-
-    def __init__(self, *, endpoint: str, headers: dict[str, str]) -> None:
-        self.endpoint = endpoint
-        self.headers = headers
-        FakeOTLPExporter.instances.append(self)
-
-    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
-        return SpanExportResult.SUCCESS
-
-    def shutdown(self) -> None:
-        return
-
-    def force_flush(self, timeout_millis: int = 30000) -> bool:
-        return True
-
-
-@pytest.fixture(autouse=True)
-def fake_exporter(monkeypatch: pytest.MonkeyPatch) -> None:
-    FakeOTLPExporter.instances = []
-    monkeypatch.setattr(otel, "OTLPSpanExporter", FakeOTLPExporter)
 
 
 def session_json(call_short_id: str = "482931", **extra: Any) -> dict[str, Any]:
