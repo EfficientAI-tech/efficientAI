@@ -120,4 +120,8 @@ def trace_session(
     if agent_id is not None:
         session_kw["agent_id"] = agent_id
 
-    return _LiveKitTraceSession(client, client.trace.session(**session_kw), instrument=instrument)
+    return _LiveKitTraceSession(
+        client,
+        client.trace.session(**session_kw),
+        instrument=instrument,
+    )

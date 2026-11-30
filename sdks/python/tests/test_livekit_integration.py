@@ -30,7 +30,10 @@ def async_client() -> AsyncEfficientAI:
 def test_job_handshake_from_metadata_json() -> None:
     ctx = SimpleNamespace(
         job=SimpleNamespace(
-            metadata='{"type": "efficientai_trace_handshake", "call_short_id": "611725", "workspace_id": "ws-1"}'
+            metadata=(
+                '{"type": "efficientai_trace_handshake",'
+                ' "call_short_id": "611725", "workspace_id": "ws-1"}'
+            )
         )
     )
     parsed = livekit.job_handshake(ctx)
@@ -56,7 +59,10 @@ async def test_trace_session_uses_job_handshake() -> None:
     # Platform-owned test call — handshake supplies call id; no new session POST.
     ctx = SimpleNamespace(
         job=SimpleNamespace(
-            metadata='{"type": "efficientai_trace_handshake", "call_short_id": "482931", "workspace_id": "ws-1"}'
+            metadata=(
+                '{"type": "efficientai_trace_handshake",'
+                ' "call_short_id": "482931", "workspace_id": "ws-1"}'
+            )
         )
     )
     client = async_client()
