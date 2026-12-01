@@ -812,6 +812,20 @@ async def carrier_media_websocket(websocket: WebSocket):
                         reason=f"No API key is configured for the attacker model ({override_provider}).",
                     )
                     return
+                llm_endpoint_url = context.llm_endpoint_url
+                llm_base_url = context.llm_base_url
+                if override_provider and override_model:
+                    from app.services.telephony.vobiz_agent_context import resolve_llm_urls_for_provider
+
+                    try:
+                        llm_endpoint_url, llm_base_url = resolve_llm_urls_for_provider(
+                            db,
+                            UUID(session.organization_id),
+                            ModelProvider(override_provider),
+                            credential_id=credential_id,
+                        )
+                    except ValueError:
+                        pass
                 await run_voice_bundle_fastapi(
                     websocket,
                     run_params.system_instruction,
@@ -827,8 +841,8 @@ async def carrier_media_websocket(websocket: WebSocket):
                     stt_elevenlabs_api_base_url=context.stt_elevenlabs_api_base_url,
                     tts_elevenlabs_api_base_url=context.tts_elevenlabs_api_base_url,
                     llm_api_key=llm_api_key,
-                    llm_endpoint_url=context.llm_endpoint_url,
-                    llm_base_url=context.llm_base_url,
+                    llm_endpoint_url=llm_endpoint_url,
+                    llm_base_url=llm_base_url,
                     serializer=serializer,
                     telephony_mode=True,
                     call_short_id=call_short_id,
