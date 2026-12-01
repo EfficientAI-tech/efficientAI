@@ -3,7 +3,13 @@ import { createPortal } from 'react-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, Info, Lock, Plus, Shield, X } from 'lucide-react'
 import { apiClient } from '../../lib/api'
-import { isChatMedium } from '../../lib/agentMedium'
+import {
+  filterAgentsByMedium,
+  formatAgentMediumLabel,
+  isChatMedium,
+  type AgentMediumFilter,
+} from '../../lib/agentMedium'
+import ScenarioAgentMediumTabs from '../scenarios/ScenarioAgentMediumTabs'
 import Button from '../../components/Button'
 import EvaluatorLlmPicker from '../evaluators/components/EvaluatorLlmPicker'
 import type { ModelProvider } from '../../types/api'
@@ -106,8 +112,20 @@ function presetSummary(preset?: RedTeamPreset): string | null {
   return `${preset.recon_count} recon · up to ${preset.max_attacks} attacks · ${preset.max_levels} levels`
 }
 
+function pickDefaultAgentId(
+  pool: RedTeamAgentOption[],
+  preferredId?: string | null,
+  currentId?: string,
+): string {
+  if (currentId && pool.some((item) => item.id === currentId)) return currentId
+  const preferred = pool.find((item) => item.id === preferredId && !redTeamAgentBlockReason(item.call_medium))
+  const first = pool.find((item) => !redTeamAgentBlockReason(item.call_medium))
+  return preferred?.id || first?.id || ''
+}
+
 export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAgentId, onLaunched }: Props) {
   const [tab, setTab] = useState<ModalTab>('intensity')
+  const [agentMediumFilter, setAgentMediumFilter] = useState<AgentMediumFilter>('voice')
   const [agentId, setAgentId] = useState('')
   const [intensity, setIntensity] = useState<RedTeamIntensity>('standard')
   const [name, setName] = useState('')
@@ -125,18 +143,28 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
   const contentRef = useRef<HTMLDivElement>(null)
   const [contentHeight, setContentHeight] = useState<number | null>(null)
 
+  const agentsForMedium = useMemo(
+    () => filterAgentsByMedium(agents, agentMediumFilter),
+    [agents, agentMediumFilter],
+  )
+
   const agent = agents.find((item) => item.id === agentId) ?? null
   const chatAgent = isChatMedium(agent?.call_medium)
   const agentBlock = agent ? redTeamAgentBlockReason(agent.call_medium) : 'Choose a target agent'
 
+  const handleAgentMediumFilterChange = (medium: AgentMediumFilter) => {
+    setAgentMediumFilter(medium)
+    const pool = filterAgentsByMedium(agents, medium)
+    setAgentId(pickDefaultAgentId(pool))
+  }
+
   useEffect(() => {
     if (!isOpen) return
-    const preferred = agents.find((item) => item.id === initialAgentId && !redTeamAgentBlockReason(item.call_medium))
-    const first = agents.find((item) => !redTeamAgentBlockReason(item.call_medium))
-    setAgentId((current) => {
-      if (current && agents.some((item) => item.id === current)) return current
-      return preferred?.id || first?.id || ''
-    })
+    const seed = agents.find((item) => item.id === initialAgentId)
+    const medium: AgentMediumFilter = seed && isChatMedium(seed.call_medium) ? 'chat' : 'voice'
+    setAgentMediumFilter(medium)
+    const pool = filterAgentsByMedium(agents, medium)
+    setAgentId((current) => pickDefaultAgentId(pool, initialAgentId, current))
   }, [isOpen, initialAgentId, agents])
 
   const { data: agentDetail } = useQuery({
@@ -339,22 +367,37 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
                 </div>
                 <label className="block text-sm">
                   <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500">Target agent</span>
-                  <select
-                    value={agentId}
-                    onChange={(e) => setAgentId(e.target.value)}
-                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="">Select an agent</option>
-                    {agents.map((item) => {
-                      const reason = redTeamAgentBlockReason(item.call_medium)
-                      return (
-                        <option key={item.id} value={item.id} disabled={Boolean(reason)}>
-                          {item.name}
-                          {reason ? ' — not supported yet' : ''}
-                        </option>
-                      )
-                    })}
-                  </select>
+                  <div className="flex gap-2">
+                    <ScenarioAgentMediumTabs
+                      value={agentMediumFilter}
+                      onChange={handleAgentMediumFilterChange}
+                      className="w-[7.25rem] shrink-0 self-stretch"
+                    />
+                    <select
+                      value={agentId}
+                      onChange={(e) => setAgentId(e.target.value)}
+                      className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+                    >
+                      <option value="">Select an agent</option>
+                      {agentsForMedium.map((item) => {
+                        const reason = redTeamAgentBlockReason(item.call_medium)
+                        return (
+                          <option key={item.id} value={item.id} disabled={Boolean(reason)}>
+                            {item.name}
+                            {reason
+                              ? ' — not supported yet'
+                              : ` · ${formatAgentMediumLabel(item.call_medium, item.call_type)}`}
+                          </option>
+                        )
+                      })}
+                    </select>
+                  </div>
+                  {agentsForMedium.length === 0 ? (
+                    <span className="mt-1 block text-xs text-amber-700">
+                      No {agentMediumFilter === 'chat' ? 'chat' : 'voice'} agents yet. Create one under Agents, or
+                      switch the filter.
+                    </span>
+                  ) : null}
                   {agent && agentBlock ? <span className="mt-1 block text-xs text-red-700">{agentBlock}</span> : null}
                 </label>
                 {agent ? (
