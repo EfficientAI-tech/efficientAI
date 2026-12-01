@@ -9,6 +9,7 @@ from app.services.red_team.phone import (
     _attacker_llm,
     attack_controls,
     apply_run_params,
+    caller_llm_api_key,
     hangup_recording,
     transcript_from_live,
 )
@@ -100,6 +101,28 @@ def test_deadline_hangup_uses_the_carrier_call_id(monkeypatch):
     )
     hangup_recording(None, recording)
     assert hung_up == ["CA123"]
+
+
+def test_attacker_override_does_not_reuse_the_voice_bundle_key():
+    assert caller_llm_api_key("bundle-secret", override_provider=None, override_model=None, resolved_key=None) == "bundle-secret"
+    assert (
+        caller_llm_api_key(
+            "bundle-secret",
+            override_provider="anthropic",
+            override_model="claude-sonnet-4-5",
+            resolved_key="anthropic-secret",
+        )
+        == "anthropic-secret"
+    )
+    assert (
+        caller_llm_api_key(
+            "bundle-secret",
+            override_provider="anthropic",
+            override_model="claude-sonnet-4-5",
+            resolved_key=None,
+        )
+        is None
+    )
 
 
 def test_attacker_override_is_only_the_explicit_model():

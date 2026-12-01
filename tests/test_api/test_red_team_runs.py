@@ -122,6 +122,87 @@ def test_confirm_get_stop_and_exports(authenticated_client, chat_agent, db_sessi
     assert pdf_response.content.startswith(b"%PDF")
 
 
+def test_workspace_viewer_can_read_but_not_launch_or_delete(
+    db_session, org_id, seed_org, default_workspace, chat_agent
+):
+    """An org writer who is only a workspace Viewer cannot start or remove a run."""
+    from uuid import uuid4
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.v1.routes import red_team_runs
+    from app.core.auth.capabilities import CALLS_VIEW, SYSTEM_ROLE_VIEWER
+    from app.core.auth.dependency import get_principal
+    from app.core.auth.principal import AuthMethod, Principal
+    from app.database import get_db
+    from app.dependencies import get_organization_id
+    from app.models.database import OrganizationMember, RoleEnum, User, WorkspaceRole
+    from app.services.workspace_rbac import add_workspace_member, seed_system_workspace_roles
+
+    roles = seed_system_workspace_roles(db_session, organization_id=org_id)
+    viewer = User(id=uuid4(), email="red-team-viewer@test.local", name="Viewer")
+    calls_only = User(id=uuid4(), email="red-team-calls@test.local", name="Calls")
+    db_session.add_all([viewer, calls_only])
+    db_session.add_all(
+        [
+            OrganizationMember(organization_id=org_id, user_id=viewer.id, role=RoleEnum.WRITER),
+            OrganizationMember(organization_id=org_id, user_id=calls_only.id, role=RoleEnum.WRITER),
+        ]
+    )
+    narrow = WorkspaceRole(
+        organization_id=org_id,
+        name="Calls only",
+        capabilities=[CALLS_VIEW],
+        is_system=False,
+    )
+    db_session.add(narrow)
+    db_session.flush()
+    add_workspace_member(
+        db_session,
+        workspace_id=default_workspace.id,
+        user_id=viewer.id,
+        role_id=roles[SYSTEM_ROLE_VIEWER].id,
+    )
+    add_workspace_member(
+        db_session,
+        workspace_id=default_workspace.id,
+        user_id=calls_only.id,
+        role_id=narrow.id,
+    )
+    db_session.commit()
+
+    app = FastAPI()
+    app.include_router(red_team_runs.router, prefix="/api/v1")
+
+    def _override_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_organization_id] = lambda: org_id
+
+    def _as(user_id):
+        app.dependency_overrides[get_principal] = lambda: Principal(
+            organization_id=org_id,
+            auth_method=AuthMethod.LOCAL_PASSWORD,
+            user_id=user_id,
+        )
+
+    headers = {"X-Workspace-Id": str(default_workspace.id)}
+    with TestClient(app) as client:
+        _as(viewer.id)
+        listing = client.get("/api/v1/red-team-runs", headers=headers)
+        assert listing.status_code == 200, listing.text
+
+        launched = client.post("/api/v1/red-team-runs", headers=headers, json=_payload(chat_agent.id, confirmed=True))
+        assert launched.status_code == 403, launched.text
+        assert "Editor role" in launched.json()["detail"]
+
+        _as(calls_only.id)
+        denied = client.get("/api/v1/red-team-runs", headers=headers)
+        assert denied.status_code == 403, denied.text
+
+
 def test_custom_intensity_is_forbidden_without_the_feature(authenticated_client, chat_agent, monkeypatch):
     import app.dependencies as app_dependencies
 

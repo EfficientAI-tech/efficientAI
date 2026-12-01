@@ -197,6 +197,19 @@ def start_outbound_call(
     return call_short_id
 
 
+def caller_llm_api_key(
+    bundle_key: Optional[str],
+    *,
+    override_provider: Optional[str],
+    override_model: Optional[str],
+    resolved_key: Optional[str],
+) -> Optional[str]:
+    """An attacker-model override must not reuse the voice bundle's API key."""
+    if (override_provider or "").strip() and (override_model or "").strip():
+        return (resolved_key or "").strip() or None
+    return bundle_key
+
+
 def _attacker_llm(run: RedTeamRun) -> dict[str, str]:
     """Explicit launch-form attacker override. Absent means the voice bundle LLM speaks."""
     provider = (run.attacker_llm_provider or "").strip()

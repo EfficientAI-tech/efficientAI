@@ -760,9 +760,10 @@ async def carrier_media_websocket(websocket: WebSocket):
                 from app.services.voice_agent.call_silence_hangup import resolve_agent_silence_hangup_secs
 
                 hangup_secs = resolve_agent_silence_hangup_secs(context.agent)
-                llm_api_key = context.llm_api_key
                 override_provider = (red_team.get("llm_provider") or "").strip().lower() if red_team else ""
-                if override_provider and (red_team.get("llm_model") or "").strip():
+                override_model = (red_team.get("llm_model") or "").strip() if red_team else ""
+                resolved_key = None
+                if override_provider and override_model:
                     from app.models.enums import ModelProvider
                     from app.services.credentials.resolver import resolve_decrypted_api_key_for_model_provider
 
@@ -774,8 +775,20 @@ async def carrier_media_websocket(websocket: WebSocket):
                         )
                     except ValueError:
                         resolved_key = None
-                    if resolved_key:
-                        llm_api_key = resolved_key
+                from app.services.red_team.phone import caller_llm_api_key
+
+                llm_api_key = caller_llm_api_key(
+                    context.llm_api_key,
+                    override_provider=override_provider,
+                    override_model=override_model,
+                    resolved_key=resolved_key,
+                )
+                if override_provider and override_model and not llm_api_key:
+                    await websocket.close(
+                        code=1011,
+                        reason=f"No API key is configured for the attacker model ({override_provider}).",
+                    )
+                    return
                 await run_voice_bundle_fastapi(
                     websocket,
                     run_params.system_instruction,
