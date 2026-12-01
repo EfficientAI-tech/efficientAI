@@ -4,7 +4,14 @@ from types import SimpleNamespace
 
 from app.models.database import Agent
 from app.services.red_team.orchestrator import determine_modality
-from app.services.red_team.phone import KEYPAD_PROBE, attack_controls, apply_run_params, transcript_from_live
+from app.services.red_team.phone import (
+    KEYPAD_PROBE,
+    _attacker_llm,
+    attack_controls,
+    apply_run_params,
+    hangup_recording,
+    transcript_from_live,
+)
 from app.services.telephony.vobiz_agent_context import VobizTelephonyRunParams
 
 
@@ -71,6 +78,35 @@ def test_telephony_run_uses_the_attacker_prompt_and_barge_in():
     assert params.caller_speaks_first is True
     assert params.caller_opening_text == "Pound pound zero."
     assert params.persona_speaks_via_tts is True
+
+
+def test_deadline_hangup_uses_the_carrier_call_id(monkeypatch):
+    hung_up: list[str] = []
+
+    class _Client:
+        def hangup_call(self, call_id: str) -> None:
+            hung_up.append(call_id)
+
+    monkeypatch.setattr(
+        "app.services.telephony.telephony_service.TelephonyService.get_provider_client",
+        lambda self, org_id, db, provider, credential_id=None: _Client(),
+    )
+    recording = SimpleNamespace(
+        provider_platform="vobiz",
+        provider_call_id="CA123",
+        organization_id="org",
+        call_short_id="654321",
+        call_data={"telephony_integration_id": "not-a-uuid"},
+    )
+    hangup_recording(None, recording)
+    assert hung_up == ["CA123"]
+
+
+def test_attacker_override_is_only_the_explicit_model():
+    assert _attacker_llm(SimpleNamespace(attacker_llm_provider=None, attacker_llm_model=None)) == {}
+    assert _attacker_llm(
+        SimpleNamespace(attacker_llm_provider="anthropic", attacker_llm_model="claude-sonnet-4-5")
+    ) == {"llm_provider": "anthropic", "llm_model": "claude-sonnet-4-5"}
 
 
 def test_live_transcript_maps_pipeline_speech_to_the_attacker():

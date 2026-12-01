@@ -718,6 +718,13 @@ class TestAgentBridgeService:
             ).lower() or "openai"
             llm_model = (getattr(voice_bundle, "llm_model", None) if voice_bundle else None) or "gpt-4o-mini"
             llm_config = (getattr(voice_bundle, "llm_config", None) if voice_bundle else None) or None
+            override_provider = (caller_override or {}).get("llm_provider")
+            override_model = (caller_override or {}).get("llm_model")
+            if override_provider and override_model:
+                llm_provider_str = str(override_provider).lower()
+                llm_model = str(override_model)
+                llm_credential_id = None
+                llm_config = None
             llm_api_key = None
             if llm_provider_str == "openai":
                 llm_api_key = resolve_api_key_for_provider(
@@ -818,6 +825,7 @@ class TestAgentBridgeService:
                     llm_credential_id=llm_credential_id,
                     llm_config=llm_config,
                     llm_api_key=llm_api_key,
+                    usage_context=(caller_override or {}).get("usage_context"),
                     # Persona overrides the bundle's sampling settings when set.
                     llm_temperature=(
                         getattr(persona, "llm_temperature", None)

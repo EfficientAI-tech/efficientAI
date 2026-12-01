@@ -375,3 +375,13 @@ def download_red_team_pdf(
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="red-team-{run.run_id}-report.pdf"'},
     )
+
+
+from app.core.auth.capabilities import SIM_MANAGE, SIM_VIEW
+from app.core.auth.workspace_route_capabilities import apply_workspace_route_capabilities
+
+apply_workspace_route_capabilities(
+    router,
+    view_capability=SIM_VIEW,
+    manage_capability=SIM_MANAGE,
+)

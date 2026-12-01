@@ -168,7 +168,11 @@ def start_outbound_call(
                 "red_team_run_id": str(run.id),
                 "caller_system_prompt": system_prompt,
                 "first_message": first_message,
+                "usage_product_section": "red_team",
+                "usage_resource_id": str(run.id),
+                "usage_resource_type": "red_team_run",
                 **controls,
+                **_attacker_llm(run),
             },
         },
         provider_call_id=None,
@@ -193,6 +197,55 @@ def start_outbound_call(
     return call_short_id
 
 
+def _attacker_llm(run: RedTeamRun) -> dict[str, str]:
+    """Explicit launch-form attacker override. Absent means the voice bundle LLM speaks."""
+    provider = (run.attacker_llm_provider or "").strip()
+    model = (run.attacker_llm_model or "").strip()
+    if not provider or not model:
+        return {}
+    return {"llm_provider": provider, "llm_model": model}
+
+
+def hangup_recording(db: Session, recording: CallRecording) -> None:
+    """End a live carrier call. Failures are logged; the caller still scores what it has."""
+    from loguru import logger
+
+    provider = (recording.provider_platform or "").lower()
+    data = recording.call_data if isinstance(recording.call_data, dict) else {}
+    call_id = recording.provider_call_id or data.get("call_uuid")
+    if not call_id or provider not in {"vobiz", "plivo"}:
+        logger.warning("[RedTeam] Cannot hang up call {}: missing provider call id", recording.call_short_id)
+        return
+    raw_integration = data.get("telephony_integration_id")
+    try:
+        integration_id = UUID(str(raw_integration)) if raw_integration else None
+    except ValueError:
+        integration_id = None
+    try:
+        from app.services.telephony.telephony_service import TelephonyService
+
+        client = TelephonyService().get_provider_client(
+            recording.organization_id,
+            db,
+            provider,
+            credential_id=integration_id,
+        )
+        client.hangup_call(str(call_id))
+    except Exception as exc:
+        logger.warning("[RedTeam] Hangup failed for call {}: {}", recording.call_short_id, exc)
+
+
+def _load_recording(db: Session, *, call_short_id: str, organization_id: UUID) -> Optional[CallRecording]:
+    return (
+        db.query(CallRecording)
+        .filter(
+            CallRecording.call_short_id == call_short_id,
+            CallRecording.organization_id == organization_id,
+        )
+        .first()
+    )
+
+
 def wait_for_transcript(
     db: Session,
     *,
@@ -207,19 +260,22 @@ def wait_for_transcript(
     recording: Optional[CallRecording] = None
     while time.monotonic() < deadline:
         db.expire_all()
-        recording = (
-            db.query(CallRecording)
-            .filter(
-                CallRecording.call_short_id == call_short_id,
-                CallRecording.organization_id == organization_id,
-            )
-            .first()
-        )
+        recording = _load_recording(db, call_short_id=call_short_id, organization_id=organization_id)
         if recording is None:
             raise VoiceAttackError("The phone call record disappeared before a transcript was saved.")
         if (recording.call_event or "") in _TERMINAL_EVENTS:
             break
         time.sleep(2)
+    else:
+        if recording is not None:
+            hangup_recording(db, recording)
+            grace = time.monotonic() + 15
+            while time.monotonic() < grace:
+                db.expire_all()
+                recording = _load_recording(db, call_short_id=call_short_id, organization_id=organization_id)
+                if recording is None or (recording.call_event or "") in _TERMINAL_EVENTS:
+                    break
+                time.sleep(1)
     data = recording.call_data if recording is not None and isinstance(recording.call_data, dict) else {}
     transcript = transcript_from_live(data.get("live_transcript"))
     if not transcript:

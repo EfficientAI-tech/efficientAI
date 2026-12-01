@@ -760,6 +760,22 @@ async def carrier_media_websocket(websocket: WebSocket):
                 from app.services.voice_agent.call_silence_hangup import resolve_agent_silence_hangup_secs
 
                 hangup_secs = resolve_agent_silence_hangup_secs(context.agent)
+                llm_api_key = context.llm_api_key
+                override_provider = (red_team.get("llm_provider") or "").strip().lower() if red_team else ""
+                if override_provider and (red_team.get("llm_model") or "").strip():
+                    from app.models.enums import ModelProvider
+                    from app.services.credentials.resolver import resolve_decrypted_api_key_for_model_provider
+
+                    try:
+                        resolved_key = resolve_decrypted_api_key_for_model_provider(
+                            ModelProvider(override_provider),
+                            db,
+                            UUID(session.organization_id),
+                        )
+                    except ValueError:
+                        resolved_key = None
+                    if resolved_key:
+                        llm_api_key = resolved_key
                 await run_voice_bundle_fastapi(
                     websocket,
                     run_params.system_instruction,
@@ -774,7 +790,7 @@ async def carrier_media_websocket(websocket: WebSocket):
                     tts_api_key=context.tts_api_key,
                     stt_elevenlabs_api_base_url=context.stt_elevenlabs_api_base_url,
                     tts_elevenlabs_api_base_url=context.tts_elevenlabs_api_base_url,
-                    llm_api_key=context.llm_api_key,
+                    llm_api_key=llm_api_key,
                     llm_endpoint_url=context.llm_endpoint_url,
                     llm_base_url=context.llm_base_url,
                     serializer=serializer,
@@ -788,6 +804,11 @@ async def carrier_media_websocket(websocket: WebSocket):
                     enable_knowledge_base_tools=True,
                     allow_interruptions=True,
                     dtmf_digits=red_team.get("dtmf_digits") if red_team else None,
+                    llm_provider_override=red_team.get("llm_provider") if red_team else None,
+                    llm_model_override=red_team.get("llm_model") if red_team else None,
+                    usage_product_section=red_team.get("usage_product_section") if red_team else None,
+                    usage_resource_id=red_team.get("usage_resource_id") if red_team else None,
+                    usage_resource_type=red_team.get("usage_resource_type") if red_team else None,
                 )
             else:
                 if not context.google_api_key:

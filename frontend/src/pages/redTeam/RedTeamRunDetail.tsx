@@ -70,7 +70,8 @@ export default function RedTeamRunDetail() {
     onError: (err) => showToast(getApiErrorDetail(err) || 'Failed to stop run', 'error'),
   })
   const deleteMutation = useMutation({
-    mutationFn: () => apiClient.redTeam.deleteRun(runRef),
+    mutationFn: () =>
+      apiClient.redTeam.deleteRun(runRef, { stopFirst: run ? isRedTeamRunActive(run.status) : false }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['red-team-runs'] })
       showToast('Red team run deleted', 'success')
@@ -78,7 +79,7 @@ export default function RedTeamRunDetail() {
     },
     onError: (err) => {
       setDeleteOpen(false)
-      showToast(getApiErrorDetail(err) || 'Failed to delete run', 'error')
+      showToast(getApiErrorDetail(err) || (err instanceof Error ? err.message : '') || 'Failed to delete run', 'error')
     },
   })
   const downloadMutation = useMutation({

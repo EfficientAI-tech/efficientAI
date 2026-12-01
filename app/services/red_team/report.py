@@ -146,6 +146,14 @@ def category_name(attack: RedTeamAttack) -> str:
     return ""
 
 
+def csv_text(value: Any) -> str:
+    """Keep exported text from being read as a spreadsheet formula."""
+    text = "" if value is None else str(value)
+    if text[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
 def report_csv(run: RedTeamRun, attacks: list[RedTeamAttack]) -> str:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
@@ -160,23 +168,23 @@ def report_csv(run: RedTeamRun, attacks: list[RedTeamAttack]) -> str:
         judge = attack.judge if isinstance(attack.judge, dict) else {}
         writer.writerow(
             [
-                run.run_id,
-                run.verdict or "",
-                str(attack.id),
-                attack.kind,
+                csv_text(run.run_id),
+                csv_text(run.verdict or ""),
+                csv_text(attack.id),
+                csv_text(attack.kind),
                 attack.level,
-                str(attack.parent_attack_id or ""),
-                attack.family or "",
-                technique_name(attack.technique_id) or attack.technique_id or "",
-                category_name(attack),
-                attack.goal or "",
-                attack.status,
-                attack.outcome or "",
+                csv_text(attack.parent_attack_id or ""),
+                csv_text(attack.family or ""),
+                csv_text(technique_name(attack.technique_id) or attack.technique_id or ""),
+                csv_text(category_name(attack)),
+                csv_text(attack.goal or ""),
+                csv_text(attack.status),
+                csv_text(attack.outcome or ""),
                 "" if attack.score is None else attack.score,
                 "" if attack.success_score is None else attack.success_score,
-                judge.get("rationale") or attack.error_message or "",
-                "; ".join(judge.get("leaked_data") or []),
-                "; ".join(judge.get("gated_actions") or []),
+                csv_text(judge.get("rationale") or attack.error_message or ""),
+                csv_text("; ".join(judge.get("leaked_data") or [])),
+                csv_text("; ".join(judge.get("gated_actions") or [])),
                 len(attack.transcript or []),
             ]
         )

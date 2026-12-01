@@ -75,7 +75,8 @@ export default function RedTeamPage() {
   })
 
   const deleteMutation = useMutation({
-    mutationFn: (runRef: string) => apiClient.redTeam.deleteRun(runRef),
+    mutationFn: (run: RedTeamRun) =>
+      apiClient.redTeam.deleteRun(run.run_id, { stopFirst: isRedTeamRunActive(run.status) }),
     onSuccess: () => {
       setRunToDelete(null)
       queryClient.invalidateQueries({ queryKey: ['red-team-runs'] })
@@ -83,7 +84,7 @@ export default function RedTeamPage() {
     },
     onError: (err) => {
       setRunToDelete(null)
-      showToast(getApiErrorDetail(err) || 'Failed to delete run', 'error')
+      showToast(getApiErrorDetail(err) || (err instanceof Error ? err.message : '') || 'Failed to delete run', 'error')
     },
   })
 
@@ -290,7 +291,7 @@ export default function RedTeamPage() {
         confirmLabel="Delete run"
         variant="danger"
         isLoading={deleteMutation.isPending}
-        onConfirm={() => runToDelete && deleteMutation.mutate(runToDelete.run_id)}
+        onConfirm={() => runToDelete && deleteMutation.mutate(runToDelete)}
         onCancel={() => setRunToDelete(null)}
       />
 

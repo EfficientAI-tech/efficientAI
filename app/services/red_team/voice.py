@@ -118,6 +118,8 @@ def run_voice_conversation(
             technique_id=technique_id,
         )
 
+    from app.services.red_team.llm import usage_context
+
     caller_override = {
         "agent_id": agent.id,
         "persona_id": persona.id,
@@ -127,7 +129,11 @@ def run_voice_conversation(
         "first_message": first_message,
         "max_call_seconds": max_minutes * 60,
         "skip_metric_evaluation": True,
+        "usage_context": usage_context(run, leg="attacker"),
     }
+    if (run.attacker_llm_provider or "").strip() and (run.attacker_llm_model or "").strip():
+        caller_override["llm_provider"] = run.attacker_llm_provider.strip()
+        caller_override["llm_model"] = run.attacker_llm_model.strip()
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
