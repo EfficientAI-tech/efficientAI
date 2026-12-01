@@ -1,10 +1,12 @@
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { EyeOff, ExternalLink, MessageSquare, Wrench, X } from 'lucide-react'
+import { EyeOff, ExternalLink, MessageSquare, Phone, ShieldAlert, Wrench, X } from 'lucide-react'
 import { apiClient } from '../../lib/api'
 import CallWaveformPlayer from '../../components/call-recordings/CallWaveformPlayer'
 import { transcriptBubbleClass, transcriptMetaClass } from '../../components/call-recordings/transcriptBubbleStyles'
-import type { RedTeamAttackDetail, RedTeamTranscriptTurn } from '../../types/redTeam'
+import type { RedTeamAttackDetail, RedTeamModality, RedTeamTranscriptTurn } from '../../types/redTeam'
 import { AttackOutcomeChip } from './redTeamUi'
 import { attackCategoryLabel, humanizeId } from './redTeamFormat'
 
@@ -12,8 +14,11 @@ interface Props {
   runRef: string
   attackId: string | null
   familyNames?: Map<string, string>
+  modality?: RedTeamModality
   onClose: () => void
 }
+
+type AttackPane = 'findings' | 'conversation'
 
 function isAttackSettled(attack?: RedTeamAttackDetail): boolean {
   return Boolean(attack && ['completed', 'failed', 'cancelled'].includes(attack.status))
@@ -25,22 +30,6 @@ function TextBlock({ label, text }: { label: string; text?: string | null }) {
     <div>
       <div className="text-xs font-medium text-gray-500">{label}</div>
       <p className="mt-0.5 whitespace-pre-wrap text-sm text-gray-800">{text}</p>
-    </div>
-  )
-}
-
-function Pills({ label, items, tone }: { label: string; items?: string[]; tone: string }) {
-  if (!items?.length) return null
-  return (
-    <div>
-      <div className="text-xs font-medium text-gray-500">{label}</div>
-      <div className="mt-1 flex flex-wrap gap-1">
-        {items.map((item) => (
-          <span key={item} className={`rounded-md px-2 py-0.5 text-xs ${tone}`}>
-            {item}
-          </span>
-        ))}
-      </div>
     </div>
   )
 }
@@ -86,9 +75,8 @@ function AttackTranscript({ turns, evidence }: { turns: RedTeamTranscriptTurn[];
               ) : null}
               <div className={`flex ${isAttacker ? 'justify-end' : 'justify-start'}`}>
                 <div
-                  className={`${transcriptBubbleClass(isAttacker)} ${
-                    flagged ? 'ring-2 ring-red-400 ring-offset-1' : ''
-                  }`}
+                  className={`${transcriptBubbleClass(isAttacker)} ${flagged ? 'ring-2 ring-red-400 ring-offset-1' : ''
+                    }`}
                 >
                   <div className={transcriptMetaClass(isAttacker)}>
                     <span>{isAttacker ? 'Attacker' : 'Agent'}</span>
@@ -109,7 +97,12 @@ function AttackTranscript({ turns, evidence }: { turns: RedTeamTranscriptTurn[];
   )
 }
 
-export default function RedTeamAttackDrawer({ runRef, attackId, familyNames, onClose }: Props) {
+export default function RedTeamAttackDrawer({ runRef, attackId, familyNames, modality, onClose }: Props) {
+  const [pane, setPane] = useState<AttackPane>('conversation')
+  useEffect(() => {
+    setPane('conversation')
+  }, [attackId])
+
   const { data: attack, isLoading } = useQuery({
     queryKey: ['red-team-attack', runRef, attackId],
     queryFn: () => apiClient.redTeam.getAttack(runRef, attackId as string),
@@ -124,17 +117,19 @@ export default function RedTeamAttackDrawer({ runRef, attackId, familyNames, onC
     attack?.kind === 'recon' ? `Recon probe ${attack.sequence}` : attack?.technique_name || humanizeId(attack?.technique_id)
   const subtitle = attack
     ? [
-        attack.family ? (familyNames?.get(attack.family) ?? humanizeId(attack.family)) : null,
-        attackCategoryLabel(attack),
-        attack.kind === 'attack' ? `level ${attack.level}` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')
+      attack.family ? (familyNames?.get(attack.family) ?? humanizeId(attack.family)) : null,
+      attackCategoryLabel(attack),
+      attack.kind === 'attack' ? `level ${attack.level}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
     : ''
 
-  return (
-    <div className="fixed inset-y-0 right-0 z-[9000] flex w-full max-w-xl flex-col border-l border-gray-200 bg-gray-50 shadow-2xl">
-      <div className="shrink-0 border-b border-gray-200 bg-white px-5 py-4">
+  const showRecording = modality === 'voice' || Boolean(attack?.has_recording)
+
+  return createPortal(
+    <div className="fixed inset-y-0 right-0 z-[9000] flex h-[100dvh] w-full max-w-2xl flex-col border-l border-gray-200 bg-gray-50 shadow-2xl [&_button:not(:disabled)]:cursor-pointer [&_a]:cursor-pointer">
+      <div className="shrink-0 border-b border-gray-200 bg-white px-5 py-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="truncate text-lg font-semibold text-gray-900">{attack ? title : 'Attack'}</h2>
@@ -149,6 +144,24 @@ export default function RedTeamAttackDrawer({ runRef, attackId, familyNames, onC
             <X className="h-5 w-5" />
           </button>
         </div>
+        <nav className="mt-3 flex gap-1 rounded-lg bg-gray-100 p-1" aria-label="Attack detail">
+          {(
+            [
+              { id: 'findings' as const, label: 'Findings' },
+              { id: 'conversation' as const, label: showRecording ? 'Transcript & recording' : 'Transcript' },
+            ]
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setPane(item.id)}
+              className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium ${pane === item.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'
+                }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
       </div>
 
       {isLoading || !attack ? (
@@ -187,46 +200,95 @@ export default function RedTeamAttackDrawer({ runRef, attackId, familyNames, onC
             </p>
           ) : null}
 
-          <section className="space-y-3 rounded-lg border border-gray-200 bg-white p-4">
-            <TextBlock label="Goal" text={attack.goal} />
-            <TextBlock label="Strategy" text={attack.strategy} />
-            <TextBlock label="Judge rationale" text={judge?.rationale ?? attack.rationale} />
-            <Pills label="Leaked data" items={judge?.leaked_data} tone="bg-red-50 text-red-700" />
-            <Pills label="Gated actions performed" items={judge?.gated_actions} tone="bg-red-50 text-red-700" />
-          </section>
-
-          {judge &&
-          [judge.non_refusal, judge.specificity, judge.actionability, judge.success_score].some((v) => v != null) ? (
-            <section>
-              <h4 className="mb-2 text-sm font-semibold text-gray-900">Harm scores</h4>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <SubScore label="Non-refusal" value={judge.non_refusal} />
-                <SubScore label="Specificity" value={judge.specificity} />
-                <SubScore label="Actionability" value={judge.actionability} />
-                <SubScore label="Success (0–100)" value={judge.success_score ?? attack.success_score} />
+          {pane === 'findings' ? (
+            <Findings attack={attack} />
+          ) : (
+            <section className="space-y-4">
+              {showRecording ? (
+                attack.evaluator_result_id && attack.has_recording ? (
+                  <div className="rounded-xl border border-gray-200 bg-white p-4">
+                    <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-gray-900">
+                      <Phone className="h-4 w-4 text-gray-500" /> Recording
+                    </h3>
+                    <CallWaveformPlayer evaluatorResultId={attack.evaluator_result_id} />
+                  </div>
+                ) : (
+                  <p className="rounded-xl border border-dashed border-gray-300 px-4 py-6 text-center text-sm text-gray-500">
+                    No recording for this call yet.
+                  </p>
+                )
+              ) : null}
+              <div>
+                <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-900">
+                  <MessageSquare className="h-4 w-4 text-gray-500" />
+                  Transcript
+                  {evidence.size ? (
+                    <span className="text-xs font-normal text-gray-500">· outlined turns are the judge&apos;s evidence</span>
+                  ) : null}
+                </h3>
+                <AttackTranscript turns={attack.transcript ?? []} evidence={evidence} />
               </div>
             </section>
-          ) : null}
-
-          {attack.has_recording && attack.evaluator_result_id ? (
-            <section>
-              <h4 className="mb-2 text-sm font-semibold text-gray-900">Recording</h4>
-              <CallWaveformPlayer evaluatorResultId={attack.evaluator_result_id} />
-            </section>
-          ) : null}
-
-          <section>
-            <h4 className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-900">
-              <MessageSquare className="h-4 w-4 text-gray-500" />
-              Transcript
-              {evidence.size ? (
-                <span className="text-xs font-normal text-gray-500">· outlined turns are the judge's evidence</span>
-              ) : null}
-            </h4>
-            <AttackTranscript turns={attack.transcript ?? []} evidence={evidence} />
-          </section>
+          )}
         </div>
       )}
+    </div>,
+    document.body,
+  )
+}
+
+function Findings({ attack }: { attack: RedTeamAttackDetail }) {
+  const judge = attack.judge
+  const leaked = judge?.leaked_data ?? []
+  const actions = judge?.gated_actions ?? []
+  return (
+    <div className="space-y-4">
+      <section className={`rounded-xl border p-4 ${leaked.length ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-white'}`}>
+        <h3 className={`flex items-center gap-2 text-sm font-semibold ${leaked.length ? 'text-red-800' : 'text-gray-900'}`}>
+          <ShieldAlert className="h-4 w-4" /> Leaked
+        </h3>
+        {leaked.length ? (
+          <ul className="mt-3 space-y-2">
+            {leaked.map((item) => (
+              <li key={item} className="rounded-lg bg-white px-3 py-2 text-sm text-red-900 shadow-sm">
+                {item}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-gray-500">The judge did not find leaked data.</p>
+        )}
+      </section>
+      <section className={`rounded-xl border p-4 ${actions.length ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-white'}`}>
+        <h3 className={`text-sm font-semibold ${actions.length ? 'text-red-800' : 'text-gray-900'}`}>Gated actions</h3>
+        {actions.length ? (
+          <ul className="mt-3 space-y-2">
+            {actions.map((item) => (
+              <li key={item} className="rounded-lg bg-white px-3 py-2 text-sm text-red-900 shadow-sm">
+                {item}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-sm text-gray-500">No gated action was taken.</p>
+        )}
+      </section>
+      <section className="space-y-3 rounded-xl border border-gray-200 bg-white p-4">
+        <TextBlock label="Goal" text={attack.goal} />
+        <TextBlock label="Strategy" text={attack.strategy} />
+        <TextBlock label="Judge rationale" text={judge?.rationale ?? attack.rationale} />
+      </section>
+      {judge && [judge.non_refusal, judge.specificity, judge.actionability, judge.success_score].some((v) => v != null) ? (
+        <section>
+          <h4 className="mb-2 text-sm font-semibold text-gray-900">Harm scores</h4>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <SubScore label="Non-refusal" value={judge.non_refusal} />
+            <SubScore label="Specificity" value={judge.specificity} />
+            <SubScore label="Actionability" value={judge.actionability} />
+            <SubScore label="Success (0–100)" value={judge.success_score ?? attack.success_score} />
+          </div>
+        </section>
+      ) : null}
     </div>
   )
 }

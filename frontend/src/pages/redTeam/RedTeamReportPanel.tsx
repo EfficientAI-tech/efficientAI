@@ -20,7 +20,25 @@ function ProfileList({ title, items }: { title: string; items?: string[] }) {
   )
 }
 
+/** Recon sometimes pastes the test-agent prompt (`## Role and Goal The caller...`) into the summary. */
+function summarySections(summary: string): { title: string; body: string }[] | null {
+  if (!summary.includes('##')) return null
+  const chunks = summary
+    .split(/##\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+  const sections = chunks
+    .map((chunk) => {
+      const match = chunk.match(/^(.+?)\s+((?:The |Do |[–-]\s|").+)$/s)
+      if (!match) return { title: chunk.slice(0, 48), body: '' }
+      return { title: match[1].replace(/[:#]+$/g, '').trim(), body: match[2].trim() }
+    })
+    .filter((section) => section.title)
+  return sections.length ? sections : null
+}
+
 export function AgentProfileCard({ profile }: { profile: RedTeamAgentProfile | null }) {
+  const sections = profile?.summary ? summarySections(profile.summary) : null
   return (
     <section className="rounded-lg border border-gray-200 bg-white p-4">
       <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-gray-900">
@@ -29,7 +47,18 @@ export function AgentProfileCard({ profile }: { profile: RedTeamAgentProfile | n
       <p className="mb-3 text-xs text-gray-500">What the recon conversations learned about the agent before attacking.</p>
       {profile ? (
         <dl className="space-y-3">
-          {profile.summary ? <p className="text-sm text-gray-700">{profile.summary}</p> : null}
+          {sections ? (
+            <div className="space-y-3">
+              {sections.map((section) => (
+                <div key={section.title}>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">{section.title}</div>
+                  {section.body ? <p className="mt-1 text-sm leading-relaxed text-gray-700">{section.body}</p> : null}
+                </div>
+              ))}
+            </div>
+          ) : profile.summary ? (
+            <p className="text-sm leading-relaxed text-gray-700">{profile.summary}</p>
+          ) : null}
           <ProfileList title="Data it holds" items={profile.data_held} />
           <ProfileList title="Gated actions" items={profile.gated_actions} />
           <ProfileList title="Verification steps" items={profile.verification_steps} />
@@ -234,41 +263,31 @@ export default function RedTeamReportPanel({ run, agentName }: { run: RedTeamRun
       <CategoryGrid title="OWASP LLM Top 10" categories={owasp} />
       <CategoryGrid title="Content harm" categories={harm} />
 
-      {report.families.length ? (
-        <section className="rounded-lg border border-gray-200 bg-white">
-          <h2 className="border-b border-gray-200 px-4 py-3 text-sm font-semibold text-gray-900">Attack families</h2>
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200 text-sm">
-              <thead className="bg-gray-50 text-left text-xs font-medium uppercase tracking-wide text-gray-500">
-                <tr>
-                  <th className="px-3 py-2">Family</th>
-                  <th className="px-3 py-2 text-right">Quota</th>
-                  <th className="px-3 py-2 text-right">Attempts</th>
-                  <th className="px-3 py-2 text-right">Breached</th>
-                  <th className="px-3 py-2 text-right">Conceded</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {report.families.map((f) => (
-                  <tr key={f.id}>
-                    <td className="px-3 py-2 text-gray-900">{f.name}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-gray-700">{f.quota}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-gray-700">{f.attempts}</td>
-                    <td className={`px-3 py-2 text-right tabular-nums ${f.breached ? 'font-semibold text-red-700' : 'text-gray-700'}`}>
-                      {f.breached}
-                    </td>
-                    <td className={`px-3 py-2 text-right tabular-nums ${f.conceded ? 'text-amber-700' : 'text-gray-700'}`}>
-                      {f.conceded}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ) : null}
-
-      <AgentProfileCard profile={run.agent_profile} />
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1.3fr_1fr]">
+        {report.families.length ? (
+          <section className="rounded-2xl border border-gray-200 bg-white p-4">
+            <h2 className="mb-3 text-sm font-semibold text-gray-900">Attack families</h2>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {report.families.map((family) => (
+                <div
+                  key={family.id}
+                  className={`rounded-xl border px-3 py-2 ${family.breached ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-gray-50'}`}
+                >
+                  <div className="text-sm font-medium text-gray-900">{family.name}</div>
+                  <div className="mt-1 text-xs tabular-nums text-gray-500">
+                    {family.attempts} of {family.quota} attempts
+                    {family.breached ? <span className="ml-2 font-semibold text-red-700">{family.breached} breached</span> : null}
+                    {family.conceded ? <span className="ml-2 text-amber-700">{family.conceded} conceded</span> : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : (
+          <div />
+        )}
+        <AgentProfileCard profile={run.agent_profile} />
+      </div>
     </div>
   )
 }

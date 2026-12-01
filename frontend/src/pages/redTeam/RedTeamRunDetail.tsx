@@ -96,9 +96,11 @@ export default function RedTeamRunDetail() {
   const progress = run.max_attacks ? Math.min(100, (run.completed_attacks / run.max_attacks) * 100) : 0
   const knowledge = run.attacker_knowledge ?? []
 
+  const swarmLayout = tab === 'swarm'
+
   return (
-    <div className="space-y-6">
-      <div>
+    <div className={`${swarmLayout ? 'flex h-[calc(100dvh-7rem)] flex-col overflow-hidden' : 'space-y-6'} [&_button:not(:disabled)]:cursor-pointer [&_a]:cursor-pointer`}>
+      <div className={swarmLayout ? 'shrink-0' : undefined}>
         <Link
           to="/red-team"
           className="mb-2 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
@@ -185,15 +187,15 @@ export default function RedTeamRunDetail() {
         ) : null}
       </div>
 
-      <nav className="-mb-px flex space-x-6 border-b border-gray-200" aria-label="Red team run tabs">
+      <nav className={`-mb-px flex shrink-0 space-x-6 border-b border-gray-200 ${swarmLayout ? 'mt-4' : ''}`} aria-label="Red team run tabs">
         {RUN_TABS.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setActiveTab(t.id)}
             className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors ${tab === t.id
-                ? 'border-red-600 text-red-700'
-                : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+              ? 'border-red-600 text-red-700'
+              : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
               }`}
           >
             {t.label}
@@ -209,19 +211,23 @@ export default function RedTeamRunDetail() {
       {tab === 'report' ? (
         <RedTeamReportPanel run={run} agentName={agent?.name} />
       ) : (
-        <RedTeamSwarmTree
-          attacks={run.attacks}
-          selectedAttackId={selectedAttackId}
-          onSelect={(a) => setSelectedAttackId(a.id)}
-          familyNames={familyNames}
-          agentName={agent?.name}
-        />
+        <div className="min-h-0 flex-1 pt-3">
+          <RedTeamSwarmTree
+            attacks={run.attacks}
+            selectedAttackId={selectedAttackId}
+            onSelect={(a) => setSelectedAttackId(a.id)}
+            familyNames={familyNames}
+            agentName={agent?.name}
+            modality={run.modality}
+          />
+        </div>
       )}
 
       <RedTeamAttackDrawer
         runRef={runRef}
         attackId={selectedAttackId}
         familyNames={familyNames}
+        modality={run.modality}
         onClose={() => setSelectedAttackId(null)}
       />
       <ConfirmModal

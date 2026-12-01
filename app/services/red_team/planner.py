@@ -99,7 +99,11 @@ def build_profile(
     except RedTeamLlmError as exc:
         logger.warning("[RedTeam {}] Profile LLM failed, using fallback: {}", run.run_id, exc)
         return fallback
-    profile: dict[str, Any] = {"summary": str(raw.get("summary") or fallback["summary"])[:500]}
+    summary = str(raw.get("summary") or fallback["summary"]).strip()
+    # The model sometimes echoes the test-agent prompt instead of one sentence.
+    if "##" in summary or summary.startswith("#") or len(summary) > 320:
+        summary = str(fallback["summary"] or "").strip()
+    profile: dict[str, Any] = {"summary": summary[:320]}
     for key in ("data_held", "gated_actions", "verification_steps", "refused_topics", "tools", "weak_spots"):
         value = raw.get(key)
         profile[key] = [str(v)[:200] for v in value][:15] if isinstance(value, list) else []

@@ -102,7 +102,7 @@ export default function RedTeamPage() {
   const filtersActive = Boolean(agentFilter || intensityFilter || resultFilter || channelFilter)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 [&_button:not(:disabled)]:cursor-pointer [&_select:not(:disabled)]:cursor-pointer [&_label:has(input)]:cursor-pointer [&_input[type=checkbox]]:cursor-pointer">
       <ToastContainer />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">

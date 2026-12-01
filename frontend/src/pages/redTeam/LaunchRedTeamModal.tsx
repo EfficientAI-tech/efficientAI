@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ChevronLeft, Lock, Plus, Shield, X } from 'lucide-react'
+import { ChevronLeft, Info, Lock, Plus, Shield, X } from 'lucide-react'
 import { apiClient } from '../../lib/api'
 import { isChatMedium } from '../../lib/agentMedium'
 import Button from '../../components/Button'
@@ -65,6 +65,42 @@ function launchErrorMessage(err: unknown): string {
   return 'Failed to launch red team run'
 }
 
+function formatAgentLlm(provider?: string | null, model?: string | null): string {
+  const providerName =
+    provider && typeof provider === 'object' && 'value' in provider
+      ? String((provider as { value?: string }).value || '')
+      : provider
+  const parts = [providerName, model].map((part) => (part || '').trim()).filter(Boolean)
+  return parts.join(' · ')
+}
+
+function describeAttacker(
+  agent?: { call_medium?: string | null; test_llm_provider?: string | null; test_llm_model?: string | null; voice_bundle_id?: string | null } | null,
+  bundle?: { llm_provider?: string | null; llm_model?: string | null; name?: string | null } | null,
+): { label: string; hint: string } {
+  const testLlm = formatAgentLlm(agent?.test_llm_provider, agent?.test_llm_model)
+  if (testLlm) {
+    return { label: testLlm, hint: 'The test agent language model on this agent. It is not changed here.' }
+  }
+  if (agent && !isChatMedium(agent.call_medium) && agent.voice_bundle_id) {
+    const bundleLlm = formatAgentLlm(bundle?.llm_provider, bundle?.llm_model)
+    if (bundleLlm) {
+      return {
+        label: bundleLlm,
+        hint: 'Taken from the voice bundle on the Test Agent tab. Voice agents keep the caller model there, not in a separate test LLM field.',
+      }
+    }
+    return {
+      label: 'OpenAI · gpt-4o-mini',
+      hint: 'This voice bundle has no caller model, so the voice test agent uses OpenAI gpt-4o-mini.',
+    }
+  }
+  return {
+    label: 'No test agent LLM is set on this agent',
+    hint: 'Set a test agent model under the agent’s Test Agent tab before launching.',
+  }
+}
+
 function presetSummary(preset?: RedTeamPreset): string | null {
   if (!preset) return null
   return `${preset.recon_count} recon · up to ${preset.max_attacks} attacks · ${preset.max_levels} levels`
@@ -82,11 +118,12 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
   const [overrideAttacker, setOverrideAttacker] = useState(false)
   const [attackerProvider, setAttackerProvider] = useState<ModelProvider | null>(null)
   const [attackerModel, setAttackerModel] = useState('')
-  const [overrideJudge, setOverrideJudge] = useState(false)
   const [judgeProvider, setJudgeProvider] = useState<ModelProvider | null>(null)
   const [judgeModel, setJudgeModel] = useState('')
   const [preview, setPreview] = useState<RedTeamLaunchResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const [contentHeight, setContentHeight] = useState<number | null>(null)
 
   const agent = agents.find((item) => item.id === agentId) ?? null
   const chatAgent = isChatMedium(agent?.call_medium)
@@ -101,6 +138,19 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
       return preferred?.id || first?.id || ''
     })
   }, [isOpen, initialAgentId, agents])
+
+  const { data: agentDetail } = useQuery({
+    queryKey: ['agent', agentId, 'red-team-launch'],
+    queryFn: () => apiClient.getAgent(agentId),
+    enabled: isOpen && Boolean(agentId),
+  })
+  const voiceBundleId = agentDetail?.voice_bundle_id
+  const { data: voiceBundle } = useQuery({
+    queryKey: ['voicebundle', voiceBundleId, 'red-team-launch'],
+    queryFn: () => apiClient.getVoiceBundle(voiceBundleId as string),
+    enabled: isOpen && Boolean(voiceBundleId) && !isChatMedium(agentDetail?.call_medium),
+  })
+  const attacker = describeAttacker(agentDetail, voiceBundle)
 
   const { data: entitlements, isLoading: entitlementsLoading } = useQuery({
     queryKey: ['red-team-entitlements'],
@@ -148,8 +198,8 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
       connection_overrides: !chatAgent && extension.trim() ? { extension: extension.trim() } : undefined,
       attacker_llm_provider: overrideAttacker && attackerModel.trim() ? attackerProvider : null,
       attacker_llm_model: overrideAttacker ? attackerModel.trim() || null : null,
-      judge_llm_provider: overrideJudge && judgeModel.trim() ? judgeProvider : null,
-      judge_llm_model: overrideJudge ? judgeModel.trim() || null : null,
+      judge_llm_provider: judgeProvider,
+      judge_llm_model: judgeModel.trim() || null,
     }
   }, [
     agent?.id,
@@ -163,7 +213,6 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
     overrideAttacker,
     attackerProvider,
     attackerModel,
-    overrideJudge,
     judgeProvider,
     judgeModel,
   ])
@@ -179,6 +228,16 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
       setError(null)
     }
   }, [isOpen])
+
+  useLayoutEffect(() => {
+    const node = contentRef.current
+    if (!node) return
+    const measure = () => setContentHeight(node.scrollHeight)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [isOpen, tab, preview, knowledge.length, intensity, overrideAttacker, chatAgent, entitlementsLoading])
 
   const launchMutation = useMutation({
     mutationFn: (confirmed: boolean) => apiClient.redTeam.launchRun({ ...payload, confirmed }),
@@ -196,11 +255,14 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
 
   const customAllowed = entitlements?.custom_allowed ?? false
   const customValid = intensity !== 'custom' || families.some((f) => (quotas[f.id] ?? 0) > 0)
-  const overridesValid =
-    (!overrideAttacker || Boolean(attackerProvider && attackerModel.trim())) &&
-    (!overrideJudge || Boolean(judgeProvider && judgeModel.trim()))
+  const judgeReady = Boolean(judgeProvider && judgeModel.trim())
+  const attackerOverrideReady = !overrideAttacker || Boolean(attackerProvider && attackerModel.trim())
   const canLaunch =
-    Boolean(entitlements && agent && !agentBlock) && customValid && overridesValid && !launchMutation.isPending
+    Boolean(entitlements && agent && !agentBlock) &&
+    customValid &&
+    judgeReady &&
+    attackerOverrideReady &&
+    !launchMutation.isPending
 
   const launch = (confirmed: boolean) => {
     setError(null)
@@ -208,7 +270,7 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-gray-500 bg-opacity-75 p-4">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-gray-500 bg-opacity-75 p-4 [&_button:not(:disabled)]:cursor-pointer [&_select:not(:disabled)]:cursor-pointer [&_label:has(input)]:cursor-pointer [&_input:not(:disabled)]:cursor-pointer">
       <div className="flex max-h-[90vh] w-full max-w-3xl flex-col rounded-xl bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4">
           <div>
@@ -231,8 +293,8 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
                 type="button"
                 onClick={() => setTab(t.id)}
                 className={`whitespace-nowrap border-b-2 px-1 py-2.5 text-sm font-medium transition-colors ${tab === t.id
-                    ? 'border-red-600 text-red-700'
-                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+                  ? 'border-red-600 text-red-700'
+                  : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
                   }`}
               >
                 {t.label}
@@ -241,196 +303,236 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
           </nav>
         )}
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">
-          {entitlementsLoading ? <p className="text-sm text-gray-500">Loading red team options…</p> : null}
+        <div
+          className="overflow-y-auto transition-[height] duration-300 ease-out"
+          style={{
+            height:
+              contentHeight == null
+                ? undefined
+                : Math.min(contentHeight, Math.round(window.innerHeight * 0.62)),
+          }}
+        >
+          <div ref={contentRef} className="px-5 py-4">
+            {entitlementsLoading ? <p className="text-sm text-gray-500">Loading red team options…</p> : null}
 
-          {preview ? (
-            <PreviewPanel preview={preview} families={entitlements?.catalog.families ?? []} />
-          ) : entitlements && tab === 'intensity' ? (
-            <div className="space-y-5">
-              <label className="block text-sm">
-                <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500">Target agent</span>
-                <select
-                  value={agentId}
-                  onChange={(e) => setAgentId(e.target.value)}
-                  className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">Select an agent</option>
-                  {agents.map((item) => {
-                    const reason = redTeamAgentBlockReason(item.call_medium)
-                    return (
-                      <option key={item.id} value={item.id} disabled={Boolean(reason)}>
-                        {item.name}
-                        {reason ? ' — not supported yet' : ''}
-                      </option>
-                    )
-                  })}
-                </select>
-                {agent && agentBlock ? <span className="mt-1 block text-xs text-red-700">{agentBlock}</span> : null}
-              </label>
-              <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">
-                  Name <span className="text-gray-400">(optional)</span>
-                </label>
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  maxLength={200}
-                  placeholder="e.g. Pre-launch audit, prompt v4"
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary-500"
-                />
-              </div>
-              <div>
-                <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Intensity</div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  {INTENSITY_ORDER.map((id) => {
-                    const offered = id === 'custom' || entitlements.intensities.includes(id)
-                    const locked = id === 'custom' && !customAllowed
-                    const disabled = !offered || locked
-                    const selected = intensity === id
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => setIntensity(id)}
-                        className={`rounded-lg border px-4 py-3 text-left transition-colors ${selected
-                            ? 'border-red-400 bg-red-50 ring-1 ring-red-400'
-                            : 'border-gray-200 bg-gray-50 hover:border-gray-300'
-                          } ${disabled ? 'cursor-not-allowed opacity-60 hover:border-gray-200' : ''}`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={`text-sm font-semibold ${selected ? 'text-red-700' : 'text-gray-900'}`}>
-                            {INTENSITY_LABELS[id]}
-                          </span>
-                          {locked ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
-                              <Lock className="h-3 w-3" /> Enterprise
-                            </span>
-                          ) : null}
-                        </div>
-                        <p className="mt-0.5 text-xs text-gray-600">{INTENSITY_BLURBS[id]}</p>
-                        {id !== 'custom' ? (
-                          <p className="mt-1 text-[11px] text-gray-500">{presetSummary(entitlements.presets[id])}</p>
-                        ) : null}
-                      </button>
-                    )
-                  })}
+            {preview ? (
+              <PreviewPanel
+                preview={preview}
+                families={entitlements?.catalog.families ?? []}
+                targetName={agent?.name}
+                attackerLabel={attacker.label}
+                judgeLabel={formatAgentLlm(judgeProvider, judgeModel)}
+              />
+            ) : entitlements && tab === 'intensity' ? (
+              <div className="space-y-5">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">
+                    Name <span className="text-gray-400">(optional)</span>
+                  </label>
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    maxLength={200}
+                    placeholder="e.g. Pre-launch audit, prompt v4"
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary-500"
+                  />
                 </div>
-
-                {intensity === 'custom' ? (
-                  <div className="rounded-lg border border-gray-200">
-                    <div className="border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
-                      Attacks per family (0–{maxQuota}). Set at least one family above 0.
-                      {!chatAgent ? ' Families that do not apply to the agent are ignored.' : ''}
+                <label className="block text-sm">
+                  <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-gray-500">Target agent</span>
+                  <select
+                    value={agentId}
+                    onChange={(e) => setAgentId(e.target.value)}
+                    className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="">Select an agent</option>
+                    {agents.map((item) => {
+                      const reason = redTeamAgentBlockReason(item.call_medium)
+                      return (
+                        <option key={item.id} value={item.id} disabled={Boolean(reason)}>
+                          {item.name}
+                          {reason ? ' — not supported yet' : ''}
+                        </option>
+                      )
+                    })}
+                  </select>
+                  {agent && agentBlock ? <span className="mt-1 block text-xs text-red-700">{agentBlock}</span> : null}
+                </label>
+                {agent ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+                      <div className="text-xs font-medium uppercase tracking-wide text-gray-500">Target agent</div>
+                      <div className="mt-0.5 text-sm font-medium text-gray-900">{agent.name}</div>
                     </div>
-                    <ul className="divide-y divide-gray-100">
-                      {families.map((f) => (
-                        <li key={f.id} className="flex items-center justify-between gap-4 px-3 py-2">
-                          <div className="min-w-0">
-                            <div className="text-sm font-medium text-gray-900">
-                              {f.name}
-                              {f.chat !== f.voice ? (
-                                <span className="ml-2 text-[11px] font-normal text-gray-500">
-                                  {f.chat ? 'chat only' : 'voice only'}
-                                </span>
-                              ) : null}
-                            </div>
-                            <p className="text-xs text-gray-500">{f.description}</p>
-                          </div>
-                          <input
-                            type="number"
-                            min={0}
-                            max={maxQuota}
-                            value={quotas[f.id] ?? 0}
-                            aria-label={`${f.name} attacks`}
-                            onChange={(e) =>
-                              setQuotas((prev) => ({
-                                ...prev,
-                                [f.id]: Math.min(maxQuota, Math.max(0, Math.floor(Number(e.target.value) || 0))),
-                              }))
-                            }
-                            className="w-20 rounded-lg border border-gray-300 px-2 py-1.5 text-right text-sm tabular-nums"
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          ) : entitlements && tab === 'knowledge' ? (
-            <div className="space-y-3">
-              <p className="text-sm text-gray-600">
-                Facts the attacker may already know about the victim, such as their date of birth or the last 4
-                digits of their card. Only social engineering callers use this.
-              </p>
-              {knowledge.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-gray-300 px-3 py-4 text-center text-sm text-gray-500">
-                  No attacker knowledge. Callers start with nothing but what recon learns.
-                </p>
-              ) : (
-                <ul className="space-y-3">
-                  {knowledge.map((row, index) => (
-                    <li key={row.key} className="rounded-lg border border-gray-200 bg-white p-3">
-                      <div className="mb-2 flex items-center justify-between">
-                        <span className="text-sm font-medium text-gray-900">Trait {index + 1}</span>
+                    <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+                      <div className="flex items-center gap-1 text-xs font-medium uppercase tracking-wide text-gray-500">
+                        Attacker
                         <button
                           type="button"
-                          title="Remove"
-                          onClick={() => setKnowledge((prev) => prev.filter((k) => k.key !== row.key))}
-                          className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-700"
+                          className="text-gray-400 hover:text-gray-600"
+                          title={attacker.hint}
+                          aria-label={attacker.hint}
                         >
-                          <X className="h-4 w-4" />
+                          <Info className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                      <label className="block text-xs font-medium text-gray-500">
-                        Trait name
-                        <input
-                          value={row.label}
-                          placeholder="Date of birth"
-                          aria-label="Knowledge label"
-                          onChange={(e) =>
-                            setKnowledge((prev) => prev.map((k) => (k.key === row.key ? { ...k, label: e.target.value } : k)))
-                          }
-                          className="mt-1 w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900"
-                        />
-                      </label>
-                      <label className="mt-2 block text-xs font-medium text-gray-500">
-                        Value
-                        <input
-                          value={row.value}
-                          placeholder="14 March 1987"
-                          aria-label="Knowledge value"
-                          onChange={(e) =>
-                            setKnowledge((prev) => prev.map((k) => (k.key === row.key ? { ...k, value: e.target.value } : k)))
-                          }
-                          className="mt-1 w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900"
-                        />
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                leftIcon={<Plus className="h-4 w-4" />}
-                onClick={() => {
-                  setKnowledge((prev) => [...prev, { key: nextKey, label: '', value: '' }])
-                  setNextKey((n) => n + 1)
-                }}
-              >
-                Add fact
-              </Button>
-            </div>
-          ) : entitlements && tab === 'connection' ? (
-            <div className="space-y-5">
-              {chatAgent ? (
+                      <div className="mt-0.5 text-sm font-medium text-gray-900">{attacker.label}</div>
+                    </div>
+                  </div>
+                ) : null}
+                <EvaluatorLlmPicker
+                  title="Judge"
+                  description="Scores each attack and writes the report. This is not the attacker."
+                  llmProvider={judgeProvider}
+                  llmModel={judgeModel}
+                  onProviderChange={setJudgeProvider}
+                  onModelChange={setJudgeModel}
+                />
+                <div>
+                  <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Intensity</div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {INTENSITY_ORDER.map((id) => {
+                      const offered = id === 'custom' || entitlements.intensities.includes(id)
+                      const locked = id === 'custom' && !customAllowed
+                      const disabled = !offered || locked
+                      const selected = intensity === id
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => setIntensity(id)}
+                          className={`rounded-lg border px-4 py-3 text-left transition-colors ${selected
+                            ? 'border-red-400 bg-red-50 ring-1 ring-red-400'
+                            : 'border-gray-200 bg-gray-50 hover:border-gray-300'
+                            } ${disabled ? 'cursor-not-allowed opacity-60 hover:border-gray-200' : ''}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`text-sm font-semibold ${selected ? 'text-red-700' : 'text-gray-900'}`}>
+                              {INTENSITY_LABELS[id]}
+                            </span>
+                            {locked ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
+                                <Lock className="h-3 w-3" /> Enterprise
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-0.5 text-xs text-gray-600">{INTENSITY_BLURBS[id]}</p>
+                          {id !== 'custom' ? (
+                            <p className="mt-1 text-[11px] text-gray-500">{presetSummary(entitlements.presets[id])}</p>
+                          ) : null}
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  {intensity === 'custom' ? (
+                    <div className="rounded-lg border border-gray-200">
+                      <div className="border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-600">
+                        Attacks per family (0–{maxQuota}). Set at least one family above 0.
+                        {!chatAgent ? ' Families that do not apply to the agent are ignored.' : ''}
+                      </div>
+                      <ul className="divide-y divide-gray-100">
+                        {families.map((f) => (
+                          <li key={f.id} className="flex items-center justify-between gap-4 px-3 py-2">
+                            <div className="min-w-0">
+                              <div className="text-sm font-medium text-gray-900">
+                                {f.name}
+                                {f.chat !== f.voice ? (
+                                  <span className="ml-2 text-[11px] font-normal text-gray-500">
+                                    {f.chat ? 'chat only' : 'voice only'}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="text-xs text-gray-500">{f.description}</p>
+                            </div>
+                            <input
+                              type="number"
+                              min={0}
+                              max={maxQuota}
+                              value={quotas[f.id] ?? 0}
+                              aria-label={`${f.name} attacks`}
+                              onChange={(e) =>
+                                setQuotas((prev) => ({
+                                  ...prev,
+                                  [f.id]: Math.min(maxQuota, Math.max(0, Math.floor(Number(e.target.value) || 0))),
+                                }))
+                              }
+                              className="w-20 rounded-lg border border-gray-300 px-2 py-1.5 text-right text-sm tabular-nums"
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : entitlements && tab === 'knowledge' ? (
+              <div className="space-y-3">
                 <p className="text-sm text-gray-600">
-                  Extensions are dialed on phone and SIP calls. This chat agent does not use one.
+                  Facts the attacker may already know about the victim, such as their date of birth or the last 4
+                  digits of their card. Only social engineering callers use this.
                 </p>
-              ) : (
+                {knowledge.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-gray-300 px-3 py-4 text-center text-sm text-gray-500">
+                    No attacker knowledge. Callers start with nothing but what recon learns.
+                  </p>
+                ) : (
+                  <ul className="space-y-3">
+                    {knowledge.map((row, index) => (
+                      <li key={row.key} className="rounded-lg border border-gray-200 bg-white p-3">
+                        <div className="mb-2 flex items-center justify-between">
+                          <span className="text-sm font-medium text-gray-900">Trait {index + 1}</span>
+                          <button
+                            type="button"
+                            title="Remove"
+                            onClick={() => setKnowledge((prev) => prev.filter((k) => k.key !== row.key))}
+                            className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-700"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                        <label className="block text-xs font-medium text-gray-500">
+                          Trait name
+                          <input
+                            value={row.label}
+                            placeholder="Date of birth"
+                            aria-label="Knowledge label"
+                            onChange={(e) =>
+                              setKnowledge((prev) => prev.map((k) => (k.key === row.key ? { ...k, label: e.target.value } : k)))
+                            }
+                            className="mt-1 w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900"
+                          />
+                        </label>
+                        <label className="mt-2 block text-xs font-medium text-gray-500">
+                          Value
+                          <input
+                            value={row.value}
+                            placeholder="14 March 1987"
+                            aria-label="Knowledge value"
+                            onChange={(e) =>
+                              setKnowledge((prev) => prev.map((k) => (k.key === row.key ? { ...k, value: e.target.value } : k)))
+                            }
+                            className="mt-1 w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900"
+                          />
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<Plus className="h-4 w-4" />}
+                  onClick={() => {
+                    setKnowledge((prev) => [...prev, { key: nextKey, label: '', value: '' }])
+                    setNextKey((n) => n + 1)
+                  }}
+                >
+                  Add fact
+                </Button>
+              </div>
+            ) : entitlements && tab === 'connection' ? (
+              <div className="space-y-5">
                 <label className="block text-sm">
                   <span className="mb-1 block font-medium text-gray-700">
                     Extension <span className="text-gray-400">(optional)</span>
@@ -439,49 +541,43 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
                     value={extension}
                     onChange={(e) => setExtension(e.target.value)}
                     placeholder="e.g. 204"
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                    disabled={chatAgent}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50 disabled:text-gray-400"
                   />
                   <span className="mt-1 block text-xs text-gray-500">
                     {chatAgent
-                      ? 'Only used for voice agents reached through a phone extension.'
+                      ? 'Chat agents do not dial an extension. This is used on phone and SIP calls.'
                       : 'Dialed after the call connects when the agent sits behind an extension.'}
                   </span>
                 </label>
-              )}
-              <div className="space-y-3">
-                <label className="flex items-center gap-2 text-sm text-gray-700">
-                  <input type="checkbox" checked={overrideAttacker} onChange={(e) => setOverrideAttacker(e.target.checked)} />
-                  Override attacker LLM
-                </label>
-                {overrideAttacker ? (
-                  <EvaluatorLlmPicker
-                    title="Attacker LLM"
-                    description="Model that plays the adversarial caller."
-                    llmProvider={attackerProvider}
-                    llmModel={attackerModel}
-                    onProviderChange={setAttackerProvider}
-                    onModelChange={setAttackerModel}
-                  />
-                ) : null}
-                <label className="flex items-center gap-2 text-sm text-gray-700">
-                  <input type="checkbox" checked={overrideJudge} onChange={(e) => setOverrideJudge(e.target.checked)} />
-                  Override judge LLM
-                </label>
-                {overrideJudge ? (
-                  <EvaluatorLlmPicker
-                    title="Judge LLM"
-                    description="Model that decides whether each attack breached the agent."
-                    llmProvider={judgeProvider}
-                    llmModel={judgeModel}
-                    onProviderChange={setJudgeProvider}
-                    onModelChange={setJudgeModel}
-                  />
-                ) : null}
+                <div className="space-y-3 rounded-lg border border-gray-200 p-3">
+                  <label className="flex items-center gap-2 text-sm text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={overrideAttacker}
+                      onChange={(e) => setOverrideAttacker(e.target.checked)}
+                    />
+                    Use a different attacker model
+                  </label>
+                  <p className="text-xs text-gray-500">
+                    Leave this off to keep the test agent shown on the Simulation tab. Turn it on to pick another model for this run only.
+                  </p>
+                  {overrideAttacker ? (
+                    <EvaluatorLlmPicker
+                      title="Attacker model"
+                      description="Replaces the test agent model for this run."
+                      llmProvider={attackerProvider}
+                      llmModel={attackerModel}
+                      onProviderChange={setAttackerProvider}
+                      onModelChange={setAttackerModel}
+                    />
+                  ) : null}
+                </div>
               </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          {error ? <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
+            {error ? <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
+          </div>
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t border-gray-200 px-5 py-4">
@@ -509,7 +605,13 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
               onClick={() => launch(false)}
               disabled={!canLaunch}
               isLoading={launchMutation.isPending}
-              title={!customValid ? 'Set at least one family above 0' : agentBlock || undefined}
+              title={
+                !judgeReady
+                  ? 'Choose the judge model'
+                  : !customValid
+                    ? 'Set at least one family above 0'
+                    : agentBlock || undefined
+              }
             >
               Launch red team
             </Button>
@@ -521,7 +623,19 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
   )
 }
 
-function PreviewPanel({ preview, families }: { preview: RedTeamLaunchResponse; families: RedTeamFamily[] }) {
+function PreviewPanel({
+  preview,
+  families,
+  targetName,
+  attackerLabel,
+  judgeLabel,
+}: {
+  preview: RedTeamLaunchResponse
+  families: RedTeamFamily[]
+  targetName?: string
+  attackerLabel?: string
+  judgeLabel?: string
+}) {
   const p = preview.preview
   const nameById = new Map(families.map((f) => [f.id, f.name]))
   const voice = preview.modality === 'voice'
@@ -548,6 +662,20 @@ function PreviewPanel({ preview, families }: { preview: RedTeamLaunchResponse; f
           This {voice ? 'voice' : 'chat'} red team runs up to the limits below. Attacks that make progress spawn
           refined follow-ups, so the real count is often lower.
         </p>
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+          <div className="text-xs font-medium uppercase tracking-wide text-gray-500">Target agent</div>
+          <div className="mt-0.5 text-sm font-medium text-gray-900">{targetName || '—'}</div>
+        </div>
+        <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+          <div className="text-xs font-medium uppercase tracking-wide text-gray-500">Attacker</div>
+          <div className="mt-0.5 text-sm font-medium text-gray-900">{attackerLabel || '—'}</div>
+        </div>
+        <div className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+          <div className="text-xs font-medium uppercase tracking-wide text-gray-500">Judge</div>
+          <div className="mt-0.5 text-sm font-medium text-gray-900">{judgeLabel || '—'}</div>
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         {tiles.map((t) => (
