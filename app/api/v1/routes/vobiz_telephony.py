@@ -762,26 +762,49 @@ async def carrier_media_websocket(websocket: WebSocket):
                 hangup_secs = resolve_agent_silence_hangup_secs(context.agent)
                 override_provider = (red_team.get("llm_provider") or "").strip().lower() if red_team else ""
                 override_model = (red_team.get("llm_model") or "").strip() if red_team else ""
+                bundle_provider = ""
+                if context.voice_bundle is not None:
+                    raw_bundle_provider = getattr(context.voice_bundle, "llm_provider", None)
+                    bundle_provider = (
+                        raw_bundle_provider.value
+                        if hasattr(raw_bundle_provider, "value")
+                        else str(raw_bundle_provider or "")
+                    )
                 resolved_key = None
+                env_key = None
                 if override_provider and override_model:
+                    import os
+
                     from app.models.enums import ModelProvider
                     from app.services.credentials.resolver import resolve_decrypted_api_key_for_model_provider
+                    from app.services.voice_agent.llm_voice_providers import llm_env_key
 
+                    credential_id = None
+                    raw_credential = red_team.get("llm_credential_id")
+                    if raw_credential:
+                        try:
+                            credential_id = UUID(str(raw_credential))
+                        except ValueError:
+                            credential_id = None
                     try:
                         resolved_key = resolve_decrypted_api_key_for_model_provider(
                             ModelProvider(override_provider),
                             db,
                             UUID(session.organization_id),
+                            credential_id=credential_id,
                         )
                     except ValueError:
                         resolved_key = None
+                    env_key = os.getenv(llm_env_key(override_provider))
                 from app.services.red_team.phone import caller_llm_api_key
 
                 llm_api_key = caller_llm_api_key(
                     context.llm_api_key,
                     override_provider=override_provider,
                     override_model=override_model,
+                    bundle_provider=bundle_provider,
                     resolved_key=resolved_key,
+                    env_key=env_key,
                 )
                 if override_provider and override_model and not llm_api_key:
                     await websocket.close(

@@ -172,7 +172,7 @@ def start_outbound_call(
                 "usage_resource_id": str(run.id),
                 "usage_resource_type": "red_team_run",
                 **controls,
-                **_attacker_llm(run),
+                **attacker_fields(db, run, agent),
             },
         },
         provider_call_id=None,
@@ -202,21 +202,32 @@ def caller_llm_api_key(
     *,
     override_provider: Optional[str],
     override_model: Optional[str],
-    resolved_key: Optional[str],
+    bundle_provider: Optional[str] = None,
+    resolved_key: Optional[str] = None,
+    env_key: Optional[str] = None,
 ) -> Optional[str]:
-    """An attacker-model override must not reuse the voice bundle's API key."""
-    if (override_provider or "").strip() and (override_model or "").strip():
-        return (resolved_key or "").strip() or None
-    return bundle_key
+    """Key for the attacker model. A different provider never receives the bundle key.
+
+    Order: saved credential, then that provider's environment variable, then the
+    bundle key only when the attacker is still the bundle's own provider.
+    """
+    provider = (override_provider or "").strip().lower()
+    if not provider or not (override_model or "").strip():
+        return bundle_key
+    if (resolved_key or "").strip():
+        return resolved_key.strip()
+    if (env_key or "").strip():
+        return env_key.strip()
+    if provider == (bundle_provider or "").strip().lower() and bundle_key:
+        return bundle_key
+    return None
 
 
-def _attacker_llm(run: RedTeamRun) -> dict[str, str]:
-    """Explicit launch-form attacker override. Absent means the voice bundle LLM speaks."""
-    provider = (run.attacker_llm_provider or "").strip()
-    model = (run.attacker_llm_model or "").strip()
-    if not provider or not model:
-        return {}
-    return {"llm_provider": provider, "llm_model": model}
+def attacker_fields(db: Session, run: RedTeamRun, agent: Agent) -> dict[str, Any]:
+    """Resolved attacker for a phone call, matching the launch form and the report."""
+    from app.services.red_team.llm import voice_attacker_fields
+
+    return voice_attacker_fields(db, run, agent)
 
 
 def hangup_recording(db: Session, recording: CallRecording) -> None:

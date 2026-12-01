@@ -723,8 +723,15 @@ class TestAgentBridgeService:
             if override_provider and override_model:
                 llm_provider_str = str(override_provider).lower()
                 llm_model = str(override_model)
+                raw_credential = (caller_override or {}).get("llm_credential_id")
                 llm_credential_id = None
-                llm_config = None
+                if raw_credential:
+                    try:
+                        llm_credential_id = UUID(str(raw_credential))
+                    except ValueError:
+                        llm_credential_id = None
+                override_config = (caller_override or {}).get("llm_config")
+                llm_config = override_config if isinstance(override_config, dict) else None
             llm_api_key = None
             if llm_provider_str == "openai":
                 llm_api_key = resolve_api_key_for_provider(

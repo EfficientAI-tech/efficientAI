@@ -62,6 +62,25 @@ def resolve_run_llms(
     return RunLlms(attacker=attacker, judge=judge)
 
 
+def voice_attacker_fields(db: Session, run: RedTeamRun, agent: Agent) -> dict[str, Any]:
+    """The attacker the launch form and the saved report agreed on.
+
+    Voice calls must use this model. Leaving it off the call makes the voice
+    bundle speak instead, which is a different model whenever a test LLM or an
+    override was selected.
+    """
+    llm = run_llms_for(db, run, agent).attacker
+    fields: dict[str, Any] = {
+        "llm_provider": llm.provider.value,
+        "llm_model": llm.model,
+    }
+    if llm.credential_id:
+        fields["llm_credential_id"] = str(llm.credential_id)
+    if isinstance(llm.llm_config, dict) and llm.llm_config:
+        fields["llm_config"] = llm.llm_config
+    return fields
+
+
 def run_llms_for(db: Session, run: RedTeamRun, agent: Agent) -> RunLlms:
     return resolve_run_llms(
         db,

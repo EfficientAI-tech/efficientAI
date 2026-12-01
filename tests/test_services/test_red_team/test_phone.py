@@ -6,7 +6,6 @@ from app.models.database import Agent
 from app.services.red_team.orchestrator import determine_modality
 from app.services.red_team.phone import (
     KEYPAD_PROBE,
-    _attacker_llm,
     attack_controls,
     apply_run_params,
     caller_llm_api_key,
@@ -103,13 +102,14 @@ def test_deadline_hangup_uses_the_carrier_call_id(monkeypatch):
     assert hung_up == ["CA123"]
 
 
-def test_attacker_override_does_not_reuse_the_voice_bundle_key():
-    assert caller_llm_api_key("bundle-secret", override_provider=None, override_model=None, resolved_key=None) == "bundle-secret"
+def test_attacker_key_uses_saved_credential_then_env_then_same_provider_bundle_key():
+    assert caller_llm_api_key("bundle-secret", override_provider=None, override_model=None) == "bundle-secret"
     assert (
         caller_llm_api_key(
             "bundle-secret",
             override_provider="anthropic",
             override_model="claude-sonnet-4-5",
+            bundle_provider="openai",
             resolved_key="anthropic-secret",
         )
         == "anthropic-secret"
@@ -119,17 +119,29 @@ def test_attacker_override_does_not_reuse_the_voice_bundle_key():
             "bundle-secret",
             override_provider="anthropic",
             override_model="claude-sonnet-4-5",
-            resolved_key=None,
+            bundle_provider="openai",
+            env_key="anthropic-from-env",
+        )
+        == "anthropic-from-env"
+    )
+    assert (
+        caller_llm_api_key(
+            "bundle-secret",
+            override_provider="openai",
+            override_model="gpt-4o-mini",
+            bundle_provider="openai",
+        )
+        == "bundle-secret"
+    )
+    assert (
+        caller_llm_api_key(
+            "bundle-secret",
+            override_provider="anthropic",
+            override_model="claude-sonnet-4-5",
+            bundle_provider="openai",
         )
         is None
     )
-
-
-def test_attacker_override_is_only_the_explicit_model():
-    assert _attacker_llm(SimpleNamespace(attacker_llm_provider=None, attacker_llm_model=None)) == {}
-    assert _attacker_llm(
-        SimpleNamespace(attacker_llm_provider="anthropic", attacker_llm_model="claude-sonnet-4-5")
-    ) == {"llm_provider": "anthropic", "llm_model": "claude-sonnet-4-5"}
 
 
 def test_live_transcript_maps_pipeline_speech_to_the_attacker():
