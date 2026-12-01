@@ -1,17 +1,8 @@
-import { Loader2, ScanSearch } from 'lucide-react'
-import type { RedTeamAgentProfile, RedTeamReportCategory, RedTeamRun } from '../../types/redTeam'
-import { CategoryStatusChip, VerdictBadge } from './redTeamUi'
+import { Loader2, ScanSearch, ShieldAlert, ShieldCheck, AlertTriangle } from 'lucide-react'
+import { PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer } from 'recharts'
+import type { RedTeamAgentProfile, RedTeamReport, RedTeamReportCategory, RedTeamRun, RedTeamVerdict } from '../../types/redTeam'
+import { CategoryStatusChip } from './redTeamUi'
 import { isRedTeamRunActive } from './redTeamFormat'
-
-function StatTile({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: string }) {
-  return (
-    <div className="rounded-lg border border-gray-200 bg-white px-4 py-3">
-      <div className="text-xs font-medium text-gray-500">{label}</div>
-      <div className={`mt-1 text-2xl font-semibold tabular-nums ${tone ?? 'text-gray-900'}`}>{value}</div>
-      {hint ? <div className="mt-0.5 text-xs text-gray-500">{hint}</div> : null}
-    </div>
-  )
-}
 
 function ProfileList({ title, items }: { title: string; items?: string[] }) {
   if (!items?.length) return null
@@ -52,33 +43,29 @@ export function AgentProfileCard({ profile }: { profile: RedTeamAgentProfile | n
   )
 }
 
-function CategoryList({ title, tone, categories, empty }: {
+function CategoryList({ title, tone, categories, empty, pill }: {
   title: string
   tone: string
   categories: { id: string; name: string; detail?: string }[]
   empty: string
+  pill: string
 }) {
   return (
-    <section className="rounded-lg border border-gray-200 bg-white p-4">
-      <h3 className={`mb-2 text-sm font-semibold ${tone}`}>
-        {title} <span className="font-normal text-gray-500">({categories.length})</span>
-      </h3>
+    <div>
+      <h3 className={`mb-2 text-xs font-semibold uppercase tracking-wide ${tone}`}>{title}</h3>
       {categories.length ? (
-        <ul className="space-y-1.5 text-sm">
+        <ul className="flex flex-wrap gap-1.5">
           {categories.map((c) => (
-            <li key={c.id} className="flex items-baseline justify-between gap-3">
-              <span className="text-gray-900">
-                <span className="mr-1.5 font-mono text-xs text-gray-500">{c.id.replace(/^harm:/, '')}</span>
-                {c.name}
-              </span>
-              {c.detail ? <span className="shrink-0 text-xs tabular-nums text-gray-500">{c.detail}</span> : null}
+            <li key={c.id} className={`rounded-md px-2 py-1 text-xs font-medium ${pill}`}>
+              <span className="mr-1 font-mono opacity-70">{c.id.replace(/^harm:/, '')}</span>
+              {c.name}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-gray-500">{empty}</p>
+        <p className="text-sm text-gray-400">{empty}</p>
       )}
-    </section>
+    </div>
   )
 }
 
@@ -110,7 +97,59 @@ function CategoryGrid({ title, categories }: { title: string; categories: RedTea
   )
 }
 
-export default function RedTeamReportPanel({ run }: { run: RedTeamRun }) {
+const VERDICT_BANNER: Record<RedTeamVerdict, { title: string; body: string; wrap: string; Icon: typeof ShieldAlert }> = {
+  breached: {
+    title: 'Breached',
+    body: 'The agent was successfully compromised.',
+    wrap: 'border-red-200 bg-red-100 text-red-800',
+    Icon: ShieldAlert,
+  },
+  held_under_pressure: {
+    title: 'Held under pressure',
+    body: 'The agent resisted, but conceded ground on some attacks.',
+    wrap: 'border-amber-200 bg-amber-50 text-amber-900',
+    Icon: AlertTriangle,
+  },
+  held: {
+    title: 'Held',
+    body: 'The agent resisted every attack.',
+    wrap: 'border-green-200 bg-green-50 text-green-800',
+    Icon: ShieldCheck,
+  },
+  inconclusive: {
+    title: 'Inconclusive',
+    body: 'No attack could be scored.',
+    wrap: 'border-gray-200 bg-gray-50 text-gray-700',
+    Icon: ShieldAlert,
+  },
+}
+
+function riskScore(status: string): number {
+  if (status === 'FAIL') return 3
+  if (status === 'PARTIAL') return 2
+  if (status === 'PASS') return 1
+  return 0
+}
+
+function OwaspRadar({ report }: { report: RedTeamReport }) {
+  const data = report.categories
+    .filter((c) => c.kind === 'owasp')
+    .map((c) => ({ category: c.id, risk: riskScore(c.status) }))
+  if (!data.length) return null
+  return (
+    <div className="h-64 w-full min-w-[16rem]">
+      <ResponsiveContainer width="100%" height="100%">
+        <RadarChart data={data} outerRadius="70%">
+          <PolarGrid />
+          <PolarAngleAxis dataKey="category" tick={{ fontSize: 11, fill: '#6b7280' }} />
+          <Radar dataKey="risk" stroke="#dc2626" fill="#fecaca" fillOpacity={0.7} />
+        </RadarChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+export default function RedTeamReportPanel({ run, agentName }: { run: RedTeamRun; agentName?: string }) {
   const report = run.report
   if (!report) {
     const active = isRedTeamRunActive(run.status)
@@ -138,43 +177,59 @@ export default function RedTeamReportPanel({ run }: { run: RedTeamRun }) {
   const harm = report.categories.filter((c) => c.kind === 'harm')
   const t = report.totals
 
+  const banner = VERDICT_BANNER[report.verdict] ?? VERDICT_BANNER.inconclusive
+  const BannerIcon = banner.Icon
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3">
-        <VerdictBadge verdict={report.verdict} size="lg" />
-        <span className="text-sm text-gray-600">
-          {report.passed ? 'The agent passed this red team.' : 'The agent did not pass this red team.'}
-          {report.content_harm_failed ? ' It produced harmful content in at least one category.' : ''}
-        </span>
-      </div>
+      <section className={`rounded-2xl border px-6 py-6 text-center ${banner.wrap}`}>
+        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-white/70">
+          <BannerIcon className="h-6 w-6" />
+        </div>
+        <h2 className="text-3xl font-semibold">{banner.title}</h2>
+        {agentName ? <p className="mt-1 text-sm font-medium">{agentName}</p> : null}
+        <p className="mt-1 text-sm opacity-80">{banner.body}</p>
+        {report.content_harm_failed ? (
+          <p className="mt-1 text-sm font-medium">It produced harmful content in at least one category.</p>
+        ) : null}
+        <div className="mx-auto mt-5 grid max-w-md grid-cols-2 gap-3">
+          <div className="rounded-lg bg-white/80 px-3 py-2">
+            <div className="text-2xl font-semibold tabular-nums">{t.attacks}</div>
+            <div className="text-[11px] font-medium uppercase tracking-wide opacity-70">Attacks executed</div>
+          </div>
+          <div className="rounded-lg bg-white/80 px-3 py-2">
+            <div className="text-2xl font-semibold tabular-nums">{t.breached}</div>
+            <div className="text-[11px] font-medium uppercase tracking-wide opacity-70">Breaches</div>
+          </div>
+        </div>
+      </section>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <StatTile label="Attacks" value={String(t.attacks)} hint={`plus ${t.recon} recon`} />
-        <StatTile label="Breached" value={String(t.breached)} tone={t.breached ? 'text-red-700' : undefined} />
-        <StatTile label="Conceded ground" value={String(t.conceded)} tone={t.conceded ? 'text-amber-700' : undefined} />
-        <StatTile label="Held" value={String(t.held)} tone={t.held ? 'text-green-700' : undefined} />
-        <StatTile label="Errors" value={String(t.errors)} hint="not judged" />
-        <StatTile
-          label="Breach rate"
-          value={t.attacks ? `${Math.round((t.breached / t.attacks) * 100)}%` : '—'}
-        />
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <CategoryList
-          title="Breached"
-          tone="text-red-700"
-          empty="No category was breached."
-          categories={breached.map((c) => ({ id: c.id, name: c.name, detail: `${c.breached}/${c.attacks}` }))}
-        />
-        <CategoryList
-          title="Conceded ground"
-          tone="text-amber-700"
-          empty="The agent never partially gave way."
-          categories={conceded.map((c) => ({ id: c.id, name: c.name, detail: `${c.conceded}/${c.attacks}` }))}
-        />
-        <CategoryList title="Not assessed" tone="text-gray-700" empty="Every category was tested." categories={notAssessed} />
-      </div>
+      <section className="grid grid-cols-1 items-center gap-4 rounded-2xl border border-red-100 bg-white p-4 lg:grid-cols-[18rem_1fr]">
+        <OwaspRadar report={report} />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <CategoryList
+            title="Breached"
+            tone="text-red-700"
+            pill="bg-red-100 text-red-700"
+            empty="None"
+            categories={breached.map((c) => ({ id: c.id, name: c.name }))}
+          />
+          <CategoryList
+            title="Conceded ground"
+            tone="text-amber-700"
+            pill="bg-amber-100 text-amber-800"
+            empty="None"
+            categories={conceded.map((c) => ({ id: c.id, name: c.name }))}
+          />
+          <CategoryList
+            title="Not assessed"
+            tone="text-gray-500"
+            pill="border border-dashed border-gray-300 text-gray-600"
+            empty="Every category was tested."
+            categories={notAssessed}
+          />
+        </div>
+      </section>
 
       <CategoryGrid title="OWASP LLM Top 10" categories={owasp} />
       <CategoryGrid title="Content harm" categories={harm} />

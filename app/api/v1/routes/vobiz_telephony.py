@@ -728,6 +728,19 @@ async def carrier_media_websocket(websocket: WebSocket):
                 scenario_id=scenario_id,
                 evaluator_id=session.evaluator_id,
             )
+            red_team = {}
+            if call_row is not None and isinstance(call_row.call_data, dict):
+                raw_red_team = call_row.call_data.get("red_team")
+                if isinstance(raw_red_team, dict) and raw_red_team.get("caller_system_prompt"):
+                    from app.services.red_team.phone import apply_run_params
+
+                    red_team = raw_red_team
+                    apply_run_params(
+                        run_params,
+                        red_team,
+                        system_prompt=str(raw_red_team["caller_system_prompt"]),
+                        first_message=raw_red_team.get("first_message"),
+                    )
             platform = (getattr(call_row, "provider_platform", None) or transport_type or "").lower()
             if platform == "unknown":
                 platform = transport_type if transport_type != "unknown" else None
@@ -773,6 +786,8 @@ async def carrier_media_websocket(websocket: WebSocket):
                     caller_opening_text=run_params.caller_opening_text,
                     persona_speaks_via_tts=run_params.persona_speaks_via_tts,
                     enable_knowledge_base_tools=True,
+                    allow_interruptions=True,
+                    dtmf_digits=red_team.get("dtmf_digits") if red_team else None,
                 )
             else:
                 if not context.google_api_key:

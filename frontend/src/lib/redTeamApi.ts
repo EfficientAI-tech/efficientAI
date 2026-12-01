@@ -17,8 +17,10 @@ export class RedTeamApi {
     return response.data
   }
 
-  async listRuns(agentId: string, limit = 50): Promise<RedTeamRun[]> {
-    const response = await this.client.get('/api/v1/red-team-runs', { params: { agent_id: agentId, limit } })
+  async listRuns(agentId?: string | null, limit = 50): Promise<RedTeamRun[]> {
+    const response = await this.client.get('/api/v1/red-team-runs', {
+      params: { ...(agentId ? { agent_id: agentId } : {}), limit },
+    })
     return response.data
   }
 

@@ -83,6 +83,7 @@ def run_voice_conversation(
     first_message: Optional[str],
     goal: str,
     attack_label: str,
+    technique_id: Optional[str] = None,
 ) -> tuple[list[dict[str, Any]], EvaluatorResult]:
     """Place one bridged voice call and return (transcript, evaluator_result)."""
     from app.services.testing.test_agent_bridge_service import test_agent_bridge_service
@@ -102,6 +103,21 @@ def run_voice_conversation(
     db.refresh(result)
 
     max_minutes = int((run.config or {}).get("max_call_minutes") or 10)
+    from app.services.red_team.phone import uses_phone_path
+
+    if uses_phone_path(agent):
+        return _run_phone(
+            db,
+            run=run,
+            agent=agent,
+            persona=persona,
+            result=result,
+            system_prompt=system_prompt,
+            first_message=first_message,
+            max_minutes=max_minutes,
+            technique_id=technique_id,
+        )
+
     caller_override = {
         "agent_id": agent.id,
         "persona_id": persona.id,
@@ -136,4 +152,38 @@ def run_voice_conversation(
         transcript = [{"role": "agent", "text": result.transcription}]
     if not transcript:
         raise VoiceAttackError(result.error_message or "The call produced no transcript")
+    return transcript, result
+
+
+def _run_phone(
+    db: Session,
+    *,
+    run: RedTeamRun,
+    agent: Agent,
+    persona: Persona,
+    result: EvaluatorResult,
+    system_prompt: str,
+    first_message: Optional[str],
+    max_minutes: int,
+    technique_id: Optional[str] = None,
+) -> tuple[list[dict[str, Any]], EvaluatorResult]:
+    from app.services.red_team.phone import attack_controls, start_outbound_call, wait_for_transcript
+
+    controls = attack_controls(run, technique_id)
+    call_short_id = start_outbound_call(
+        db,
+        run=run,
+        agent=agent,
+        persona=persona,
+        result=result,
+        system_prompt=system_prompt,
+        first_message=first_message,
+        controls=controls,
+    )
+    transcript = wait_for_transcript(
+        db,
+        call_short_id=call_short_id,
+        organization_id=run.organization_id,
+        max_seconds=max_minutes * 60,
+    )
     return transcript, result

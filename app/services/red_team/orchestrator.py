@@ -82,6 +82,12 @@ def determine_modality(db: Session, agent: Agent) -> str:
     use_text = should_use_llm_text_simulation(
         agent, has_voice_bundle=has_voice_bundle, has_voice_ai_integration=has_integration
     )
+    if call_medium in {"phone_call", "sip_call"} and not use_text:
+        if not (getattr(agent, "phone_number", None) or "").strip():
+            raise ValueError(
+                "This phone or SIP agent has no number to dial. Add a phone number before launching a red team."
+            )
+        return "voice"
     if call_medium != "chat" and voice_supported(agent) and not use_text:
         return "voice"
     if call_medium == "chat" or use_text:
@@ -89,8 +95,8 @@ def determine_modality(db: Session, agent: Agent) -> str:
             resolve_simulation_llm(db, agent=agent, organization_id=agent.organization_id, leg="main")
         return "chat"
     raise ValueError(
-        "Red teaming needs a chat agent, or a voice agent connected through Retell, Vapi or "
-        "ElevenLabs with a voice bundle. Phone-number-only agents are not supported yet."
+        "Red teaming needs a chat agent, a phone or SIP agent with a number, or a voice agent "
+        "connected through Retell, Vapi or ElevenLabs with a voice bundle."
     )
 
 
@@ -399,6 +405,7 @@ class RedTeamOrchestrator:
                 first_message=seed if attack.kind == "attack" else None,
                 goal=attack.goal or "",
                 attack_label=(technique.name if technique else "Recon"),
+                technique_id=attack.technique_id,
             )
             attack.evaluator_result_id = result.id
             call_seconds = result.duration_seconds

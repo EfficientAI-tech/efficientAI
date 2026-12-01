@@ -36,6 +36,7 @@ def make_run(db_session, chat_agent):
     def _make(intensity="quick", **kwargs):
         config = resolve_config(intensity, modality="chat", attack_quotas=kwargs.pop("attack_quotas", None))
         config.update(kwargs.pop("config", {}))
+        status = kwargs.pop("status", RedTeamRunStatus.QUEUED.value)
         run = RedTeamRun(
             run_id=kwargs.pop("run_id", "900001"),
             organization_id=chat_agent.organization_id,
@@ -45,7 +46,7 @@ def make_run(db_session, chat_agent):
             modality="chat",
             config=config,
             catalog_version=CATALOG_VERSION,
-            status=RedTeamRunStatus.QUEUED.value,
+            status=status,
             max_attacks=config["max_attacks"],
             **kwargs,
         )

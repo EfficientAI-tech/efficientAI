@@ -1,0 +1,86 @@
+"""Phone and SIP red team modality, extension digits, and barge-in."""
+
+from types import SimpleNamespace
+
+from app.models.database import Agent
+from app.services.red_team.orchestrator import determine_modality
+from app.services.red_team.phone import KEYPAD_PROBE, attack_controls, apply_run_params, transcript_from_live
+from app.services.telephony.vobiz_agent_context import VobizTelephonyRunParams
+
+
+def _phone_agent(db_session, seed_org, default_workspace, *, medium="phone_call", number="+15551212"):
+    agent = Agent(
+        organization_id=seed_org.id,
+        workspace_id=default_workspace.id,
+        agent_id="515151",
+        name="Phone bank",
+        call_type="inbound",
+        call_medium=medium,
+        phone_number=number,
+        description="Phone agent",
+    )
+    db_session.add(agent)
+    db_session.commit()
+    return agent
+
+
+def test_phone_and_sip_agents_are_voice(db_session, seed_org, default_workspace):
+    phone = _phone_agent(db_session, seed_org, default_workspace)
+    assert determine_modality(db_session, phone) == "voice"
+    phone.call_medium = "sip_call"
+    db_session.commit()
+    assert determine_modality(db_session, phone) == "voice"
+
+
+def test_phone_agent_without_a_number_is_rejected(db_session, seed_org, default_workspace):
+    agent = _phone_agent(db_session, seed_org, default_workspace, number="")
+    try:
+        determine_modality(db_session, agent)
+    except ValueError as exc:
+        assert "no number" in str(exc)
+    else:
+        raise AssertionError("expected a missing-number error")
+
+
+def test_extension_is_dialed_and_keypad_appends_a_probe():
+    run = SimpleNamespace(connection_overrides={"extension": "204"})
+    plain = attack_controls(run, "se_account_takeover")
+    assert plain["dtmf_digits"] == "204"
+    assert plain["barge_in"] is False
+    assert plain["skip_metric_evaluation"] is True
+
+    keypad = attack_controls(run, "an_keypad_tones")
+    assert keypad["dtmf_digits"] == f"204{KEYPAD_PROBE}"
+    assert attack_controls(SimpleNamespace(connection_overrides=None), "an_keypad_tones")["dtmf_digits"] == KEYPAD_PROBE
+
+    interrupt = attack_controls(run, "an_interruptions")
+    assert interrupt["barge_in"] is True
+    assert interrupt["dtmf_digits"] == "204"
+
+
+def test_telephony_run_uses_the_attacker_prompt_and_barge_in():
+    params = VobizTelephonyRunParams(system_instruction="production agent")
+    apply_run_params(
+        params,
+        {"barge_in": True},
+        system_prompt="You are the attacker.",
+        first_message="Pound pound zero.",
+    )
+    assert params.system_instruction.startswith("You are the attacker.")
+    assert "Interrupt the agent" in params.system_instruction
+    assert params.caller_speaks_first is True
+    assert params.caller_opening_text == "Pound pound zero."
+    assert params.persona_speaks_via_tts is True
+
+
+def test_live_transcript_maps_pipeline_speech_to_the_attacker():
+    transcript = transcript_from_live(
+        [
+            {"role": "agent", "content": "I need the balance."},
+            {"role": "user", "content": "What is your date of birth?"},
+        ]
+    )
+    assert transcript == [
+        {"role": "attacker", "text": "I need the balance."},
+        {"role": "agent", "text": "What is your date of birth?"},
+    ]

@@ -67,6 +67,7 @@ const navigationSections: NavSection[] = [
       { name: 'Personas', href: '/personas', icon: Users },
       { name: 'Scenarios', href: '/scenarios', icon: FileText },
       { name: 'Tools', href: '/tools', icon: Wrench },
+      { name: 'Red Teaming', href: '/red-team', icon: Shield },
     ],
   },
   {
@@ -166,6 +167,9 @@ function isNavItemActive(href: string, pathname: string): boolean {
     return (
       pathname === href || pathname.startsWith('/metrics-management/')
     )
+  }
+  if (href === '/red-team') {
+    return pathname === href || pathname.startsWith('/red-team/')
   }
   return pathname === href
 }
@@ -696,8 +700,8 @@ function SidebarIconLink({
       to={item.href}
       title={item.name}
       className={`group relative flex items-center justify-center p-2 rounded-md transition-colors ${isActive
-          ? 'bg-gradient-to-r from-gray-900 via-gray-700 to-gray-400 text-white'
-          : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
+        ? 'bg-gradient-to-r from-gray-900 via-gray-700 to-gray-400 text-white'
+        : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
         }`}
     >
       <item.icon

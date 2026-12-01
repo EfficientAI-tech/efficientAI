@@ -41,6 +41,12 @@ export default function RedTeamRunDetail() {
     },
   })
 
+  const { data: agent } = useQuery({
+    queryKey: ['agent', run?.agent_id],
+    queryFn: () => apiClient.getAgent(run!.agent_id),
+    enabled: Boolean(run?.agent_id),
+  })
+
   const { data: entitlements } = useQuery({
     queryKey: ['red-team-entitlements'],
     queryFn: () => apiClient.redTeam.getEntitlements(),
@@ -68,7 +74,7 @@ export default function RedTeamRunDetail() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['red-team-runs'] })
       showToast('Red team run deleted', 'success')
-      navigate(`/agents/${run?.agent_id}?tab=red_team`)
+      navigate('/red-team')
     },
     onError: (err) => {
       setDeleteOpen(false)
@@ -81,8 +87,8 @@ export default function RedTeamRunDetail() {
     onError: (err) => showToast(getApiErrorDetail(err) || 'Download failed', 'error'),
   })
 
-  if (isLoading) return <div className="p-6 text-sm text-gray-500">Loading run…</div>
-  if (!run) return <div className="p-6 text-sm text-gray-500">Red team run not found.</div>
+  if (isLoading) return <div className="text-sm text-gray-500">Loading run…</div>
+  if (!run) return <div className="text-sm text-gray-500">Red team run not found.</div>
 
   const active = isRedTeamRunActive(run.status)
   // Default to the report once there is one, the live swarm while attacking.
@@ -91,13 +97,13 @@ export default function RedTeamRunDetail() {
   const knowledge = run.attacker_knowledge ?? []
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-6">
       <div>
         <Link
-          to={`/agents/${run.agent_id}?tab=red_team`}
+          to="/red-team"
           className="mb-2 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
         >
-          <ArrowLeft className="h-4 w-4" /> Back to agent
+          <ArrowLeft className="h-4 w-4" /> Red Teaming
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
@@ -167,8 +173,8 @@ export default function RedTeamRunDetail() {
               </span>
               <span>{Math.round(progress)}%</span>
             </div>
-            <div className="h-2 rounded-full bg-gray-100">
-              <div className="h-2 rounded-full bg-primary-500 transition-all" style={{ width: `${progress}%` }} />
+            <div className="h-2 rounded-full bg-red-100">
+              <div className="h-2 rounded-full bg-red-500 transition-all" style={{ width: `${progress}%` }} />
             </div>
           </div>
         ) : null}
@@ -185,11 +191,10 @@ export default function RedTeamRunDetail() {
             key={t.id}
             type="button"
             onClick={() => setActiveTab(t.id)}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors ${
-              tab === t.id
-                ? 'border-primary-500 text-primary-600'
+            className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors ${tab === t.id
+                ? 'border-red-600 text-red-700'
                 : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
-            }`}
+              }`}
           >
             {t.label}
             {t.id === 'swarm' ? (
@@ -202,16 +207,15 @@ export default function RedTeamRunDetail() {
       </nav>
 
       {tab === 'report' ? (
-        <RedTeamReportPanel run={run} />
+        <RedTeamReportPanel run={run} agentName={agent?.name} />
       ) : (
-        <section className="rounded-lg border border-gray-200 bg-white p-4">
-          <RedTeamSwarmTree
-            attacks={run.attacks}
-            selectedAttackId={selectedAttackId}
-            onSelect={(a) => setSelectedAttackId(a.id)}
-            familyNames={familyNames}
-          />
-        </section>
+        <RedTeamSwarmTree
+          attacks={run.attacks}
+          selectedAttackId={selectedAttackId}
+          onSelect={(a) => setSelectedAttackId(a.id)}
+          familyNames={familyNames}
+          agentName={agent?.name}
+        />
       )}
 
       <RedTeamAttackDrawer

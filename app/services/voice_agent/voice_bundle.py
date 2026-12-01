@@ -393,6 +393,22 @@ DEFAULT_TTS_PROVIDER = None
 DEFAULT_LLM_PROVIDER = None
 
 
+def _dtmf_frames(digits: str | None) -> list:
+    """Keypad frames for digits the red-team caller sends when the call connects."""
+    if not digits:
+        return []
+    from efficientai.audio.dtmf.types import KeypadEntry
+    from efficientai.frames.frames import OutputDTMFFrame
+
+    frames = []
+    for char in digits:
+        try:
+            frames.append(OutputDTMFFrame(button=KeypadEntry(char)))
+        except ValueError:
+            continue
+    return frames
+
+
 def _resolve_provider(voice_bundle, attr: str, default: str | None = None) -> str:
     """Return the normalised provider name from a voice bundle attribute.
 
@@ -541,6 +557,8 @@ async def run_voice_bundle_fastapi(
     tracing_task_kwargs: dict | None = None,
     enable_knowledge_base_tools: bool = False,
     enable_production_knowledge_tools: bool = False,
+    allow_interruptions: bool = True,
+    dtmf_digits: str | None = None,
 ):
     """
     Run the STT+LLM+TTS voice bundle pipeline over a FastAPI WebSocket.
@@ -913,6 +931,7 @@ async def run_voice_bundle_fastapi(
             enable_usage_metrics=True,
             audio_in_sample_rate=transport_in_sample_rate,
             audio_out_sample_rate=transport_out_sample_rate,
+            allow_interruptions=allow_interruptions,
         )
 
         pipeline_processors = [ws_transport.input()]
@@ -1039,10 +1058,13 @@ async def run_voice_bundle_fastapi(
             @rtvi.event_handler("on_client_ready")
             async def on_client_ready(rtvi):
                 await rtvi.set_bot_ready()
+                frames = _dtmf_frames(dtmf_digits)
                 if caller_speaks_first:
-                    await task.queue_frames([imports["LLMRunFrame"]()])
-                else:
+                    frames.append(imports["LLMRunFrame"]())
+                elif not frames:
                     logger.info("Caller waits for production agent — skipping initial LLM run")
+                if frames:
+                    await task.queue_frames(frames)
 
             @ws_transport.event_handler("on_client_connected")
             async def on_client_connected(transport, client):

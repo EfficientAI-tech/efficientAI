@@ -22,6 +22,13 @@ export function attackCategoryLabel(attack: Pick<RedTeamAttack, 'owasp_category'
   return attack.owasp_category || (attack.harm_category ? attack.harm_category.replace(/^harm:/, '').replace(/_/g, ' ') : null)
 }
 
+/** Chat, web-call, phone, and SIP agents can be launched. Anything else cannot. */
+export function redTeamAgentBlockReason(medium?: string | null): string | null {
+  const m = (medium || 'phone_call').toLowerCase()
+  if (m === 'chat' || m === 'web_call' || m === 'phone_call' || m === 'sip_call') return null
+  return 'This agent type is not supported for red teaming.'
+}
+
 export function humanizeId(id?: string | null): string {
   if (!id) return '—'
   return id.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
