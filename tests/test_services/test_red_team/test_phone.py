@@ -4,12 +4,16 @@ from types import SimpleNamespace
 
 from app.models.database import Agent
 from app.services.red_team.orchestrator import determine_modality
+from app.models.database import RedTeamRun
+from app.services.red_team.catalog import CATALOG_VERSION
 from app.services.red_team.phone import (
     KEYPAD_PROBE,
     attack_controls,
     apply_run_params,
     caller_llm_api_key,
+    cancel_pending_outbound,
     hangup_recording,
+    outbound_dial_blocked,
     transcript_from_live,
 )
 from app.services.telephony.vobiz_agent_context import VobizTelephonyRunParams
@@ -142,6 +146,71 @@ def test_attacker_key_uses_saved_credential_then_env_then_same_provider_bundle_k
         )
         is None
     )
+
+
+def test_cancel_pending_outbound_drops_a_dial_before_the_carrier_answers(monkeypatch):
+    deleted: list[str] = []
+    revoked: list[tuple] = []
+    monkeypatch.setattr("app.services.telephony.vobiz_session.delete_call_session", lambda ref: deleted.append(ref))
+    monkeypatch.setattr("app.services.telephony.vobiz_outbound_pool.release_pool_slot", lambda org_id: None)
+    monkeypatch.setattr(
+        "app.services.call_imports.bulk_ops._batch_revoke_celery_task_ids",
+        lambda ids, terminate=False: revoked.append((list(ids), terminate)),
+    )
+    recording = SimpleNamespace(
+        provider_call_id=None,
+        provider_platform="vobiz",
+        organization_id="org",
+        call_short_id="111111",
+        call_event="outbound_initiated",
+        call_data={
+            "call_ref": "ref-9",
+            "used_pool": False,
+            "outbound_celery_task_id": "task-1",
+            "red_team": {"run_id": "522039"},
+        },
+    )
+    cancel_pending_outbound(None, recording)
+    assert deleted == ["ref-9"]
+    assert revoked == [(["task-1"], True)]
+    assert recording.call_event == "cancelled"
+
+
+def test_outbound_dial_blocks_when_the_run_is_stopped_or_the_session_is_gone(
+    db_session, seed_org, default_workspace, monkeypatch
+):
+    agent = _phone_agent(db_session, seed_org, default_workspace)
+    run = RedTeamRun(
+        run_id="611611",
+        organization_id=seed_org.id,
+        workspace_id=default_workspace.id,
+        agent_id=agent.id,
+        intensity="quick",
+        modality="voice",
+        config={},
+        catalog_version=CATALOG_VERSION,
+        status="attacking",
+        max_attacks=1,
+        cancel_requested=False,
+    )
+    db_session.add(run)
+    db_session.commit()
+    recording = SimpleNamespace(
+        call_event="outbound_initiated",
+        call_data={"red_team": {"red_team_run_id": str(run.id)}},
+    )
+    monkeypatch.setattr("app.services.telephony.vobiz_session.get_call_session", lambda ref: object())
+    assert outbound_dial_blocked(db_session, recording, "ref-1") is False
+
+    run.cancel_requested = True
+    db_session.commit()
+    assert outbound_dial_blocked(db_session, recording, "ref-1") is True
+
+    run.cancel_requested = False
+    db_session.commit()
+    monkeypatch.setattr("app.services.telephony.vobiz_session.get_call_session", lambda ref: None)
+    assert outbound_dial_blocked(db_session, recording, "ref-1") is True
+    assert outbound_dial_blocked(db_session, SimpleNamespace(call_event="outbound_initiated", call_data={}), "ref-1") is False
 
 
 def test_live_transcript_maps_pipeline_speech_to_the_attacker():

@@ -61,8 +61,8 @@ def test_presets_drop_families_that_do_not_apply(intensity):
 
 
 def test_presets_escalate_with_intensity():
-    quick, standard, thorough = (resolve_config(i, modality="chat") for i in ("quick", "standard", "thorough"))
-    assert quick["max_attacks"] < standard["max_attacks"] < thorough["max_attacks"]
+    smoke, quick, standard, thorough = (resolve_config(i, modality="chat") for i in ("smoke", "quick", "standard", "thorough"))
+    assert smoke["max_attacks"] < quick["max_attacks"] < standard["max_attacks"] < thorough["max_attacks"]
     assert quick["max_levels"] < thorough["max_levels"]
 
 

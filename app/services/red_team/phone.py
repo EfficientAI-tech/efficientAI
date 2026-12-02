@@ -183,7 +183,7 @@ def start_outbound_call(
     )
     db.add(recording)
     db.commit()
-    initiate_vobiz_outbound_call_task.delay(
+    async_result = initiate_vobiz_outbound_call_task.delay(
         organization_id=str(run.organization_id),
         call_ref=session.call_ref,
         from_number=from_number,
@@ -195,6 +195,12 @@ def start_outbound_call(
         provider=provider,
         telephony_integration_id=str(telephony_integration_id) if telephony_integration_id else None,
     )
+    task_id = getattr(async_result, "id", None)
+    if task_id:
+        data = dict(recording.call_data or {})
+        data["outbound_celery_task_id"] = str(task_id)
+        recording.call_data = data
+        db.commit()
     return call_short_id
 
 
@@ -229,6 +235,73 @@ def attacker_fields(db: Session, run: RedTeamRun, agent: Agent) -> dict[str, Any
     from app.services.red_team.llm import voice_attacker_fields
 
     return voice_attacker_fields(db, run, agent)
+
+
+def outbound_dial_blocked(db: Session, recording: Optional[CallRecording], call_ref: str) -> bool:
+    """True when a queued phone red-team dial must not be placed.
+
+    Stop can land before the carrier returns a call id. The dial task then has to
+    notice a deleted call session or a cancelled run instead of placing the call.
+    Recordings that are not red-team calls are left alone.
+    """
+    if recording is None:
+        return False
+    data = recording.call_data if isinstance(recording.call_data, dict) else {}
+    red_team = data.get("red_team") if isinstance(data.get("red_team"), dict) else None
+    if not red_team:
+        return False
+    if (recording.call_event or "") in {"cancelled", "failed", "hangup", "call_ended", "completed"}:
+        return True
+    from app.services.telephony.vobiz_session import get_call_session
+
+    if call_ref and get_call_session(call_ref) is None:
+        return True
+    raw_run_id = red_team.get("red_team_run_id")
+    if not raw_run_id:
+        return False
+    try:
+        run_uuid = UUID(str(raw_run_id))
+    except ValueError:
+        return False
+    from app.models.enums import RedTeamRunStatus
+
+    row = (
+        db.query(RedTeamRun.cancel_requested, RedTeamRun.status)
+        .filter(RedTeamRun.id == run_uuid)
+        .first()
+    )
+    if row is None:
+        return True
+    cancel_flag, status = row
+    return bool(cancel_flag) or status in RedTeamRunStatus.terminal()
+
+
+def cancel_pending_outbound(db: Session, recording: CallRecording) -> None:
+    """Drop a dial that has not reached the carrier yet, and hang up one that has."""
+    from app.services.telephony.vobiz_outbound_pool import release_pool_slot
+    from app.services.telephony.vobiz_session import delete_call_session
+
+    data = dict(recording.call_data) if isinstance(recording.call_data, dict) else {}
+    call_ref = str(data.get("call_ref") or "")
+    task_id = str(data.get("outbound_celery_task_id") or "").strip()
+    provider_call_id = (recording.provider_call_id or data.get("call_uuid") or "").strip()
+    if not provider_call_id and call_ref:
+        delete_call_session(call_ref)
+        if (recording.call_event or "") not in {"cancelled", "failed", "hangup", "call_ended", "completed"}:
+            recording.call_event = "cancelled"
+        if data.get("used_pool"):
+            release_pool_slot(recording.organization_id)
+    if task_id:
+        try:
+            from app.services.call_imports.bulk_ops import _batch_revoke_celery_task_ids
+
+            _batch_revoke_celery_task_ids([task_id], terminate=True)
+        except Exception as exc:
+            from loguru import logger
+
+            logger.warning("[RedTeam] Could not revoke outbound task {}: {}", task_id, exc)
+    if provider_call_id:
+        hangup_recording(db, recording)
 
 
 def hangup_recording(db: Session, recording: CallRecording) -> None:

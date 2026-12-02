@@ -14,6 +14,19 @@ from app.services.telephony.vobiz_session import delete_call_session, get_call_s
 from app.workers.config import celery_app
 
 
+def _abandon_stopped_dial(db, row: CallRecording | None, *, call_ref: str, organization_id: UUID, used_pool: bool) -> None:
+    """Release a dial that stop cancelled before the carrier was contacted."""
+    from app.services.telephony.vobiz_outbound_pool import release_pool_slot
+    from app.services.telephony.vobiz_session import delete_call_session
+
+    if row is not None and (row.call_event or "") not in {"cancelled", "failed", "hangup", "call_ended", "completed"}:
+        row.call_event = "cancelled"
+        db.commit()
+    if used_pool:
+        release_pool_slot(organization_id)
+    delete_call_session(call_ref)
+
+
 @celery_app.task(name="initiate_vobiz_outbound_call", bind=True, max_retries=2)
 def initiate_vobiz_outbound_call_task(
     self,
@@ -33,6 +46,12 @@ def initiate_vobiz_outbound_call_task(
     db = SessionLocal()
     try:
         row = db.query(CallRecording).filter(CallRecording.id == UUID(call_recording_id)).first()
+        from app.services.red_team.phone import outbound_dial_blocked
+
+        if outbound_dial_blocked(db, row, call_ref):
+            logger.info("Skipping outbound dial for call_ref={}: red team run stopped", call_ref)
+            _abandon_stopped_dial(db, row, call_ref=call_ref, organization_id=org_uuid, used_pool=used_pool)
+            return {"status": "cancelled"}
         sip_headers = None
         if row:
             from efficientai.integrations.efficientai_traces.correlation import (
@@ -48,6 +67,11 @@ def initiate_vobiz_outbound_call_task(
             data["efficientai_sip_headers"] = sip_headers
             row.call_data = data
             db.commit()
+            db.refresh(row)
+            if outbound_dial_blocked(db, row, call_ref):
+                logger.info("Skipping outbound dial for call_ref={}: red team run stopped", call_ref)
+                _abandon_stopped_dial(db, row, call_ref=call_ref, organization_id=org_uuid, used_pool=used_pool)
+                return {"status": "cancelled"}
 
         credential_id = UUID(telephony_integration_id) if telephony_integration_id else None
         provider_key = (provider or "vobiz").strip().lower()

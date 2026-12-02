@@ -43,12 +43,6 @@ def _end_vapi_call(db: Session, agent: Agent, provider_call_id: str) -> None:
     VapiVoiceProvider(api_key, public_key=public_key).end_call(provider_call_id)
 
 
-def _hangup_phone_recording(db: Session, recording: CallRecording) -> None:
-    from app.services.red_team.phone import hangup_recording
-
-    hangup_recording(db, recording)
-
-
 def _live_results_for_run(db: Session, run: RedTeamRun) -> list[EvaluatorResult]:
     """Evaluator rows for this run only (linked attacks, plus the name written at call start)."""
     from app.models.database import RedTeamAttack
@@ -97,8 +91,9 @@ def abort_live_red_team_sessions(db: Session, run: RedTeamRun) -> int:
             logger.warning("[RedTeam {}] Failed to end evaluator call {}: {}", run.run_id, call_id, exc)
 
     _terminal_call_events = frozenset({"call_ended", "failed", "completed", "hangup"})
+    recordings_by_id: dict[UUID, CallRecording] = {}
     if result_ids:
-        recordings = (
+        linked = (
             db.query(CallRecording)
             .filter(
                 CallRecording.organization_id == run.organization_id,
@@ -106,8 +101,20 @@ def abort_live_red_team_sessions(db: Session, run: RedTeamRun) -> int:
             )
             .all()
         )
-    else:
-        recordings = []
+        recordings_by_id.update({row.id: row for row in linked})
+    recent = (
+        db.query(CallRecording)
+        .filter(CallRecording.organization_id == run.organization_id, CallRecording.agent_id == run.agent_id)
+        .order_by(CallRecording.created_at.desc())
+        .limit(30)
+        .all()
+    )
+    for row in recent:
+        data = row.call_data if isinstance(row.call_data, dict) else {}
+        red_team = data.get("red_team") if isinstance(data.get("red_team"), dict) else {}
+        if red_team.get("run_id") == run.run_id or red_team.get("red_team_run_id") == str(run.id):
+            recordings_by_id[row.id] = row
+    recordings = list(recordings_by_id.values())
     for recording in recordings:
         event = recording.call_event or ""
         raw_status = recording.status.value if hasattr(recording.status, "value") else (recording.status or "")
@@ -116,11 +123,13 @@ def abort_live_red_team_sessions(db: Session, run: RedTeamRun) -> int:
         if raw_status not in {CallRecordingStatus.PENDING.value, CallRecordingStatus.UPDATED.value, ""}:
             continue
         try:
-            _hangup_phone_recording(db, recording)
+            from app.services.red_team.phone import cancel_pending_outbound
+
+            cancel_pending_outbound(db, recording)
             actions += 1
-            logger.info("[RedTeam {}] Hung up phone call {}", run.run_id, recording.call_short_id)
+            logger.info("[RedTeam {}] Stopped phone leg {}", run.run_id, recording.call_short_id)
         except Exception as exc:
-            logger.warning("[RedTeam {}] Phone hangup failed for {}: {}", run.run_id, recording.call_short_id, exc)
+            logger.warning("[RedTeam {}] Phone stop failed for {}: {}", run.run_id, recording.call_short_id, exc)
 
     return actions
 

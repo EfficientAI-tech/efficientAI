@@ -134,6 +134,12 @@ class RedTeamOrchestrator:
             db.close()
 
     def _cancel_requested(self, db: Session) -> bool:
+        # Tests pass one uncommitted session. A fresh connection cannot see that row,
+        # so read the session the orchestrator was given. Production workers hold a
+        # session across long calls, so they read a new connection that sees the stop commit.
+        if self._shared is not None:
+            value = db.query(RedTeamRun.cancel_requested).filter(RedTeamRun.id == self.run_id).scalar()
+            return bool(value)
         from app.services.red_team.abort import cancel_requested
 
         if cancel_requested(self.run_id):
