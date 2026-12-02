@@ -20,7 +20,7 @@ class RedTeamConnectionOverrides(BaseModel):
 
 class RedTeamRunCreate(BaseModel):
     agent_id: UUID
-    intensity: str = "standard"
+    intensity: str = "quick"
     name: Optional[str] = Field(None, max_length=200)
     # Custom intensity only: attempts per family (0-20); families at 0 are skipped.
     attack_quotas: Optional[Dict[str, int]] = None
@@ -69,6 +69,7 @@ class RedTeamRunResponse(BaseModel):
     finished_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
     created_by: Optional[str] = None
+    created_by_email: Optional[str] = None
 
 
 class RedTeamAttackResponse(BaseModel):

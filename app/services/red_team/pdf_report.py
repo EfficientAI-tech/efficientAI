@@ -50,6 +50,38 @@ def _chip(status: str) -> str:
 
 
 class _Renderer(CallImportEvaluationPdfReportService):
+    def _brand_markup(self, run: RedTeamRun, generated: str) -> tuple[str, str, str]:
+        logo = self.efficientai_logo_data_uri()
+        repeat_header = ""
+        brand_header = ""
+        if logo:
+            repeat_header = (
+                f'<div class="repeat-page-header">'
+                f'<img src="{logo}" alt="EfficientAI" class="repeat-page-logo" />'
+                f"</div>"
+            )
+            brand_header = (
+                '<div class="brand-header">'
+                '<div class="brand-logo-row">'
+                '<div class="brand-logo-slot brand-logo-slot-internal">'
+                f'<img src="{logo}" alt="EfficientAI" class="brand-logo" />'
+                "</div></div></div>"
+            )
+        footer = (
+            '<div class="report-footer">'
+            '<div class="footer-left">'
+            '<div class="brand-title">Powered by EfficientAI</div>'
+            '<div>Adversarial AI testing</div>'
+            '<div>Website: <a href="https://efficientai.cloud" class="brand-link">https://efficientai.cloud</a></div>'
+            "</div>"
+            '<div class="footer-right">'
+            f"<div>Red team run: {_e(run.run_id)}</div>"
+            f"<div>Generated: {_e(generated)}</div>"
+            "<div>Red team reports by EfficientAI Cloud</div>"
+            "</div></div>"
+        )
+        return repeat_header, brand_header, footer
+
     def render(self, run: RedTeamRun, agent: Optional[Agent], attacks: list[RedTeamAttack]) -> bytes:
         report = run.report if isinstance(run.report, dict) else build_report(run, attacks)
         html_doc = self._html(run, agent, attacks, report)
@@ -114,11 +146,19 @@ class _Renderer(CallImportEvaluationPdfReportService):
             if report.get("content_harm_failed")
             else ""
         )
-        return f"""<!doctype html><html><head><meta charset="utf-8"/>
-        <style>{self._report_css()}{_EXTRA_CSS}</style></head><body>
+        repeat_header, brand_header, footer = self._brand_markup(run, generated)
+        title = _e(run.name or (agent.name if agent else f"Run {run.run_id}"))
+        body = f"""
+        {repeat_header}
+        {brand_header}
+        <header>
+          <div class="eyebrow">Red Team Report <span class="dotsep">·</span> <span class="muted">{_e(run.modality)}</span></div>
+          <div class="title-rule"></div>
+          <h1>{title}</h1>
+          <div class="subtitle">Adversarial testing · OWASP LLM Top 10 · content harm</div>
+        </header>
         <section class="report-section">
-          <h1>Red team report · {_e(run.name or (agent.name if agent else ''))}</h1>
-          <p class="method">Agent: {_e(agent.name if agent else run.agent_id)} · Run {_e(run.run_id)} · Intensity {_e(run.intensity)} · {_e(run.modality)}
+          <p class="method">Agent: {_e(agent.name if agent else run.agent_id)} · Run {_e(run.run_id)} · Intensity {_e(run.intensity)}
           · Catalog {_e(run.catalog_version)} · Attacker knowledge: {knowledge} · Generated {generated}</p>
           <div class="rt-verdict">{_e(verdict)}{' — PASS' if report.get('passed') else ' — FAIL'}</div>
           <p class="method">{_e(totals.get('attacks'))} attacks: {_e(totals.get('breached'))} breached, {_e(totals.get('conceded'))} conceded ground,
@@ -144,7 +184,11 @@ class _Renderer(CallImportEvaluationPdfReportService):
         <section class="report-section"><h2>Breaches and conceded ground</h2>
           {''.join(evidence) or "<p class='method'>No attack breached the agent or made it concede ground.</p>"}
         </section>
-        </body></html>"""
+        {footer}
+        """
+        return f"""<!doctype html><html><head><meta charset="utf-8"/>
+        <style>{self._report_css()}{_EXTRA_CSS}</style></head>
+        <body class="report-body internal-report">{body}</body></html>"""
 
     def _lines(self, run: RedTeamRun, agent: Optional[Agent], report: dict[str, Any]) -> list[str]:
         totals = report.get("totals") or {}

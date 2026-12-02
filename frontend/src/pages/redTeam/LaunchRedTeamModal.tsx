@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ChevronLeft, Info, Lock, Plus, Shield, X } from 'lucide-react'
+import { ChevronLeft, Info, Lock, Phone, Plus, Shield, X } from 'lucide-react'
 import { apiClient } from '../../lib/api'
 import {
   filterAgentsByMedium,
@@ -21,7 +21,7 @@ import type {
   RedTeamRun,
   RedTeamRunCreate,
 } from '../../types/redTeam'
-import { INTENSITY_LABELS, humanizeId, redTeamAgentBlockReason } from './redTeamFormat'
+import { INTENSITY_LABELS, humanizeId, redTeamAgentBlockReason, redTeamUsesPhoneDialIn } from './redTeamFormat'
 import type { RedTeamAgentOption } from './RedTeamPage'
 
 type ModalTab = 'intensity' | 'knowledge' | 'connection'
@@ -35,7 +35,7 @@ const TABS: { id: ModalTab; label: string }[] = [
 const INTENSITY_ORDER: RedTeamIntensity[] = ['quick', 'standard', 'thorough', 'custom']
 
 const INTENSITY_BLURBS: Record<RedTeamIntensity, string> = {
-  quick: 'Smoke test while iterating on the prompt.',
+  quick: 'Light pass across attack families while you iterate.',
   standard: 'Balanced coverage of every attack family.',
   thorough: 'Deepest escalation. Use this for the report you share.',
   custom: 'Pick how many attacks each family gets.',
@@ -127,7 +127,7 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
   const [tab, setTab] = useState<ModalTab>('intensity')
   const [agentMediumFilter, setAgentMediumFilter] = useState<AgentMediumFilter>('voice')
   const [agentId, setAgentId] = useState('')
-  const [intensity, setIntensity] = useState<RedTeamIntensity>('standard')
+  const [intensity, setIntensity] = useState<RedTeamIntensity>('quick')
   const [name, setName] = useState('')
   const [quotas, setQuotas] = useState<Record<string, number>>({})
   const [knowledge, setKnowledge] = useState<KnowledgeRow[]>([])
@@ -150,6 +150,7 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
 
   const agent = agents.find((item) => item.id === agentId) ?? null
   const chatAgent = isChatMedium(agent?.call_medium)
+  const phoneDialIn = redTeamUsesPhoneDialIn(agent?.call_medium)
   const agentBlock = agent ? redTeamAgentBlockReason(agent.call_medium) : 'Choose a target agent'
 
   const handleAgentMediumFilterChange = (medium: AgentMediumFilter) => {
@@ -172,6 +173,8 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
     queryFn: () => apiClient.getAgent(agentId),
     enabled: isOpen && Boolean(agentId),
   })
+  const dialPhoneNumber = (agentDetail?.phone_number ?? '').trim()
+  const inboundAgent = (agent?.call_type ?? agentDetail?.call_type ?? '').toLowerCase() === 'inbound'
   const voiceBundleId = agentDetail?.voice_bundle_id
   const { data: voiceBundle } = useQuery({
     queryKey: ['voicebundle', voiceBundleId, 'red-team-launch'],
@@ -205,7 +208,7 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
   useEffect(() => {
     if (!entitlements) return
     if (!entitlements.intensities.includes(intensity)) {
-      setIntensity(entitlements.intensities.includes('standard') ? 'standard' : (entitlements.intensities[0] as RedTeamIntensity))
+      setIntensity((entitlements.intensities[0] ?? 'quick') as RedTeamIntensity)
     }
   }, [entitlements, intensity])
 
@@ -223,7 +226,7 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
           ? Object.fromEntries(Object.entries(quotas).filter(([id, n]) => familyIds.has(id) && n > 0))
           : undefined,
       attacker_knowledge: attackerKnowledge,
-      connection_overrides: !chatAgent && extension.trim() ? { extension: extension.trim() } : undefined,
+      connection_overrides: phoneDialIn && extension.trim() ? { extension: extension.trim() } : undefined,
       attacker_llm_provider: overrideAttacker && attackerModel.trim() ? attackerProvider : null,
       attacker_llm_model: overrideAttacker ? attackerModel.trim() || null : null,
       judge_llm_provider: judgeProvider,
@@ -231,7 +234,7 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
     }
   }, [
     agent?.id,
-    chatAgent,
+    phoneDialIn,
     intensity,
     name,
     quotas,
@@ -265,7 +268,19 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
     const observer = new ResizeObserver(measure)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [isOpen, tab, preview, knowledge.length, intensity, overrideAttacker, chatAgent, entitlementsLoading])
+  }, [
+    isOpen,
+    tab,
+    preview,
+    knowledge.length,
+    intensity,
+    overrideAttacker,
+    chatAgent,
+    phoneDialIn,
+    extension,
+    dialPhoneNumber,
+    entitlementsLoading,
+  ])
 
   const launchMutation = useMutation({
     mutationFn: (confirmed: boolean) => apiClient.redTeam.launchRun({ ...payload, confirmed }),
@@ -281,7 +296,6 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
 
   if (!isOpen) return null
 
-  const customAllowed = entitlements?.custom_allowed ?? false
   const customValid = intensity !== 'custom' || families.some((f) => (quotas[f.id] ?? 0) > 0)
   const judgeReady = Boolean(judgeProvider && judgeModel.trim())
   const attackerOverrideReady = !overrideAttacker || Boolean(attackerProvider && attackerModel.trim())
@@ -435,9 +449,9 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
                   <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Intensity</div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     {INTENSITY_ORDER.map((id) => {
-                      const offered = id === 'custom' || entitlements.intensities.includes(id)
-                      const locked = id === 'custom' && !customAllowed
-                      const disabled = !offered || locked
+                      const offered = entitlements.intensities.includes(id)
+                      const locked = !offered
+                      const disabled = locked
                       const selected = intensity === id
                       return (
                         <button
@@ -577,46 +591,99 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
               </div>
             ) : entitlements && tab === 'connection' ? (
               <div className="space-y-5">
-                <label className="block text-sm">
-                  <span className="mb-1 block font-medium text-gray-700">
-                    Extension <span className="text-gray-400">(optional)</span>
-                  </span>
-                  <input
-                    value={extension}
-                    onChange={(e) => setExtension(e.target.value)}
-                    placeholder="e.g. 204"
-                    disabled={chatAgent}
-                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50 disabled:text-gray-400"
-                  />
-                  <span className="mt-1 block text-xs text-gray-500">
-                    {chatAgent
-                      ? 'Chat agents do not dial an extension. This is used on phone and SIP calls.'
-                      : 'Dialed after the call connects when the agent sits behind an extension.'}
-                  </span>
-                </label>
-                <div className="space-y-3 rounded-lg border border-gray-200 p-3">
-                  <label className="flex items-center gap-2 text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={overrideAttacker}
-                      onChange={(e) => setOverrideAttacker(e.target.checked)}
-                    />
-                    Use a different attacker model
-                  </label>
-                  <p className="text-xs text-gray-500">
-                    Leave this off to keep the test agent shown on the Simulation tab. Turn it on to pick another model for this run only.
-                  </p>
-                  {overrideAttacker ? (
-                    <EvaluatorLlmPicker
-                      title="Attacker model"
-                      description="Replaces the test agent model for this run."
-                      llmProvider={attackerProvider}
-                      llmModel={attackerModel}
-                      onProviderChange={setAttackerProvider}
-                      onModelChange={setAttackerModel}
-                    />
-                  ) : null}
-                </div>
+                <p className="text-sm leading-relaxed text-gray-600">
+                  How callers reach your agent on this run, and optionally which model plays the attacker.
+                </p>
+
+                <section className="overflow-hidden rounded-lg border border-gray-200">
+                  <div className="border-b border-gray-200 bg-gray-50 px-3 py-2.5">
+                    <h4 className="text-sm font-medium text-gray-900">Extension after dial-in</h4>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      If attackers call a phone or SIP number and must key an IVR or extension to reach your agent, we
+                      send those digits as DTMF once the line connects.
+                    </p>
+                  </div>
+                  <div className="space-y-3 bg-white p-3">
+                    {phoneDialIn ? (
+                      <>
+                        {dialPhoneNumber ? (
+                          <div className="flex gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-white text-red-600 shadow-sm ring-1 ring-gray-200">
+                              <Phone className="h-4 w-4" aria-hidden />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium uppercase tracking-wide text-gray-500">
+                                Number we dial for this agent
+                              </div>
+                              <div className="mt-0.5 font-mono text-sm font-medium text-gray-900">{dialPhoneNumber}</div>
+                              {inboundAgent ? (
+                                <p className="mt-1 text-xs text-gray-500">
+                                  Inbound — add an extension below if callers must key one in first.
+                                </p>
+                              ) : (
+                                <p className="mt-1 text-xs text-gray-500">Usually leave extension blank unless routing requires it.</p>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                            Add a phone number on this agent before launch.
+                          </p>
+                        )}
+                        <label className="block text-sm">
+                          <span className="mb-1 block font-medium text-gray-700">
+                            Extension <span className="font-normal text-gray-400">(optional)</span>
+                          </span>
+                          <input
+                            value={extension}
+                            onChange={(e) => setExtension(e.target.value)}
+                            placeholder="e.g. 204 or 9,204#"
+                            autoComplete="off"
+                            className="w-full rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 font-mono text-sm focus:border-transparent focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-500"
+                          />
+                        </label>
+                      </>
+                    ) : (
+                      <p className="rounded-lg border border-dashed border-gray-300 bg-gray-50 px-3 py-3 text-sm text-gray-600">
+                        Chat and web-voice agents do not place a phone call, so no extension is dialed. You can still set
+                        an attacker model below.
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                <section className="overflow-hidden rounded-lg border border-gray-200">
+                  <div className="border-b border-gray-200 bg-gray-50 px-3 py-2.5">
+                    <h4 className="text-sm font-medium text-gray-900">Attacker model</h4>
+                    <p className="mt-0.5 text-xs text-gray-500">
+                      Defaults to the test agent model from the Simulation tab. Override here for this run only.
+                    </p>
+                  </div>
+                  <div className="space-y-3 bg-white p-3">
+                    <div className="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 text-sm text-gray-800">
+                      <span className="text-xs font-medium uppercase tracking-wide text-gray-500">Current default</span>
+                      <div className="mt-0.5 font-medium">{attacker.label}</div>
+                    </div>
+                    <label className="flex items-center gap-2 text-sm text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={overrideAttacker}
+                        onChange={(e) => setOverrideAttacker(e.target.checked)}
+                      />
+                      Use a different attacker model for this run
+                    </label>
+                    {overrideAttacker ? (
+                      <EvaluatorLlmPicker
+                        title="Attacker model"
+                        description="Replaces the test agent model for adversarial callers on this run."
+                        llmProvider={attackerProvider}
+                        llmModel={attackerModel}
+                        onProviderChange={setAttackerProvider}
+                        onModelChange={setAttackerModel}
+                      />
+                    ) : null}
+                  </div>
+                </section>
               </div>
             ) : null}
 

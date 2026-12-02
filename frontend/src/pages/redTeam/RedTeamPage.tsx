@@ -256,7 +256,6 @@ export default function RedTeamPage() {
               >
                 {pageRuns.map((run) => {
                   const passed = runPassed(run)
-                  const when = new Date(run.started_at ?? run.created_at)
                   const agent = agentName.get(run.agent_id) || 'Agent'
                   return (
                     <button
@@ -299,11 +298,11 @@ export default function RedTeamPage() {
                         )}
                       </div>
                       <p className="mt-1 truncate text-xs text-gray-500" title={`${agent} · ${INTENSITY_LABELS[run.intensity] ?? run.intensity}`}>
-                        {when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                        {' · '}
                         {agent}
                         {' · '}
                         {INTENSITY_LABELS[run.intensity] ?? run.intensity}
+                        {' · '}
+                        {run.modality}
                       </p>
                     </button>
                   )

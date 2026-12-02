@@ -152,6 +152,16 @@ class RedTeamOrchestrator:
             if agent is None:
                 self._finish(db, run, RedTeamRunStatus.FAILED, "Agent not found")
                 return
+            from app.services.red_team.licensing import intensity_allowed
+
+            if not intensity_allowed(run.organization_id, run.intensity):
+                self._finish(
+                    db,
+                    run,
+                    RedTeamRunStatus.FAILED,
+                    "Red team intensity is not licensed for this organization",
+                )
+                return
             run.status = RedTeamRunStatus.RECON.value
             run.started_at = _now()
             db.commit()

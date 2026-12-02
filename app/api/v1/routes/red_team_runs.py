@@ -12,7 +12,6 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Query as SqlQuery, Session
 
-from app import dependencies as app_dependencies
 from app.core.auth import Principal, get_principal
 from app.dependencies import get_db, get_organization_id, get_workspace_id
 from app.models.database import Agent, EvaluatorResult, RedTeamAttack, RedTeamRun
@@ -28,13 +27,21 @@ from app.models.red_team_schemas import (
     RedTeamRunResponse,
 )
 from app.services.red_team.catalog import CATALOG_VERSION, catalog_payload
+from app.services.red_team.licensing import (
+    CUSTOM_FEATURE,
+    ENTITLEMENT_ERROR,
+    FULL_INTENSITY_FEATURE,
+    allowed_intensities,
+    full_red_team_allowed,
+    intensity_allowed,
+)
 from app.services.red_team.presets import (
-    INTENSITIES,
     MAX_FAMILY_QUOTA,
     PresetError,
     preview,
     resolve_config,
 )
+from app.services.call_imports.audit import emails_for_user_ids
 from app.services.red_team.report import (
     is_redacted,
     redacted_transcript,
@@ -43,8 +50,6 @@ from app.services.red_team.report import (
 )
 
 router = APIRouter(prefix="/red-team-runs", tags=["red-team"])
-
-CUSTOM_FEATURE = "red_team_custom"
 
 _ACTIVE_STATUSES = tuple(
     status.value
@@ -94,10 +99,6 @@ def _list_runs_query(
     return query
 
 
-def _custom_allowed(organization_id: UUID) -> bool:
-    return bool(app_dependencies.is_feature_enabled(CUSTOM_FEATURE, organization_id))
-
-
 def _generate_unique_run_id(db: Session) -> str:
     for _ in range(100):
         candidate = f"{random.randint(100000, 999999)}"
@@ -145,19 +146,68 @@ def _attack_count(db: Session, run: RedTeamRun) -> int:
     )
 
 
+def _creator_user_ids(runs: list[RedTeamRun]) -> list[UUID]:
+    ids: list[UUID] = []
+    for run in runs:
+        if not run.created_by:
+            continue
+        try:
+            ids.append(UUID(str(run.created_by)))
+        except ValueError:
+            continue
+    return ids
+
+
+def _run_response(
+    run: RedTeamRun,
+    *,
+    emails: dict[UUID, str] | None = None,
+    db: Session | None = None,
+) -> RedTeamRunResponse:
+    base = RedTeamRunResponse.model_validate(run)
+    if not run.created_by:
+        return base
+    try:
+        uid = UUID(str(run.created_by))
+    except ValueError:
+        return base
+    email = (emails or {}).get(uid) if emails is not None else None
+    if email is None and db is not None:
+        email = emails_for_user_ids(db, [uid]).get(uid)
+    if not email:
+        return base
+    return base.model_copy(update={"created_by_email": email})
+
+
+def _run_responses(db: Session, runs: list[RedTeamRun]) -> list[RedTeamRunResponse]:
+    emails = emails_for_user_ids(db, _creator_user_ids(runs))
+    return [_run_response(run, emails=emails) for run in runs]
+
+
+def _run_detail_response(db: Session, run: RedTeamRun, *, include_attacks: bool) -> RedTeamRunDetailResponse:
+    run_resp = _run_response(run, db=db)
+    return RedTeamRunDetailResponse(
+        **run_resp.model_dump(),
+        attack_count=_attack_count(db, run),
+        attacks=[_attack_response(a) for a in _attacks(db, run)] if include_attacks else [],
+    )
+
+
 # --- entitlements -----------------------------------------------------------
 
 
 @router.get("/entitlements", response_model=RedTeamEntitlementsResponse)
 def get_red_team_entitlements(organization_id: UUID = Depends(get_organization_id)):
-    custom = _custom_allowed(organization_id)
+    full = full_red_team_allowed(organization_id)
+    allowed = allowed_intensities(organization_id)
+    preset_names = tuple(name for name in ("quick", "standard", "thorough") if name in allowed)
     presets = {
         name: resolve_config(name, modality="chat") | {"attack_quotas_voice": resolve_config(name, modality="voice")["attack_quotas"]}
-        for name in ("quick", "standard", "thorough")
+        for name in preset_names
     }
     return RedTeamEntitlementsResponse(
-        intensities=[i for i in INTENSITIES if i != "custom" or custom],
-        custom_allowed=custom,
+        intensities=allowed,
+        custom_allowed=full,
         max_family_quota=MAX_FAMILY_QUOTA,
         presets=presets,
         catalog=catalog_payload(),
@@ -193,13 +243,20 @@ def launch_red_team_run(
     if not agent:
         raise HTTPException(status_code=404, detail="Agent not found")
 
-    if payload.intensity == "custom" and not _custom_allowed(organization_id):
+    if not intensity_allowed(organization_id, payload.intensity):
+        feature = CUSTOM_FEATURE if payload.intensity == "custom" else FULL_INTENSITY_FEATURE
+        message = (
+            "Custom red team intensity is an EfficientAI Enterprise feature."
+            if payload.intensity == "custom"
+            else "Standard, Thorough, and Custom red team intensities require an EfficientAI Enterprise license. "
+            "Open source includes Quick only."
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
-                "error": "enterprise_feature_required",
-                "feature": CUSTOM_FEATURE,
-                "message": "Custom red team intensity is an EfficientAI Enterprise feature.",
+                "error": ENTITLEMENT_ERROR,
+                "feature": feature,
+                "message": message,
             },
         )
 
@@ -289,7 +346,7 @@ def launch_red_team_run(
         modality=modality,
         config=config,
         preview=launch_preview,
-        run=RedTeamRunResponse.model_validate(run),
+        run=_run_response(run, db=db),
     )
 
 
@@ -319,7 +376,12 @@ def list_red_team_runs(
     )
     total = query.order_by(None).count()
     items = query.order_by(RedTeamRun.created_at.desc()).offset(offset).limit(limit).all()
-    return RedTeamRunListResponse(items=items, total=int(total), offset=offset, limit=limit)
+    return RedTeamRunListResponse(
+        items=_run_responses(db, items),
+        total=int(total),
+        offset=offset,
+        limit=limit,
+    )
 
 
 @router.get("/{run_ref}", response_model=RedTeamRunDetailResponse)
@@ -331,10 +393,7 @@ def get_red_team_run(
     db: Session = Depends(get_db),
 ):
     run = _get_run(db, run_ref, organization_id, workspace_id)
-    response = RedTeamRunDetailResponse.model_validate(run)
-    response.attack_count = _attack_count(db, run)
-    response.attacks = [_attack_response(a) for a in _attacks(db, run)] if include_attacks else []
-    return response
+    return _run_detail_response(db, run, include_attacks=include_attacks)
 
 
 @router.get("/{run_ref}/attacks/{attack_id}", response_model=RedTeamAttackDetailResponse)
@@ -393,7 +452,7 @@ def stop_red_team_run(
         run.finished_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(run)
-    return run
+    return _run_response(run, db=db)
 
 
 @router.delete("/{run_ref}", status_code=status.HTTP_204_NO_CONTENT)

@@ -166,6 +166,7 @@ export interface RedTeamRun {
   finished_at: string | null
   created_at: string
   created_by?: string | null
+  created_by_email?: string | null
 }
 
 export interface RedTeamLaunchResponse {

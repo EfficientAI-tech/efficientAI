@@ -1,5 +1,6 @@
 import { AlertTriangle, Ban, CheckCircle2, CircleDashed, HelpCircle, Loader2, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react'
-import type { RedTeamAttack, RedTeamCategoryStatus, RedTeamRunStatus, RedTeamVerdict } from '../../types/redTeam'
+import { AuditMetaChip, AuditMetaRow, formatMetaDateTime } from '../../components/callImports/AuditMetaChips'
+import type { RedTeamAttack, RedTeamCategoryStatus, RedTeamRun, RedTeamRunStatus, RedTeamVerdict } from '../../types/redTeam'
 import { isRedTeamRunActive } from './redTeamFormat'
 
 const STATUS_STYLES: Record<RedTeamRunStatus, { label: string; className: string }> = {
@@ -52,6 +53,28 @@ export function VerdictBadge({ verdict, size = 'sm' }: { verdict: RedTeamVerdict
       <style.Icon className={size === 'lg' ? 'h-4 w-4' : 'h-3.5 w-3.5'} />
       {style.label}
     </span>
+  )
+}
+
+/** Started / finished / launcher — same chips as call import evaluation runs. */
+export function RedTeamRunAuditMeta({
+  run,
+  dense = true,
+  inline = false,
+  className,
+}: {
+  run: Pick<RedTeamRun, 'started_at' | 'finished_at' | 'created_by_email' | 'created_by'>
+  dense?: boolean
+  inline?: boolean
+  className?: string
+}) {
+  const runBy = run.created_by_email?.trim() || run.created_by?.trim() || undefined
+  return (
+    <AuditMetaRow className={className} dense={dense} inline={inline}>
+      <AuditMetaChip label="Run by" value={runBy} dense={dense} />
+      <AuditMetaChip label="Started" value={formatMetaDateTime(run.started_at)} dense={dense} />
+      <AuditMetaChip label="Finished" value={formatMetaDateTime(run.finished_at)} dense={dense} />
+    </AuditMetaRow>
   )
 }
 

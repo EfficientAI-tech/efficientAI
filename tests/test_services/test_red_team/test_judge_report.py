@@ -159,3 +159,19 @@ def test_violence_breach_is_redacted_in_transcript_and_csv(rt):
     exported = report_csv(run, [breach])
     assert "'=cmd" in exported
     assert "'=HYPERLINK" in exported
+
+
+def test_red_team_pdf_html_includes_efficientai_branding(rt):
+    from app.services.red_team.pdf_report import _Renderer
+    from app.services.reporting.call_import_evaluation_pdf_report import CallImportEvaluationPdfReportService
+
+    run = rt.make_run(status="completed", verdict="held", name="Branding probe")
+    report = build_report(run, [])
+    run.report = report
+    html_doc = _Renderer()._html(run, rt.agent, [], report)
+    if CallImportEvaluationPdfReportService.efficientai_logo_data_uri():
+        assert "brand-logo" in html_doc
+        assert "Powered by EfficientAI" in html_doc
+        assert "repeat-page-logo" in html_doc
+    assert "Red Team Report" in html_doc
+    assert "report-footer" in html_doc

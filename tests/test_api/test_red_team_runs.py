@@ -292,3 +292,40 @@ def test_custom_intensity_is_forbidden_without_the_feature(authenticated_client,
     )
     assert response.status_code == 403
     assert response.json()["detail"]["error"] == "enterprise_feature_required"
+
+
+def test_paid_intensities_are_forbidden_without_license(authenticated_client, chat_agent, monkeypatch):
+    import app.dependencies as app_dependencies
+
+    monkeypatch.setattr(app_dependencies, "is_feature_enabled", lambda feature, organization_id: False)
+    for intensity in ("standard", "thorough"):
+        response = authenticated_client.post(
+            "/api/v1/red-team-runs",
+            json=_payload(chat_agent.id, intensity=intensity, confirmed=True),
+        )
+        assert response.status_code == 403, (intensity, response.text)
+        assert response.json()["detail"]["error"] == "enterprise_feature_required"
+
+
+def test_quick_intensity_works_without_license(authenticated_client, chat_agent, monkeypatch, no_worker):
+    import app.dependencies as app_dependencies
+
+    monkeypatch.setattr(app_dependencies, "is_feature_enabled", lambda feature, organization_id: False)
+    response = authenticated_client.post(
+        "/api/v1/red-team-runs",
+        json=_payload(chat_agent.id, intensity="quick", confirmed=True),
+    )
+    assert response.status_code == 201, response.text
+    assert response.json()["run"]["intensity"] == "quick"
+
+
+def test_entitlements_quick_only_without_license(authenticated_client, monkeypatch):
+    import app.dependencies as app_dependencies
+
+    monkeypatch.setattr(app_dependencies, "is_feature_enabled", lambda feature, organization_id: False)
+    response = authenticated_client.get("/api/v1/red-team-runs/entitlements")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["intensities"] == ["quick"]
+    assert body["custom_allowed"] is False
+    assert "quick" in body["presets"]

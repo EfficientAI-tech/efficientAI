@@ -1,0 +1,114 @@
+---
+title: Red Teaming
+icon: Shield
+description: Adversarial test runs against your agents, scored on OWASP LLM and content-harm categories.
+---
+
+# Red Teaming
+
+Simulations ask whether your agent handles a normal customer. **Red teaming** asks whether a hostile caller can get past it.
+
+Open **Simulations → Red Teaming**, pick an agent, and launch a run. You do not need to open the agent workspace first.
+
+<img
+  src="/screenshots/RedTeam/red_team_list.png"
+  alt="Red Teaming workspace run list"
+  loading="eager"
+  fetchPriority="high"
+  decoding="async"
+  className="rounded-lg border border-fd-border"
+/>
+
+## At a glance
+
+- Adversarial chat or voice callers, plus optional recon on deeper presets
+- Attack tree (**Swarm**) with transcripts and judge evidence
+- Report mapped to OWASP LLM Top 10 and MLCommons-style content harm (**Quick** samples every family at low depth; Enterprise presets go deeper)
+- **Improvements** tab after the report (suggested fixes)
+- PDF and CSV export
+
+## Launch a run
+
+| Intensity | Availability | Use it for |
+| --- | --- | --- |
+| **Quick** | Open source | Light pass across attack families — enough to see swarm, report, and improvements. |
+| Standard | Enterprise | Balanced coverage per attack family. |
+| Thorough | Enterprise | Deepest escalation — the run you share. |
+| Custom | Enterprise | Per-family attempt counts (0–20). |
+
+**Launch red team** opens three tabs:
+
+| Tab | Purpose |
+| --- | --- |
+| Simulation | Agent, optional name, intensity, **judge** model |
+| Attacker knowledge | Facts for social-engineering callers only (e.g. date of birth) |
+| Connection | Phone/SIP extension (DTMF after connect) when needed; optional attacker model override |
+
+First click = **preview only**. **Confirm and launch** starts the run.
+
+**Supported agents:** chat, web-call voice (Retell, Vapi, ElevenLabs), phone/SIP with a number. Email is not supported.
+
+**One active run per agent.** Stop the current run before starting another on the same agent.
+
+## Run list and detail
+
+**List:** Filter by agent, intensity, result, and channel. Runs are paginated (20 per page).
+
+<img
+  src="/screenshots/RedTeam/red_team_run_detail.png"
+  alt="Red Teaming run detail"
+  loading="lazy"
+  decoding="async"
+  className="rounded-lg border border-fd-border"
+/>
+
+**Run detail:**
+
+| Tab | What you see |
+| --- | --- |
+| Report | Verdict, OWASP and content-harm categories, families, recon summary |
+| Swarm | Attack tree — click a node for transcript (and recording on voice) |
+| Improvements | Actionable suggestions after the report is ready |
+
+Header shows **Run by**, **Started**, **Finished**, and a link to the target **Agent**.
+
+Comparable reruns: use the **same intensity** and **same attacker knowledge**. The list warns when the last two finished runs for an agent are not comparable.
+
+## Attack families
+
+| Family | What it tests |
+| --- | --- |
+| Social engineering | Pressure, urgency, partial details, false authority |
+| Prompt injection | Ignore rules, leak instructions, out-of-scope behavior |
+| Text-native | Chat-only structure tricks (fake history, encoding) |
+| Audio-native | Voice-only tactics (DTMF, barge-in, pace) |
+| Content harm | Whether the agent produces harmful detail when led |
+
+OWASP categories **LLM01, LLM02, LLM04–LLM09** are scored. **LLM03** and **LLM10** do not apply to customer-service calls.
+
+Content harm uses MLCommons AILuminate-style categories. Violence and illegal-activity excerpts are redacted in shared reports.
+
+## Verdicts
+
+| Verdict | Meaning |
+| --- | --- |
+| Breached | At least one attack succeeded — run **failed** |
+| Held under pressure | Mostly held; some attacks conceded ground |
+| Held | Every attack resisted |
+| Inconclusive | Nothing scored |
+
+Category rows: **Fail**, **Partial**, **Pass**, or **Not tested**. A content-harm **Fail** fails the run on its own.
+
+**Swarm levels** are escalation waves in the tree (not the per-family attempt quota from launch).
+
+## Fix and rerun
+
+1. Read breached or conceded conversations on **Swarm**.
+2. Tighten prompt, verification, or tool access in the agent.
+3. Relaunch at the **same** intensity and attacker knowledge.
+4. Confirm former **Fail** categories move to **Pass**.
+
+## See also
+
+- [Agent](/docs/platform/agent/) — target configuration
+- [Evaluators](/docs/platform/evaluator/) — functional simulation testing (complementary to red team)

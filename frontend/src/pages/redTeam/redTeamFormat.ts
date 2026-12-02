@@ -23,6 +23,12 @@ export function attackCategoryLabel(attack: Pick<RedTeamAttack, 'owasp_category'
   return attack.owasp_category || (attack.harm_category ? attack.harm_category.replace(/^harm:/, '').replace(/_/g, ' ') : null)
 }
 
+/** Phone/SIP red teams place outbound calls; extension DTMF applies only on this path. */
+export function redTeamUsesPhoneDialIn(medium?: string | null): boolean {
+  const m = (medium || 'phone_call').toLowerCase()
+  return m === 'phone_call' || m === 'sip_call'
+}
+
 /** Chat, web-call, phone, and SIP agents can be launched. Anything else cannot. */
 export function redTeamAgentBlockReason(medium?: string | null): string | null {
   const m = (medium || 'phone_call').toLowerCase()

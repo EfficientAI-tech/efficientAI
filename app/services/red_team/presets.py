@@ -21,6 +21,9 @@ from app.services.red_team.catalog import (
 
 INTENSITIES = ("quick", "standard", "thorough", "custom")
 
+# Paid intensities (Enterprise). Open source is limited to ``quick``.
+PAID_INTENSITIES = frozenset({"standard", "thorough", "custom"})
+
 MAX_FAMILY_QUOTA = 20
 MAX_LEVELS = 8
 MAX_BRANCHES = 5

@@ -7,7 +7,6 @@
     "evaluators",
     "metrics",
     "metrics-studio",
-    "red-teaming",
     "alerting",
     "alerting-and-cron-coverage"
   ]

@@ -8,14 +8,13 @@ import { downloadBlob } from '../../lib/download'
 import Button from '../../components/Button'
 import ConfirmModal from '../../components/ConfirmModal'
 import { useToast } from '../../hooks/useToast'
-import { formatDuration } from '../simulations/simulationFormat'
 import RedTeamReportPanel from './RedTeamReportPanel'
 import RedTeamSuggestedImprovements from './RedTeamSuggestedImprovements'
 import RedTeamSwarmTree from './RedTeamSwarmTree'
 import { buildRedTeamSuggestions } from './redTeamSuggestions'
 import RedTeamAttackDrawer from './RedTeamAttackDrawer'
-import { RedTeamStatusChip, VerdictBadge } from './redTeamUi'
-import { INTENSITY_LABELS, isRedTeamRunActive, redTeamAgentWorkspaceHref, redTeamRunTitle } from './redTeamFormat'
+import { RedTeamRunAuditMeta, RedTeamStatusChip, VerdictBadge } from './redTeamUi'
+import { isRedTeamRunActive, redTeamAgentWorkspaceHref, redTeamRunTitle } from './redTeamFormat'
 
 type RunTab = 'report' | 'improvements' | 'swarm'
 
@@ -133,7 +132,7 @@ export default function RedTeamRunDetail() {
   }
 
   return (
-    <div className={`${swarmLayout ? 'flex h-[calc(100dvh-7rem)] flex-col overflow-hidden' : 'space-y-6'} [&_button:not(:disabled)]:cursor-pointer [&_a]:cursor-pointer`}>
+    <div className={`${swarmLayout ? 'flex h-[calc(100dvh-7rem)] flex-col overflow-hidden' : 'space-y-4'} [&_button:not(:disabled)]:cursor-pointer [&_a]:cursor-pointer`}>
       <div className={swarmLayout ? 'shrink-0' : undefined}>
         <Link
           to="/red-team"
@@ -141,29 +140,13 @@ export default function RedTeamRunDetail() {
         >
           <ArrowLeft className="h-4 w-4" /> Red Teaming
         </Link>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-xl font-semibold text-gray-900">{redTeamRunTitle(run)}</h1>
-              <RedTeamStatusChip status={run.status} />
-              <VerdictBadge verdict={run.verdict} />
-            </div>
-            <p className="mt-1 text-sm text-gray-500">
-              Run <span className="font-mono">{run.run_id}</span> ·{' '}
-              <Link to={agentHref} className="font-medium text-primary-600 hover:text-primary-800 hover:underline">
-                {agent?.name ?? 'Target agent'}
-              </Link>
-              {' · '}
-              {INTENSITY_LABELS[run.intensity] ?? run.intensity} · {run.modality} · {run.breached_attacks} breached of{' '}
-              {run.completed_attacks} attacks · {formatDuration(run.started_at, run.finished_at)}
-            </p>
-            {knowledge.length ? (
-              <p className="mt-1 text-xs text-gray-500">
-                Attacker knowledge: {knowledge.map((k) => k.label).join(', ')}
-              </p>
-            ) : null}
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+            <h1 className="text-xl font-semibold text-gray-900">{redTeamRunTitle(run)}</h1>
+            <RedTeamStatusChip status={run.status} />
+            <VerdictBadge verdict={run.verdict} />
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex shrink-0 flex-nowrap items-center gap-2">
             {active ? (
               <Button
                 variant="outline"
@@ -205,6 +188,23 @@ export default function RedTeamRunDetail() {
             </Button>
           </div>
         </div>
+        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0 max-w-full text-gray-600">
+          <RedTeamRunAuditMeta run={run} dense={false} inline />
+          <span className="inline-flex max-w-full min-w-0 flex-wrap items-baseline gap-x-1 text-sm">
+            <span className="text-gray-500 shrink-0">Agent:</span>
+            <Link
+              to={agentHref}
+              className="font-medium text-primary-600 hover:text-primary-800 hover:underline break-all"
+            >
+              {agent?.name ?? 'Target agent'}
+            </Link>
+          </span>
+        </div>
+        {knowledge.length ? (
+          <p className="mt-1 text-xs text-gray-500">
+            Attacker knowledge: {knowledge.map((k) => k.label).join(', ')}
+          </p>
+        ) : null}
         {active ? (
           <div className="mt-4">
             <div className="mb-1 flex justify-between text-xs text-gray-500">
@@ -223,33 +223,36 @@ export default function RedTeamRunDetail() {
             {run.error_message}
           </pre>
         ) : null}
-      </div>
 
-      <nav className={`-mb-px flex shrink-0 space-x-6 border-b border-gray-200 ${swarmLayout ? 'mt-4' : ''}`} aria-label="Red team run tabs">
-        {runTabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => selectRunTab(t.id)}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors ${tab === t.id
-              ? 'border-red-600 text-red-700'
-              : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
-              }`}
-          >
-            {t.label}
-            {t.id === 'swarm' ? (
-              <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-gray-600">
-                {run.attack_count ?? run.attacks.length}
-              </span>
-            ) : null}
-            {t.id === 'improvements' && suggestionCount ? (
-              <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-red-700">
-                {suggestionCount}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </nav>
+        <nav
+          className={`-mb-px mt-2 flex shrink-0 space-x-6 border-b border-gray-200`}
+          aria-label="Red team run tabs"
+        >
+          {runTabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => selectRunTab(t.id)}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-1 py-2 text-sm font-medium transition-colors ${tab === t.id
+                ? 'border-red-600 text-red-700'
+                : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+                }`}
+            >
+              {t.label}
+              {t.id === 'swarm' ? (
+                <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-gray-600">
+                  {run.attack_count ?? run.attacks.length}
+                </span>
+              ) : null}
+              {t.id === 'improvements' && suggestionCount ? (
+                <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-red-700">
+                  {suggestionCount}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </nav>
+      </div>
 
       {tab === 'report' ? (
         <RedTeamReportPanel run={run} agentName={agent?.name} />
