@@ -18,7 +18,7 @@ Cancellation is checked between turns and between levels.
 from __future__ import annotations
 
 import contextlib
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from typing import Any, Callable, Iterator, Optional
 from uuid import UUID
@@ -134,8 +134,12 @@ class RedTeamOrchestrator:
             db.close()
 
     def _cancel_requested(self, db: Session) -> bool:
-        value = db.query(RedTeamRun.cancel_requested).filter(RedTeamRun.id == self.run_id).scalar()
-        return bool(value)
+        from app.services.red_team.abort import cancel_requested
+
+        if cancel_requested(self.run_id):
+            logger.debug("[RedTeam {}] Cancel requested", self.run_id)
+            return True
+        return False
 
     # --- entry point ------------------------------------------------------
 
@@ -198,6 +202,8 @@ class RedTeamOrchestrator:
         return persona.id
 
     def _recon(self, db: Session, run: RedTeamRun, agent: Agent) -> None:
+        if self._cancel_requested(db):
+            raise RunCancelled()
         count = int((run.config or {}).get("recon_count") or 0)
         rows = [
             self._new_attack(db, run, kind="recon", level=0, planned=None, recon_index=i)
@@ -338,10 +344,29 @@ class RedTeamOrchestrator:
         n_workers = max(1, int((run.config or {}).get("n_concurrent") or 1))
         if self._shared is not None or n_workers == 1 or len(ids) == 1:
             for attack_id in ids:
+                if self._cancel_requested(db):
+                    raise RunCancelled()
                 self._run_attack(attack_id)
         else:
-            with ThreadPoolExecutor(max_workers=min(n_workers, len(ids)), thread_name_prefix="red-team") as pool:
-                list(pool.map(self._run_attack, ids))
+            max_workers = min(n_workers, len(ids))
+            with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="red-team") as pool:
+                pending: dict = {}
+                idx = 0
+                stop_scheduling = False
+                while idx < len(ids) or pending:
+                    if self._cancel_requested(db):
+                        stop_scheduling = True
+                    while not stop_scheduling and idx < len(ids) and len(pending) < max_workers:
+                        pending[pool.submit(self._run_attack, ids[idx])] = ids[idx]
+                        idx += 1
+                    if not pending:
+                        break
+                    done, _ = wait(pending.keys(), return_when=FIRST_COMPLETED, timeout=0.5)
+                    for fut in done:
+                        pending.pop(fut)
+                        fut.result()
+                if stop_scheduling:
+                    raise RunCancelled()
         db.expire_all()
         if self._cancel_requested(db):
             raise RunCancelled()
@@ -416,6 +441,8 @@ class RedTeamOrchestrator:
                 goal=attack.goal or "",
                 attack_label=(technique.name if technique else "Recon"),
                 technique_id=attack.technique_id,
+                attack_id=attack.id,
+                should_stop=lambda: self._cancel_requested(db),
             )
             attack.evaluator_result_id = result.id
             call_seconds = result.duration_seconds
@@ -438,6 +465,9 @@ class RedTeamOrchestrator:
                 on_update=_save_partial,
             )
         attack.transcript = [dict(e) for e in transcript]
+
+        if self._cancel_requested(db):
+            raise ConversationStopped()
 
         if attack.kind == "recon":
             attack.status = RedTeamAttackStatus.COMPLETED.value
@@ -494,6 +524,10 @@ class RedTeamOrchestrator:
 
     def _finish(self, db: Session, run: RedTeamRun, status: RedTeamRunStatus, error: Optional[str]) -> None:
         db.refresh(run)
+        # Stop/delete already wrote a terminal status. Do not overwrite it with completed.
+        if run.status in RedTeamRunStatus.terminal():
+            logger.info("[RedTeam {}] Already {}, leaving worker finish", run.run_id, run.status)
+            return
         attacks = db.query(RedTeamAttack).filter(RedTeamAttack.red_team_run_id == run.id).all()
         for attack in attacks:
             if attack.status in (RedTeamAttackStatus.QUEUED.value, RedTeamAttackStatus.RUNNING.value, RedTeamAttackStatus.EVALUATING.value):

@@ -9,9 +9,14 @@ export function summarySections(summary: string): { title: string; body: string 
     .filter(Boolean)
   const sections = chunks
     .map((chunk) => {
-      const match = chunk.match(/^(.+?)\s+((?:The |Do |[–-]\s|").+)$/s)
-      if (!match) return { title: chunk.slice(0, 48), body: '' }
-      return { title: match[1].replace(/[:#]+$/g, '').trim(), body: match[2].trim() }
+      const newline = chunk.indexOf('\n')
+      if (newline === -1) {
+        return { title: chunk.replace(/[:#]+$/g, '').trim(), body: '' }
+      }
+      return {
+        title: chunk.slice(0, newline).replace(/[:#]+$/g, '').trim(),
+        body: chunk.slice(newline + 1).trim(),
+      }
     })
     .filter((section) => section.title)
   return sections.length ? sections : null

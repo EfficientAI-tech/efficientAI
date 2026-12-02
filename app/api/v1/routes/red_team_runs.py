@@ -291,6 +291,9 @@ def launch_red_team_run(
     if not payload.confirmed:
         return RedTeamLaunchResponse(needs_confirmation=True, modality=modality, config=config, preview=launch_preview)
 
+    # Serialize confirmed launches per agent so two concurrent confirms cannot both queue runs.
+    db.query(Agent).filter(Agent.id == agent.id).with_for_update().one()
+
     active = (
         _list_runs_query(db, organization_id=organization_id, workspace_id=workspace_id)
         .filter(RedTeamRun.agent_id == agent.id, RedTeamRun.status.in_(_ACTIVE_STATUSES))
@@ -441,15 +444,9 @@ def stop_red_team_run(
     run = _get_run(db, run_ref, organization_id, workspace_id)
     if run.status in RedTeamRunStatus.terminal():
         raise HTTPException(status_code=409, detail=f"Run is already {run.status}")
-    run.cancel_requested = True
-    if run.status == RedTeamRunStatus.QUEUED.value:
-        # Not picked up yet: the orchestrator's queued-only guard makes the task a no-op.
-        from app.services.red_team.report import build_report
+    from app.services.red_team.abort import finalize_stopped_run
 
-        run.status = RedTeamRunStatus.CANCELLED.value
-        run.report = build_report(run, [])
-        run.verdict = run.report["verdict"]
-        run.finished_at = datetime.now(timezone.utc)
+    finalize_stopped_run(db, run)
     db.commit()
     db.refresh(run)
     return _run_response(run, db=db)
@@ -464,7 +461,10 @@ def delete_red_team_run(
 ):
     run = _get_run(db, run_ref, organization_id, workspace_id)
     if run.status not in RedTeamRunStatus.terminal():
-        raise HTTPException(status_code=409, detail="Stop the run before deleting it")
+        from app.services.red_team.abort import finalize_stopped_run
+
+        finalize_stopped_run(db, run)
+        db.flush()
     db.query(RedTeamAttack).filter(RedTeamAttack.red_team_run_id == run.id).delete(synchronize_session=False)
     db.delete(run)
     db.commit()

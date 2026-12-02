@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+from collections.abc import Callable
 from typing import Any, Optional
 from uuid import UUID
 
@@ -84,6 +85,8 @@ def run_voice_conversation(
     goal: str,
     attack_label: str,
     technique_id: Optional[str] = None,
+    attack_id: Optional[UUID] = None,
+    should_stop: Optional[Callable[[], bool]] = None,
 ) -> tuple[list[dict[str, Any]], EvaluatorResult]:
     """Place one bridged voice call and return (transcript, evaluator_result)."""
     from app.services.testing.test_agent_bridge_service import test_agent_bridge_service
@@ -101,6 +104,16 @@ def run_voice_conversation(
     db.add(result)
     db.commit()
     db.refresh(result)
+    if attack_id is not None:
+        from app.models.database import RedTeamAttack
+
+        linked = (
+            db.query(RedTeamAttack)
+            .filter(RedTeamAttack.id == attack_id, RedTeamAttack.evaluator_result_id.is_(None))
+            .update({RedTeamAttack.evaluator_result_id: result.id}, synchronize_session=False)
+        )
+        if linked:
+            db.commit()
 
     max_minutes = int((run.config or {}).get("max_call_minutes") or 10)
     from app.services.red_team.phone import uses_phone_path
@@ -116,6 +129,7 @@ def run_voice_conversation(
             first_message=first_message,
             max_minutes=max_minutes,
             technique_id=technique_id,
+            should_stop=should_stop,
         )
 
     from app.services.red_team.llm import usage_context, voice_attacker_fields
@@ -132,6 +146,8 @@ def run_voice_conversation(
         "usage_context": usage_context(run, leg="attacker"),
         **voice_attacker_fields(db, run, agent),
     }
+    if should_stop is not None:
+        caller_override["should_stop"] = should_stop
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
     try:
@@ -150,7 +166,16 @@ def run_voice_conversation(
         loop.close()
         asyncio.set_event_loop(None)
 
+    from app.services.red_team.conversation import ConversationStopped
+
     db.refresh(result)
+    if should_stop and should_stop():
+        transcript = _transcript_from_segments(result.speaker_segments)
+        if not transcript and result.transcription:
+            transcript = [{"role": "agent", "text": result.transcription}]
+        if transcript:
+            return transcript, result
+        raise ConversationStopped()
     transcript = _transcript_from_segments(result.speaker_segments)
     if not transcript and result.transcription:
         transcript = [{"role": "agent", "text": result.transcription}]
@@ -170,6 +195,7 @@ def _run_phone(
     first_message: Optional[str],
     max_minutes: int,
     technique_id: Optional[str] = None,
+    should_stop: Optional[Callable[[], bool]] = None,
 ) -> tuple[list[dict[str, Any]], EvaluatorResult]:
     from app.services.red_team.phone import attack_controls, start_outbound_call, wait_for_transcript
 
@@ -189,5 +215,6 @@ def _run_phone(
         call_short_id=call_short_id,
         organization_id=run.organization_id,
         max_seconds=max_minutes * 60,
+        should_stop=should_stop,
     )
     return transcript, result

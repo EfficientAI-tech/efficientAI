@@ -5,6 +5,7 @@ Bridges test voice AI agent (voice bundle) with configured Voice AI agent via in
 """
 
 import asyncio
+import contextlib
 import os
 import time
 from typing import Dict, Any, Optional
@@ -369,6 +370,25 @@ class TestAgentBridgeService:
             try:
                 logger.info("[Bridge] Waiting for bridge task to complete...")
 
+                stop_fn = (caller_override or {}).get("should_stop")
+
+                async def _cancel_when_red_team_stops() -> None:
+                    if not stop_fn:
+                        return
+                    while True:
+                        if stop_fn():
+                            logger.info("[Bridge] Red team stop requested — ending web call")
+                            bridge_task.cancel()
+                            poll_task.cancel()
+                            return
+                        await asyncio.sleep(0.5)
+
+                cancel_watch = (
+                    asyncio.create_task(_cancel_when_red_team_stops(), name="red-team-cancel-watch")
+                    if stop_fn
+                    else None
+                )
+
                 try:
                     await asyncio.wait_for(bridge_task, timeout=_max_call_seconds(caller_override))  # 10 minute default max call duration
                     logger.info(f"[Bridge] Bridge task completed for call {call_id}")
@@ -377,6 +397,11 @@ class TestAgentBridgeService:
                     bridge_task.cancel()
                 except Exception as bridge_error:
                     logger.error(f"[Bridge] Bridge task error: {bridge_error}")
+                finally:
+                    if cancel_watch is not None:
+                        cancel_watch.cancel()
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await cancel_watch
 
                 logger.info("[Bridge] Waiting for poll task to fetch results and trigger evaluation...")
 
@@ -1142,8 +1167,15 @@ class TestAgentBridgeService:
             call_timeout = 300  # 5 minutes max call duration
             start_time = asyncio.get_event_loop().time()
 
+            stop_fn = (caller_override or {}).get("should_stop")
+
             while webrtc_bridge.is_connected and webrtc_bridge.is_bridging:
-                await asyncio.sleep(1)
+                await asyncio.sleep(0.5 if stop_fn else 1)
+
+                if stop_fn and stop_fn():
+                    logger.info("[Bridge WebRTC] Red team stop requested — disconnecting")
+                    webrtc_bridge.is_bridging = False
+                    break
 
                 if (
                     silence_watch_enabled
@@ -1283,8 +1315,24 @@ class TestAgentBridgeService:
             call_completed = False
             call_metrics = None
 
+            stop_fn = None
+            if result.call_data and isinstance(result.call_data, dict):
+                rt = result.call_data.get("red_team")
+                if isinstance(rt, dict) and rt.get("red_team_run_id"):
+                    from uuid import UUID as _UUID
+
+                    from app.services.red_team.abort import cancel_requested
+
+                    run_uuid = _UUID(str(rt["red_team_run_id"]))
+
+                    def stop_fn() -> bool:
+                        return cancel_requested(run_uuid)
+
             for attempt in range(max_attempts):
                 try:
+                    if stop_fn and stop_fn():
+                        logger.info("[Bridge Poll] Red team stop requested — ending poll for call {}", call_id)
+                        break
                     # Wait before polling (except first attempt)
                     if attempt > 0:
                         await asyncio.sleep(poll_interval)

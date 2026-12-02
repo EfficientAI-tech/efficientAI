@@ -8,6 +8,7 @@ turns barge-in on so the caller can talk over the agent.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import Any, Optional
 from uuid import UUID
 
@@ -276,20 +277,33 @@ def wait_for_transcript(
     call_short_id: str,
     organization_id: UUID,
     max_seconds: int,
+    should_stop: Optional[Callable[[], bool]] = None,
 ) -> list[dict[str, str]]:
     """Block until the call ends or the cap is hit, then return the red-team transcript."""
+    from app.services.red_team.conversation import ConversationStopped
     from app.services.red_team.voice import VoiceAttackError
 
+    poll_s = 0.5 if should_stop else 2.0
     deadline = time.monotonic() + max(max_seconds, 30)
     recording: Optional[CallRecording] = None
     while time.monotonic() < deadline:
+        if should_stop and should_stop():
+            db.expire_all()
+            recording = _load_recording(db, call_short_id=call_short_id, organization_id=organization_id)
+            if recording is not None:
+                hangup_recording(db, recording)
+                data = recording.call_data if isinstance(recording.call_data, dict) else {}
+                partial = transcript_from_live(data.get("live_transcript"))
+                if partial:
+                    return partial
+            raise ConversationStopped()
         db.expire_all()
         recording = _load_recording(db, call_short_id=call_short_id, organization_id=organization_id)
         if recording is None:
             raise VoiceAttackError("The phone call record disappeared before a transcript was saved.")
         if (recording.call_event or "") in _TERMINAL_EVENTS:
             break
-        time.sleep(2)
+        time.sleep(poll_s)
     else:
         if recording is not None:
             hangup_recording(db, recording)

@@ -64,21 +64,8 @@ export class RedTeamApi {
     return response.data
   }
 
-  async deleteRun(runRef: string, options?: { stopFirst?: boolean }): Promise<void> {
-    if (options?.stopFirst) {
-      await this.stopRun(runRef)
-      const active = new Set(['queued', 'recon', 'attacking', 'reporting'])
-      const deadline = Date.now() + 45_000
-      let status = 'queued'
-      while (Date.now() < deadline) {
-        status = (await this.getRun(runRef)).status
-        if (!active.has(status)) break
-        await new Promise((resolve) => setTimeout(resolve, 1000))
-      }
-      if (active.has(status)) {
-        throw new Error('The run is still stopping. Delete it after it finishes.')
-      }
-    }
+  async deleteRun(runRef: string, _options?: { stopFirst?: boolean }): Promise<void> {
+    // The API stops an in-progress run (hang up + cancel) and then deletes it.
     await this.client.delete(`/api/v1/red-team-runs/${runRef}`)
   }
 
