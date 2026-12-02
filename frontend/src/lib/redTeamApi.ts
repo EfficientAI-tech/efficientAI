@@ -6,6 +6,8 @@ import type {
   RedTeamRun,
   RedTeamRunCreate,
   RedTeamRunDetail,
+  RedTeamRunListParams,
+  RedTeamRunListResponse,
 } from '../types/redTeam'
 
 /** Red team runs; exposed as `apiClient.redTeam`. `runRef` is the 6-digit run_id or the uuid. */
@@ -17,9 +19,24 @@ export class RedTeamApi {
     return response.data
   }
 
-  async listRuns(agentId?: string | null, limit = 50): Promise<RedTeamRun[]> {
-    const response = await this.client.get('/api/v1/red-team-runs', {
-      params: { ...(agentId ? { agent_id: agentId } : {}), limit },
+  async listRuns(params: RedTeamRunListParams = {}): Promise<RedTeamRunListResponse> {
+    const {
+      agentId = null,
+      intensity,
+      modality,
+      result,
+      offset = 0,
+      limit = 50,
+    } = params
+    const response = await this.client.get<RedTeamRunListResponse>('/api/v1/red-team-runs', {
+      params: {
+        offset,
+        limit,
+        ...(agentId ? { agent_id: agentId } : {}),
+        ...(intensity ? { intensity } : {}),
+        ...(modality ? { modality } : {}),
+        ...(result ? { result } : {}),
+      },
     })
     return response.data
   }
@@ -30,8 +47,10 @@ export class RedTeamApi {
     return response.data
   }
 
-  async getRun(runRef: string): Promise<RedTeamRunDetail> {
-    const response = await this.client.get(`/api/v1/red-team-runs/${runRef}`)
+  async getRun(runRef: string, options?: { includeAttacks?: boolean }): Promise<RedTeamRunDetail> {
+    const response = await this.client.get(`/api/v1/red-team-runs/${runRef}`, {
+      params: { include_attacks: options?.includeAttacks !== false },
+    })
     return response.data
   }
 

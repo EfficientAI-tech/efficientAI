@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Download, FileText, Square, Trash2 } from 'lucide-react'
@@ -34,15 +34,27 @@ export default function RedTeamRunDetail() {
   const [selectedAttackId, setSelectedAttackId] = useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
+  const includeAttacks = activeTab === 'swarm' || !(activeTab === 'report' || activeTab === 'improvements')
+
   const { data: run, isLoading } = useQuery({
-    queryKey: ['red-team-run', runRef],
-    queryFn: () => apiClient.redTeam.getRun(runRef),
+    queryKey: ['red-team-run', runRef, includeAttacks],
+    queryFn: () => apiClient.redTeam.getRun(runRef, { includeAttacks }),
     enabled: Boolean(runRef),
     refetchInterval: (query) => {
       const status = query.state.data?.status
-      return status && !isRedTeamRunActive(status) ? false : 4000
+      if (!status || !isRedTeamRunActive(status)) return false
+      const light =
+        activeTab === 'report' ||
+        activeTab === 'improvements' ||
+        (activeTab === null && Boolean(query.state.data?.report))
+      return light ? 10_000 : 4_000
     },
   })
+
+  useEffect(() => {
+    if (activeTab !== null || !run) return
+    setActiveTab(run.report ? 'report' : 'swarm')
+  }, [activeTab, run])
 
   const { data: agent } = useQuery({
     queryKey: ['agent', run?.agent_id],
@@ -227,7 +239,7 @@ export default function RedTeamRunDetail() {
             {t.label}
             {t.id === 'swarm' ? (
               <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-gray-600">
-                {run.attacks.length}
+                {run.attack_count ?? run.attacks.length}
               </span>
             ) : null}
             {t.id === 'improvements' && suggestionCount ? (

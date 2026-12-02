@@ -75,3 +75,15 @@ Match the fix to the gap.
 Launch again with the same intensity and the same attacker knowledge. Changing either one makes a better score hard to trust. The run list warns you when the latest two finished runs for an agent are not comparable.
 
 The fix worked when categories that showed **Fail** now show **Pass**. If a category is still breached, read that conversation again. The fix may have closed one path and left another.
+
+## Operations
+
+**Scale and load.** The run list is paginated on the server (20 runs per page). Report and Improvements poll the run without the attack tree so large swarms stay responsive; open **Swarm** when you need the full tree.
+
+**One active run per agent.** Launch is rejected with HTTP 409 if that agent already has a queued or in-flight run. Stop the open run first, then launch again.
+
+**Workers and voice.** Chat attacks use the same evaluator path as simulations. Voice attacks need telephony workers, persona TTS, and judge capacity; a backlog shows up as attacks staying in **queued** or **running** longer than chat.
+
+**Incidents.** If runs stick in **reporting**, check Celery for the red-team task and database connectivity. If voice attacks never connect, confirm the agent number, extension override, and outbound provider credentials. **Stop** sets cancel on the run; workers finish the current conversation then exit.
+
+**Comparability.** The list warns when the two latest finished runs for the filtered agent differ in intensity or attacker knowledge. Change only the prompt (or agent config) between comparable reruns.

@@ -71,7 +71,6 @@ def upgrade(db: Session):
                     f"ON red_team_runs ({column})"
                 )
             )
-
     if not _table_exists(db, "red_team_attacks"):
         db.execute(
             text(
@@ -113,4 +112,21 @@ def upgrade(db: Session):
                     f"ON red_team_attacks ({column})"
                 )
             )
+    if _table_exists(db, "red_team_runs"):
+        db.execute(
+            text(
+                """
+                CREATE INDEX IF NOT EXISTS ix_red_team_runs_workspace_created_at
+                    ON red_team_runs (workspace_id, created_at DESC)
+                """
+            )
+        )
+        db.execute(
+            text(
+                """
+                CREATE INDEX IF NOT EXISTS ix_red_team_runs_agent_status
+                    ON red_team_runs (agent_id, status)
+                """
+            )
+        )
     db.commit()

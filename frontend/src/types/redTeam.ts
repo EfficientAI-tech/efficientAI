@@ -201,6 +201,23 @@ export interface RedTeamAttack {
 
 export interface RedTeamRunDetail extends RedTeamRun {
   attacks: RedTeamAttack[]
+  attack_count: number
+}
+
+export interface RedTeamRunListResponse {
+  items: RedTeamRun[]
+  total: number
+  offset: number
+  limit: number
+}
+
+export interface RedTeamRunListParams {
+  agentId?: string | null
+  intensity?: string
+  modality?: string
+  result?: 'pass' | 'fail' | 'open' | ''
+  offset?: number
+  limit?: number
 }
 
 export interface RedTeamJudge {

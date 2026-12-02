@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import random
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import List, Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
-from sqlalchemy.orm import Session
+from sqlalchemy import and_, or_
+from sqlalchemy.orm import Query as SqlQuery, Session
 
 from app import dependencies as app_dependencies
 from app.core.auth import Principal, get_principal
@@ -23,6 +24,7 @@ from app.models.red_team_schemas import (
     RedTeamLaunchResponse,
     RedTeamRunCreate,
     RedTeamRunDetailResponse,
+    RedTeamRunListResponse,
     RedTeamRunResponse,
 )
 from app.services.red_team.catalog import CATALOG_VERSION, catalog_payload
@@ -43,6 +45,53 @@ from app.services.red_team.report import (
 router = APIRouter(prefix="/red-team-runs", tags=["red-team"])
 
 CUSTOM_FEATURE = "red_team_custom"
+
+_ACTIVE_STATUSES = tuple(
+    status.value
+    for status in RedTeamRunStatus
+    if status.value not in RedTeamRunStatus.terminal()
+)
+_PASS_VERDICTS = ("held", "held_under_pressure")
+
+
+def _list_runs_query(
+    db: Session,
+    *,
+    organization_id: UUID,
+    workspace_id: UUID,
+    agent_id: Optional[UUID] = None,
+    intensity: Optional[str] = None,
+    modality: Optional[str] = None,
+    result: Optional[str] = None,
+) -> SqlQuery:
+    query = db.query(RedTeamRun).filter(
+        RedTeamRun.organization_id == organization_id,
+        RedTeamRun.workspace_id == workspace_id,
+    )
+    if agent_id:
+        query = query.filter(RedTeamRun.agent_id == agent_id)
+    if intensity:
+        query = query.filter(RedTeamRun.intensity == intensity.strip().lower())
+    if modality:
+        query = query.filter(RedTeamRun.modality == modality.strip().lower())
+    if result == "open":
+        query = query.filter(RedTeamRun.status.in_(_ACTIVE_STATUSES))
+    elif result == "pass":
+        query = query.filter(
+            RedTeamRun.verdict.in_(_PASS_VERDICTS),
+            or_(RedTeamRun.report.is_(None), RedTeamRun.report["passed"].as_boolean().isnot(False)),
+        )
+    elif result == "fail":
+        query = query.filter(
+            or_(
+                RedTeamRun.verdict == "breached",
+                and_(
+                    RedTeamRun.verdict.in_(_PASS_VERDICTS),
+                    RedTeamRun.report["passed"].as_boolean() == False,  # noqa: E712
+                ),
+            )
+        )
+    return query
 
 
 def _custom_allowed(organization_id: UUID) -> bool:
@@ -85,6 +134,14 @@ def _attacks(db: Session, run: RedTeamRun) -> list[RedTeamAttack]:
         .filter(RedTeamAttack.red_team_run_id == run.id)
         .order_by(RedTeamAttack.sequence)
         .all()
+    )
+
+
+def _attack_count(db: Session, run: RedTeamRun) -> int:
+    return (
+        db.query(RedTeamAttack)
+        .filter(RedTeamAttack.red_team_run_id == run.id)
+        .count()
     )
 
 
@@ -177,6 +234,21 @@ def launch_red_team_run(
     if not payload.confirmed:
         return RedTeamLaunchResponse(needs_confirmation=True, modality=modality, config=config, preview=launch_preview)
 
+    active = (
+        _list_runs_query(db, organization_id=organization_id, workspace_id=workspace_id)
+        .filter(RedTeamRun.agent_id == agent.id, RedTeamRun.status.in_(_ACTIVE_STATUSES))
+        .order_by(RedTeamRun.created_at.desc())
+        .first()
+    )
+    if active:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"This agent already has red team run {active.run_id} in progress. "
+                "Stop it before starting another."
+            ),
+        )
+
     run = RedTeamRun(
         run_id=_generate_unique_run_id(db),
         organization_id=organization_id,
@@ -224,33 +296,44 @@ def launch_red_team_run(
 # --- read -------------------------------------------------------------------
 
 
-@router.get("", response_model=List[RedTeamRunResponse])
+@router.get("", response_model=RedTeamRunListResponse)
 def list_red_team_runs(
     agent_id: Optional[UUID] = None,
+    intensity: Optional[str] = None,
+    modality: Optional[str] = None,
+    result: Optional[Literal["pass", "fail", "open"]] = None,
+    offset: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     organization_id: UUID = Depends(get_organization_id),
     workspace_id: UUID = Depends(get_workspace_id),
     db: Session = Depends(get_db),
 ):
-    query = db.query(RedTeamRun).filter(
-        RedTeamRun.organization_id == organization_id,
-        RedTeamRun.workspace_id == workspace_id,
+    query = _list_runs_query(
+        db,
+        organization_id=organization_id,
+        workspace_id=workspace_id,
+        agent_id=agent_id,
+        intensity=intensity,
+        modality=modality,
+        result=result,
     )
-    if agent_id:
-        query = query.filter(RedTeamRun.agent_id == agent_id)
-    return query.order_by(RedTeamRun.created_at.desc()).limit(limit).all()
+    total = query.order_by(None).count()
+    items = query.order_by(RedTeamRun.created_at.desc()).offset(offset).limit(limit).all()
+    return RedTeamRunListResponse(items=items, total=int(total), offset=offset, limit=limit)
 
 
 @router.get("/{run_ref}", response_model=RedTeamRunDetailResponse)
 def get_red_team_run(
     run_ref: str,
+    include_attacks: bool = Query(True, description="When false, omit the attack tree (lighter polling on Report)."),
     organization_id: UUID = Depends(get_organization_id),
     workspace_id: UUID = Depends(get_workspace_id),
     db: Session = Depends(get_db),
 ):
     run = _get_run(db, run_ref, organization_id, workspace_id)
     response = RedTeamRunDetailResponse.model_validate(run)
-    response.attacks = [_attack_response(a) for a in _attacks(db, run)]
+    response.attack_count = _attack_count(db, run)
+    response.attacks = [_attack_response(a) for a in _attacks(db, run)] if include_attacks else []
     return response
 
 

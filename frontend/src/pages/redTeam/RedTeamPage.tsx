@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Shield, ShieldAlert, Trash2 } from 'lucide-react'
 import { apiClient } from '../../lib/api'
 import { getApiErrorDetail } from '../../lib/authSession'
@@ -71,10 +71,34 @@ export default function RedTeamPage() {
   })
   const agentName = useMemo(() => new Map(agents.map((a) => [a.id, a.name])), [agents])
 
-  const { data: runs = [], isLoading } = useQuery({
-    queryKey: ['red-team-runs', 'all'],
-    queryFn: () => apiClient.redTeam.listRuns(null, 200),
-    refetchInterval: (query) => (query.state.data?.some((r) => isRedTeamRunActive(r.status)) ? 5000 : false),
+  const listParams = useMemo(
+    () => ({
+      agentId: agentFilter || null,
+      intensity: intensityFilter || undefined,
+      modality: channelFilter || undefined,
+      result: (resultFilter || undefined) as 'pass' | 'fail' | 'open' | undefined,
+      offset: page * RUNS_PAGE_SIZE,
+      limit: RUNS_PAGE_SIZE,
+    }),
+    [agentFilter, intensityFilter, channelFilter, resultFilter, page],
+  )
+
+  const { data: listData, isLoading, isFetching } = useQuery({
+    queryKey: ['red-team-runs', listParams],
+    queryFn: () => apiClient.redTeam.listRuns(listParams),
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) =>
+      query.state.data?.items.some((r) => isRedTeamRunActive(r.status)) ? 5000 : false,
+  })
+
+  const pageRuns = listData?.items ?? []
+  const totalRuns = listData?.total ?? 0
+
+  const { data: compareList } = useQuery({
+    queryKey: ['red-team-runs', 'comparability', agentFilter],
+    queryFn: () => apiClient.redTeam.listRuns({ agentId: agentFilter, limit: 10, offset: 0 }),
+    enabled: Boolean(agentFilter),
+    staleTime: 30_000,
   })
 
   const deleteMutation = useMutation({
@@ -91,35 +115,24 @@ export default function RedTeamPage() {
     },
   })
 
-  const visibleRuns = useMemo(() => {
-    return runs.filter((run) => {
-      if (agentFilter && run.agent_id !== agentFilter) return false
-      if (intensityFilter && run.intensity !== intensityFilter) return false
-      if (channelFilter && run.modality !== channelFilter) return false
-      if (resultFilter === 'pass' && runPassed(run) !== true) return false
-      if (resultFilter === 'fail' && runPassed(run) !== false) return false
-      if (resultFilter === 'open' && run.verdict) return false
-      return true
-    })
-  }, [runs, agentFilter, intensityFilter, channelFilter, resultFilter])
-  const warning = useMemo(() => comparabilityWarning(visibleRuns), [visibleRuns])
+  const warning = useMemo(() => {
+    const pool = agentFilter ? (compareList?.items ?? []) : pageRuns
+    return comparabilityWarning(pool)
+  }, [agentFilter, compareList?.items, pageRuns])
   const filtersActive = Boolean(agentFilter || intensityFilter || resultFilter || channelFilter)
 
   useEffect(() => {
     setPage(0)
   }, [agentFilter, intensityFilter, resultFilter, channelFilter])
 
-  const totalPages = Math.max(1, Math.ceil(visibleRuns.length / RUNS_PAGE_SIZE))
-  const pageRuns = useMemo(() => {
-    const start = page * RUNS_PAGE_SIZE
-    return visibleRuns.slice(start, start + RUNS_PAGE_SIZE)
-  }, [visibleRuns, page])
+  const totalPages = Math.max(1, Math.ceil(totalRuns / RUNS_PAGE_SIZE))
 
   useEffect(() => {
+    if (isFetching || !listData) return
     if (page > 0 && page >= totalPages) {
-      setPage(totalPages - 1)
+      setPage(Math.max(0, totalPages - 1))
     }
-  }, [page, totalPages])
+  }, [page, totalPages, isFetching, listData])
 
   return (
     <div className="space-y-6 [&_button:not(:disabled)]:cursor-pointer [&_select:not(:disabled)]:cursor-pointer [&_label:has(input)]:cursor-pointer [&_input[type=checkbox]]:cursor-pointer">
@@ -156,15 +169,11 @@ export default function RedTeamPage() {
                 onChange={(e) => setAgentFilter(e.target.value)}
               >
                 <option value="">All agents</option>
-                {agents.map((agent) => {
-                  const count = runs.filter((run) => run.agent_id === agent.id).length
-                  return (
-                    <option key={agent.id} value={agent.id}>
-                      {agent.name}
-                      {count ? ` (${count})` : ''}
-                    </option>
-                  )
-                })}
+                {agents.map((agent) => (
+                  <option key={agent.id} value={agent.id}>
+                    {agent.name}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="block min-w-0 text-sm">
@@ -225,9 +234,9 @@ export default function RedTeamPage() {
             backgroundSize: '28px 28px',
           }}
         >
-          {isLoading ? (
+          {isLoading && !listData ? (
             <p className="px-2 py-8 text-center text-sm text-gray-500">Loading runs…</p>
-          ) : visibleRuns.length === 0 ? (
+          ) : totalRuns === 0 ? (
             <div className="flex flex-col items-center px-6 py-12 text-center">
               <ShieldAlert className="mb-2 h-8 w-8 text-red-400" />
               <p className="text-sm font-medium text-gray-900">
@@ -241,7 +250,10 @@ export default function RedTeamPage() {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div
+                className={`grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 ${isFetching ? 'opacity-60' : ''}`}
+                aria-busy={isFetching}
+              >
                 {pageRuns.map((run) => {
                   const passed = runPassed(run)
                   const when = new Date(run.started_at ?? run.created_at)
@@ -297,10 +309,10 @@ export default function RedTeamPage() {
                   )
                 })}
               </div>
-              {visibleRuns.length > RUNS_PAGE_SIZE ? (
+              {totalRuns > RUNS_PAGE_SIZE ? (
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-red-100/80 pt-3 text-sm text-gray-600">
                   <span>
-                    Page {page + 1} of {totalPages} · {visibleRuns.length} run{visibleRuns.length === 1 ? '' : 's'}
+                    Page {page + 1} of {totalPages} · {totalRuns} run{totalRuns === 1 ? '' : 's'}
                   </span>
                   <div className="flex gap-2">
                     <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>

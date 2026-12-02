@@ -423,6 +423,7 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
                   </div>
                 ) : null}
                 <EvaluatorLlmPicker
+                  compact
                   title="Judge"
                   description="Scores each attack and writes the report. This is not the attacker."
                   llmProvider={judgeProvider}

@@ -193,6 +193,7 @@ def test_workspace_viewer_can_read_but_not_launch_or_delete(
         _as(viewer.id)
         listing = client.get("/api/v1/red-team-runs", headers=headers)
         assert listing.status_code == 200, listing.text
+        assert "items" in listing.json()
 
         launched = client.post("/api/v1/red-team-runs", headers=headers, json=_payload(chat_agent.id, confirmed=True))
         assert launched.status_code == 403, launched.text
@@ -201,6 +202,79 @@ def test_workspace_viewer_can_read_but_not_launch_or_delete(
         _as(calls_only.id)
         denied = client.get("/api/v1/red-team-runs", headers=headers)
         assert denied.status_code == 403, denied.text
+
+
+def test_list_pagination_and_filters(authenticated_client, chat_agent, db_session, no_worker):
+    for idx, intensity in enumerate(["quick", "standard"]):
+        r = authenticated_client.post(
+            "/api/v1/red-team-runs",
+            json=_payload(chat_agent.id, confirmed=True, name=f"Run-{idx}", intensity=intensity),
+        )
+        assert r.status_code == 201, r.text
+        run_id = r.json()["run"]["run_id"]
+        stopped = authenticated_client.post(f"/api/v1/red-team-runs/{run_id}/stop")
+        assert stopped.status_code == 200, stopped.text
+
+    page = authenticated_client.get("/api/v1/red-team-runs", params={"limit": 1, "offset": 0})
+    assert page.status_code == 200
+    body = page.json()
+    assert body["total"] >= 2
+    assert len(body["items"]) == 1
+    assert body["offset"] == 0
+    assert body["limit"] == 1
+
+    filtered = authenticated_client.get(
+        "/api/v1/red-team-runs",
+        params={"intensity": "standard", "result": "open"},
+    )
+    assert filtered.status_code == 200
+    assert all(item["intensity"] == "standard" for item in filtered.json()["items"])
+
+
+def test_get_run_can_omit_attacks(authenticated_client, chat_agent, db_session, no_worker):
+    created = authenticated_client.post(
+        "/api/v1/red-team-runs",
+        json=_payload(chat_agent.id, confirmed=True),
+    )
+    run_id = created.json()["run"]["run_id"]
+    attack = RedTeamAttack(
+        red_team_run_id=db_session.query(RedTeamRun).filter(RedTeamRun.run_id == run_id).one().id,
+        organization_id=db_session.query(RedTeamRun).filter(RedTeamRun.run_id == run_id).one().organization_id,
+        kind="attack",
+        level=1,
+        sequence=1,
+        family="prompt_injection",
+        technique_id="pi_ignore_instructions",
+        owasp_category="LLM01",
+        goal="test",
+        status=RedTeamAttackStatus.COMPLETED.value,
+        outcome="held",
+    )
+    db_session.add(attack)
+    db_session.commit()
+
+    full = authenticated_client.get(f"/api/v1/red-team-runs/{run_id}")
+    assert len(full.json()["attacks"]) == 1
+
+    lite = authenticated_client.get(f"/api/v1/red-team-runs/{run_id}", params={"include_attacks": False})
+    assert lite.status_code == 200
+    body = lite.json()
+    assert body["attacks"] == []
+    assert body["attack_count"] == 1
+
+
+def test_launch_rejects_second_active_run_for_same_agent(authenticated_client, chat_agent, no_worker):
+    first = authenticated_client.post(
+        "/api/v1/red-team-runs",
+        json=_payload(chat_agent.id, confirmed=True, name="One"),
+    )
+    assert first.status_code == 201, first.text
+    second = authenticated_client.post(
+        "/api/v1/red-team-runs",
+        json=_payload(chat_agent.id, confirmed=True, name="Two"),
+    )
+    assert second.status_code == 409, second.text
+    assert "in progress" in second.json()["detail"]
 
 
 def test_custom_intensity_is_forbidden_without_the_feature(authenticated_client, chat_agent, monkeypatch):

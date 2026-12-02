@@ -39,6 +39,7 @@ interface SwarmNodeData extends Record<string, unknown> {
   selected?: boolean
   modality?: RedTeamModality
   tone: 'root' | 'breached' | 'held' | 'conceded' | 'neutral'
+  levelHint?: string
 }
 
 function borderFor(tone: SwarmNodeData['tone'], selected?: boolean): string {
@@ -60,8 +61,12 @@ function avatarTone(tone: SwarmNodeData['tone']): string {
 
 function SwarmNode({ data }: NodeProps<Node<SwarmNodeData>>) {
   const voice = data.modality === 'voice'
+  const tip = data.levelHint
+    ? `${data.levelHint} · ${data.subtitle}`
+    : data.subtitle
   return (
     <div
+      title={tip}
       className={`cursor-pointer rounded-xl border-2 bg-white px-3 py-2.5 text-left shadow-sm ${borderFor(data.tone, data.selected)}`}
       style={{ width: NODE_WIDTH }}
     >
@@ -126,10 +131,14 @@ function edge(source: string, target: string): Edge {
   }
 }
 
+function attackLevelHint(attack: RedTeamAttack): string | undefined {
+  if (attack.kind === 'recon') return undefined
+  return `Level ${attack.level} — escalation wave in the attack tree (not a per-family quota)`
+}
+
 function attackNode(
   attack: RedTeamAttack,
   familyNames: Map<string, string> | undefined,
-  selectedAttackId: string | null,
   modality?: RedTeamModality,
 ): Node<SwarmNodeData> {
   const family = attack.family ? (familyNames?.get(attack.family) ?? humanizeId(attack.family)) : ''
@@ -142,9 +151,9 @@ function attackNode(
       title: attack.kind === 'recon' ? `Recon ${attack.sequence}` : attack.technique_name || humanizeId(attack.technique_id),
       subtitle: attack.kind === 'recon' ? 'Recon' : [family, category].filter(Boolean).join(' · '),
       attack,
-      selected: attack.id === selectedAttackId,
       modality,
       tone: toneFor(attack),
+      levelHint: attackLevelHint(attack),
     },
   }
 }
@@ -164,7 +173,7 @@ export default function RedTeamSwarmTree({
   agentName,
   modality,
 }: Props) {
-  const { nodes, edges } = useMemo(() => {
+  const { layoutNodes, edges } = useMemo(() => {
     const byId = new Map(attacks.map((attack) => [attack.id, attack]))
     const recon = attacks.filter((attack) => attack.kind === 'recon').sort((a, b) => a.sequence - b.sequence)
     const roots = attacks.filter(
@@ -181,7 +190,7 @@ export default function RedTeamSwarmTree({
     ]
     const builtEdges: Edge[] = []
     recon.forEach((attack, index) => {
-      built.push(attackNode(attack, familyNames, selectedAttackId, modality))
+      built.push(attackNode(attack, familyNames, modality))
       builtEdges.push(edge(ROOT_ID, attack.id))
       // First attacks hang under recon so the tree reads downward: target, recon, then each call.
       const child = roots[index]
@@ -190,15 +199,27 @@ export default function RedTeamSwarmTree({
     for (const attack of attacks) {
       if (attack.kind === 'recon') continue
       if (!built.some((node) => node.id === attack.id)) {
-        built.push(attackNode(attack, familyNames, selectedAttackId, modality))
+        built.push(attackNode(attack, familyNames, modality))
       }
       const storedParent = attack.parent_attack_id && byId.has(attack.parent_attack_id) ? attack.parent_attack_id : null
       const alreadyLinked = builtEdges.some((item) => item.target === attack.id)
       if (storedParent) builtEdges.push(edge(storedParent, attack.id))
       else if (!alreadyLinked) builtEdges.push(edge(recon[0]?.id ?? ROOT_ID, attack.id))
     }
-    return { nodes: layout(built, builtEdges), edges: builtEdges }
-  }, [attacks, agentName, familyNames, modality, selectedAttackId])
+    return { layoutNodes: layout(built, builtEdges), edges: builtEdges }
+  }, [attacks, agentName, familyNames, modality])
+
+  const nodes = useMemo(
+    () =>
+      layoutNodes.map((node) => ({
+        ...node,
+        data: {
+          ...node.data,
+          selected: node.data.attack ? node.data.attack.id === selectedAttackId : false,
+        },
+      })),
+    [layoutNodes, selectedAttackId],
+  )
 
   if (attacks.length === 0) {
     return <p className="text-sm text-gray-500">No conversations yet. Recon starts as soon as the run is picked up.</p>

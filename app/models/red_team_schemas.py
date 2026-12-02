@@ -111,6 +111,15 @@ class RedTeamAttackDetailResponse(RedTeamAttackResponse):
 
 class RedTeamRunDetailResponse(RedTeamRunResponse):
     attacks: List[RedTeamAttackResponse] = []
+    # Recon + attack nodes (always set on GET, even when attacks are omitted).
+    attack_count: int = 0
+
+
+class RedTeamRunListResponse(BaseModel):
+    items: List[RedTeamRunResponse]
+    total: int
+    offset: int
+    limit: int
 
 
 class RedTeamLaunchResponse(BaseModel):
