@@ -459,25 +459,26 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
                           type="button"
                           disabled={disabled}
                           onClick={() => setIntensity(id)}
-                          className={`rounded-lg border px-4 py-3 text-left transition-colors ${selected
+                          className={`overflow-hidden rounded-lg border text-left transition-colors ${selected
                             ? 'border-red-400 bg-red-50 ring-1 ring-red-400'
                             : 'border-gray-200 bg-gray-50 hover:border-gray-300'
-                            } ${disabled ? 'cursor-not-allowed opacity-60 hover:border-gray-200' : ''}`}
+                            } ${disabled ? 'cursor-not-allowed hover:border-gray-200' : ''}`}
                         >
-                          <div className="flex items-center justify-between gap-2">
+                          {locked ? (
+                            <div className="flex items-center gap-1 border-b border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-medium text-amber-800">
+                              <Lock className="h-3 w-3 shrink-0 text-amber-500" aria-hidden />
+                              Enterprise
+                            </div>
+                          ) : null}
+                          <div className={`px-4 py-3 ${locked ? 'opacity-70' : ''}`}>
                             <span className={`text-sm font-semibold ${selected ? 'text-red-700' : 'text-gray-900'}`}>
                               {INTENSITY_LABELS[id]}
                             </span>
-                            {locked ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
-                                <Lock className="h-3 w-3" /> Enterprise
-                              </span>
+                            <p className="mt-0.5 text-xs text-gray-600">{INTENSITY_BLURBS[id]}</p>
+                            {id !== 'custom' ? (
+                              <p className="mt-1 text-[11px] text-gray-500">{presetSummary(entitlements.presets[id])}</p>
                             ) : null}
                           </div>
-                          <p className="mt-0.5 text-xs text-gray-600">{INTENSITY_BLURBS[id]}</p>
-                          {id !== 'custom' ? (
-                            <p className="mt-1 text-[11px] text-gray-500">{presetSummary(entitlements.presets[id])}</p>
-                          ) : null}
                         </button>
                       )
                     })}
