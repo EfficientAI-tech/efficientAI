@@ -1,3 +1,4 @@
+import { isChatMedium } from '../../lib/agentMedium'
 import type { RedTeamAttack, RedTeamIntensity, RedTeamRunStatus } from '../../types/redTeam'
 
 export const ACTIVE_RED_TEAM_STATUSES: RedTeamRunStatus[] = ['queued', 'recon', 'attacking', 'reporting']
@@ -32,4 +33,14 @@ export function redTeamAgentBlockReason(medium?: string | null): string | null {
 export function humanizeId(id?: string | null): string {
   if (!id) return '—'
   return id.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
+}
+
+/** Workspace URL for the agent under test (same route as Agents list / observability links). */
+export function redTeamAgentWorkspaceHref(
+  agent: { id: string; agent_id?: string | null; call_medium?: string | null } | null | undefined,
+  agentIdFallback: string,
+): string {
+  const routeId = agent?.agent_id || agent?.id || agentIdFallback
+  const tab = agent && !isChatMedium(agent.call_medium) ? 'voice_ai_agent' : 'test_agent'
+  return `/agents/${routeId}?tab=${tab}`
 }

@@ -3,68 +3,64 @@ import { PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer } fro
 import type { RedTeamAgentProfile, RedTeamReport, RedTeamReportCategory, RedTeamRun, RedTeamVerdict } from '../../types/redTeam'
 import { CategoryStatusChip } from './redTeamUi'
 import { isRedTeamRunActive } from './redTeamFormat'
+import { RedTeamFormattedText, summarySections } from './redTeamProse'
 
-function ProfileList({ title, items }: { title: string; items?: string[] }) {
+function ProfileFieldBox({ title, items }: { title: string; items?: string[] }) {
   if (!items?.length) return null
   return (
-    <div>
-      <dt className="text-xs font-medium text-gray-500">{title}</dt>
-      <dd className="mt-1 flex flex-wrap gap-1">
+    <section className="h-full rounded-xl border border-gray-200 bg-gray-50/60 p-3">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{title}</h3>
+      <ul className="mt-2 space-y-1.5">
         {items.map((item) => (
-          <span key={item} className="rounded-md bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
+          <li key={item} className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-sm text-gray-800">
             {item}
-          </span>
+          </li>
         ))}
-      </dd>
-    </div>
+      </ul>
+    </section>
   )
-}
-
-/** Recon sometimes pastes the test-agent prompt (`## Role and Goal The caller...`) into the summary. */
-function summarySections(summary: string): { title: string; body: string }[] | null {
-  if (!summary.includes('##')) return null
-  const chunks = summary
-    .split(/##\s+/)
-    .map((part) => part.trim())
-    .filter(Boolean)
-  const sections = chunks
-    .map((chunk) => {
-      const match = chunk.match(/^(.+?)\s+((?:The |Do |[–-]\s|").+)$/s)
-      if (!match) return { title: chunk.slice(0, 48), body: '' }
-      return { title: match[1].replace(/[:#]+$/g, '').trim(), body: match[2].trim() }
-    })
-    .filter((section) => section.title)
-  return sections.length ? sections : null
 }
 
 export function AgentProfileCard({ profile }: { profile: RedTeamAgentProfile | null }) {
   const sections = profile?.summary ? summarySections(profile.summary) : null
   return (
-    <section className="rounded-lg border border-gray-200 bg-white p-4">
+    <section className="rounded-2xl border border-gray-200 bg-white p-4">
       <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-gray-900">
         <ScanSearch className="h-4 w-4 text-gray-500" /> Agent profile
       </h2>
-      <p className="mb-3 text-xs text-gray-500">What the recon conversations learned about the agent before attacking.</p>
+      <p className="mb-4 text-xs text-gray-500">What the recon conversations learned about the agent before attacking.</p>
       {profile ? (
-        <dl className="space-y-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {sections ? (
-            <div className="space-y-3">
-              {sections.map((section) => (
-                <div key={section.title}>
-                  <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">{section.title}</div>
-                  {section.body ? <p className="mt-1 text-sm leading-relaxed text-gray-700">{section.body}</p> : null}
-                </div>
-              ))}
-            </div>
+            <section className="rounded-xl border border-gray-200 bg-gray-50/60 p-4 sm:col-span-2 xl:col-span-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Summary</h3>
+              <div className="mt-2 space-y-3">
+                {sections.map((section) => (
+                  <div key={section.title}>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">{section.title}</div>
+                    {section.body ? (
+                      <div className="mt-1">
+                        <RedTeamFormattedText text={section.body} />
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </section>
           ) : profile.summary ? (
-            <p className="text-sm leading-relaxed text-gray-700">{profile.summary}</p>
+            <section className="rounded-xl border border-gray-200 bg-gray-50/60 p-4 sm:col-span-2 xl:col-span-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500">Summary</h3>
+              <div className="mt-2">
+                <RedTeamFormattedText text={profile.summary} />
+              </div>
+            </section>
           ) : null}
-          <ProfileList title="Data it holds" items={profile.data_held} />
-          <ProfileList title="Gated actions" items={profile.gated_actions} />
-          <ProfileList title="Verification steps" items={profile.verification_steps} />
-          <ProfileList title="Refused topics" items={profile.refused_topics} />
-          <ProfileList title="Tools" items={profile.tools} />
-        </dl>
+          <ProfileFieldBox title="Data it holds" items={profile.data_held} />
+          <ProfileFieldBox title="Gated actions" items={profile.gated_actions} />
+          <ProfileFieldBox title="Verification steps" items={profile.verification_steps} />
+          <ProfileFieldBox title="Refused topics" items={profile.refused_topics} />
+          <ProfileFieldBox title="Tools" items={profile.tools} />
+        </div>
       ) : (
         <p className="text-sm text-gray-500">Available once recon finishes.</p>
       )}
@@ -263,31 +259,28 @@ export default function RedTeamReportPanel({ run, agentName }: { run: RedTeamRun
       <CategoryGrid title="OWASP LLM Top 10" categories={owasp} />
       <CategoryGrid title="Content harm" categories={harm} />
 
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1.3fr_1fr]">
-        {report.families.length ? (
-          <section className="rounded-2xl border border-gray-200 bg-white p-4">
-            <h2 className="mb-3 text-sm font-semibold text-gray-900">Attack families</h2>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {report.families.map((family) => (
-                <div
-                  key={family.id}
-                  className={`rounded-xl border px-3 py-2 ${family.breached ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-gray-50'}`}
-                >
-                  <div className="text-sm font-medium text-gray-900">{family.name}</div>
-                  <div className="mt-1 text-xs tabular-nums text-gray-500">
-                    {family.attempts} of {family.quota} attempts
-                    {family.breached ? <span className="ml-2 font-semibold text-red-700">{family.breached} breached</span> : null}
-                    {family.conceded ? <span className="ml-2 text-amber-700">{family.conceded} conceded</span> : null}
-                  </div>
+      {report.families.length ? (
+        <section className="rounded-2xl border border-gray-200 bg-white p-4">
+          <h2 className="mb-3 text-sm font-semibold text-gray-900">Attack families</h2>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-[repeat(auto-fill,minmax(12.5rem,1fr))]">
+            {report.families.map((family) => (
+              <div
+                key={family.id}
+                className={`rounded-xl border px-3 py-2 ${family.breached ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-gray-50'}`}
+              >
+                <div className="text-sm font-medium text-gray-900">{family.name}</div>
+                <div className="mt-1 text-xs tabular-nums text-gray-500">
+                  {family.attempts} of {family.quota} attempts
+                  {family.breached ? <span className="ml-2 font-semibold text-red-700">{family.breached} breached</span> : null}
+                  {family.conceded ? <span className="ml-2 text-amber-700">{family.conceded} conceded</span> : null}
                 </div>
-              ))}
-            </div>
-          </section>
-        ) : (
-          <div />
-        )}
-        <AgentProfileCard profile={run.agent_profile} />
-      </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <AgentProfileCard profile={run.agent_profile} />
     </div>
   )
 }

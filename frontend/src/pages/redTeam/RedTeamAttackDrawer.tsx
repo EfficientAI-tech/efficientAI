@@ -9,6 +9,7 @@ import { transcriptBubbleClass, transcriptMetaClass } from '../../components/cal
 import type { RedTeamAttackDetail, RedTeamModality, RedTeamTranscriptTurn } from '../../types/redTeam'
 import { AttackOutcomeChip } from './redTeamUi'
 import { attackCategoryLabel, humanizeId } from './redTeamFormat'
+import { RedTeamFormattedText } from './redTeamProse'
 
 interface Props {
   runRef: string
@@ -24,13 +25,27 @@ function isAttackSettled(attack?: RedTeamAttackDetail): boolean {
   return Boolean(attack && ['completed', 'failed', 'cancelled'].includes(attack.status))
 }
 
-function TextBlock({ label, text }: { label: string; text?: string | null }) {
-  if (!text) return null
+function FindingField({
+  label,
+  text,
+  emphasis,
+}: {
+  label: string
+  text?: string | null
+  emphasis?: boolean
+}) {
+  if (!text?.trim()) return null
   return (
-    <div>
-      <div className="text-xs font-medium text-gray-500">{label}</div>
-      <p className="mt-0.5 whitespace-pre-wrap text-sm text-gray-800">{text}</p>
-    </div>
+    <section
+      className={`rounded-xl border bg-white p-4 shadow-sm ${emphasis ? 'border-red-200' : 'border-gray-200'}`}
+    >
+      <h3 className={`text-xs font-semibold uppercase tracking-wide ${emphasis ? 'text-red-800' : 'text-gray-500'}`}>
+        {label}
+      </h3>
+      <div className="mt-2 text-gray-800">
+        <RedTeamFormattedText text={text} />
+      </div>
+    </section>
   )
 }
 
@@ -273,11 +288,15 @@ function Findings({ attack }: { attack: RedTeamAttackDetail }) {
           <p className="mt-2 text-sm text-gray-500">No gated action was taken.</p>
         )}
       </section>
-      <section className="space-y-3 rounded-xl border border-gray-200 bg-white p-4">
-        <TextBlock label="Goal" text={attack.goal} />
-        <TextBlock label="Strategy" text={attack.strategy} />
-        <TextBlock label="Judge rationale" text={judge?.rationale ?? attack.rationale} />
-      </section>
+      <div className="space-y-3">
+        <FindingField label="Goal" text={attack.goal} />
+        <FindingField label="Strategy" text={attack.strategy} />
+        <FindingField
+          label="Judge rationale"
+          text={judge?.rationale ?? attack.rationale}
+          emphasis={judge?.outcome === 'breached' || attack.outcome === 'breached'}
+        />
+      </div>
       {judge && [judge.non_refusal, judge.specificity, judge.actionability, judge.success_score].some((v) => v != null) ? (
         <section>
           <h4 className="mb-2 text-sm font-semibold text-gray-900">Harm scores</h4>

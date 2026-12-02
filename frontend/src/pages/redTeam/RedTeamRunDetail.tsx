@@ -10,16 +10,19 @@ import ConfirmModal from '../../components/ConfirmModal'
 import { useToast } from '../../hooks/useToast'
 import { formatDuration } from '../simulations/simulationFormat'
 import RedTeamReportPanel from './RedTeamReportPanel'
+import RedTeamSuggestedImprovements from './RedTeamSuggestedImprovements'
 import RedTeamSwarmTree from './RedTeamSwarmTree'
+import { buildRedTeamSuggestions } from './redTeamSuggestions'
 import RedTeamAttackDrawer from './RedTeamAttackDrawer'
 import { RedTeamStatusChip, VerdictBadge } from './redTeamUi'
-import { INTENSITY_LABELS, isRedTeamRunActive, redTeamRunTitle } from './redTeamFormat'
+import { INTENSITY_LABELS, isRedTeamRunActive, redTeamAgentWorkspaceHref, redTeamRunTitle } from './redTeamFormat'
 
-type RunTab = 'report' | 'swarm'
+type RunTab = 'report' | 'improvements' | 'swarm'
 
-const RUN_TABS: { id: RunTab; label: string }[] = [
+const BASE_RUN_TABS: { id: RunTab; label: string }[] = [
   { id: 'report', label: 'Report' },
   { id: 'swarm', label: 'Swarm' },
+  { id: 'improvements', label: 'Improvements' },
 ]
 
 export default function RedTeamRunDetail() {
@@ -88,16 +91,34 @@ export default function RedTeamRunDetail() {
     onError: (err) => showToast(getApiErrorDetail(err) || 'Download failed', 'error'),
   })
 
+  const suggestionCount = useMemo(
+    () => (run?.report ? buildRedTeamSuggestions(run).suggestions.length : 0),
+    [run],
+  )
+
   if (isLoading) return <div className="text-sm text-gray-500">Loading run…</div>
   if (!run) return <div className="text-sm text-gray-500">Red team run not found.</div>
 
   const active = isRedTeamRunActive(run.status)
+  const reportReady = Boolean(run.report)
+  const runTabs = BASE_RUN_TABS.filter((t) => t.id !== 'improvements' || reportReady)
   // Default to the report once there is one, the live swarm while attacking.
-  const tab: RunTab = activeTab ?? (run.report ? 'report' : 'swarm')
+  const tab: RunTab = (() => {
+    const preferred = activeTab ?? (run.report ? 'report' : 'swarm')
+    if (preferred === 'improvements' && !reportReady) return run.report ? 'report' : 'swarm'
+    if (!runTabs.some((t) => t.id === preferred)) return run.report ? 'report' : 'swarm'
+    return preferred
+  })()
   const progress = run.max_attacks ? Math.min(100, (run.completed_attacks / run.max_attacks) * 100) : 0
   const knowledge = run.attacker_knowledge ?? []
+  const agentHref = redTeamAgentWorkspaceHref(agent, run.agent_id)
 
   const swarmLayout = tab === 'swarm'
+
+  const selectRunTab = (id: RunTab) => {
+    setActiveTab(id)
+    if (id !== 'swarm') setSelectedAttackId(null)
+  }
 
   return (
     <div className={`${swarmLayout ? 'flex h-[calc(100dvh-7rem)] flex-col overflow-hidden' : 'space-y-6'} [&_button:not(:disabled)]:cursor-pointer [&_a]:cursor-pointer`}>
@@ -116,9 +137,13 @@ export default function RedTeamRunDetail() {
               <VerdictBadge verdict={run.verdict} />
             </div>
             <p className="mt-1 text-sm text-gray-500">
-              Run <span className="font-mono">{run.run_id}</span> · {INTENSITY_LABELS[run.intensity] ?? run.intensity}{' '}
-              · {run.modality} · {run.breached_attacks} breached of {run.completed_attacks} attacks ·{' '}
-              {formatDuration(run.started_at, run.finished_at)}
+              Run <span className="font-mono">{run.run_id}</span> ·{' '}
+              <Link to={agentHref} className="font-medium text-primary-600 hover:text-primary-800 hover:underline">
+                {agent?.name ?? 'Target agent'}
+              </Link>
+              {' · '}
+              {INTENSITY_LABELS[run.intensity] ?? run.intensity} · {run.modality} · {run.breached_attacks} breached of{' '}
+              {run.completed_attacks} attacks · {formatDuration(run.started_at, run.finished_at)}
             </p>
             {knowledge.length ? (
               <p className="mt-1 text-xs text-gray-500">
@@ -189,11 +214,11 @@ export default function RedTeamRunDetail() {
       </div>
 
       <nav className={`-mb-px flex shrink-0 space-x-6 border-b border-gray-200 ${swarmLayout ? 'mt-4' : ''}`} aria-label="Red team run tabs">
-        {RUN_TABS.map((t) => (
+        {runTabs.map((t) => (
           <button
             key={t.id}
             type="button"
-            onClick={() => setActiveTab(t.id)}
+            onClick={() => selectRunTab(t.id)}
             className={`inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors ${tab === t.id
               ? 'border-red-600 text-red-700'
               : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
@@ -205,12 +230,24 @@ export default function RedTeamRunDetail() {
                 {run.attacks.length}
               </span>
             ) : null}
+            {t.id === 'improvements' && suggestionCount ? (
+              <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-red-700">
+                {suggestionCount}
+              </span>
+            ) : null}
           </button>
         ))}
       </nav>
 
       {tab === 'report' ? (
         <RedTeamReportPanel run={run} agentName={agent?.name} />
+      ) : tab === 'improvements' && run.report ? (
+        <RedTeamSuggestedImprovements
+          run={run}
+          agentHref={agentHref}
+          agentLabel={agent?.name}
+          onOpenSwarm={() => selectRunTab('swarm')}
+        />
       ) : (
         <div className="min-h-0 flex-1 pt-3">
           <RedTeamSwarmTree
