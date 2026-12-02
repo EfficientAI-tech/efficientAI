@@ -66,13 +66,15 @@ async def run_bot(transport, runner_args):
     # Wrap here: start of this call, before you build workers and runner.run()
     async with efficientai.trace.session(transport=transport_name) as call:
         worker = PipelineWorker(pipeline, **task_kwargs(call))
-        await runner.add_workers(/* your workers */)
+        await runner.add_workers(worker)
         await runner.run()
 ```
 
 </WirePatternPanel>
 
 </WirePatternTabs>
+
+Add the imports and session wrapper to your existing `bot.py`—use the tab that matches your runner; extra workers get the same `task_kwargs(call)` per call.
 
 ## Verify
 
