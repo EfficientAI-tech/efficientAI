@@ -198,6 +198,21 @@ def acquire_pool_slot(org_id: UUID) -> bool:
         return True
 
 
+def release_pool_slot_for_recording(db, recording) -> bool:
+    """Release the outbound pool slot for this leg once (idempotent via call_data flag)."""
+    data = recording.call_data if isinstance(recording.call_data, dict) else {}
+    if not data.get("used_pool"):
+        return False
+    if data.get("pool_slot_released"):
+        return False
+    release_pool_slot(recording.organization_id)
+    updated = dict(data)
+    updated["pool_slot_released"] = True
+    recording.call_data = updated
+    db.commit()
+    return True
+
+
 def release_pool_slot(org_id: UUID) -> None:
     """Decrement per-org concurrent pool usage after a call ends."""
     key = _org_pool_key(org_id)

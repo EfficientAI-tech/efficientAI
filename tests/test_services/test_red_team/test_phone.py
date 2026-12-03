@@ -148,7 +148,39 @@ def test_attacker_key_uses_saved_credential_then_env_then_same_provider_bundle_k
     )
 
 
-def test_cancel_pending_outbound_drops_a_dial_before_the_carrier_answers(monkeypatch):
+def test_release_pool_slot_for_recording_is_idempotent(db_session, seed_org, default_workspace, monkeypatch):
+    releases: list = []
+
+    def _release(org_id):
+        releases.append(org_id)
+
+    monkeypatch.setattr("app.services.telephony.platform_outbound_pool.release_pool_slot", _release)
+    from app.models.database import CallRecording, CallRecordingSource
+    from app.models.enums import CallRecordingStatus
+    from app.services.telephony.platform_outbound_pool import release_pool_slot_for_recording
+
+    agent = _phone_agent(db_session, seed_org, default_workspace)
+    recording = CallRecording(
+        organization_id=seed_org.id,
+        workspace_id=default_workspace.id,
+        call_short_id="900001",
+        status=CallRecordingStatus.PENDING,
+        source=CallRecordingSource.WEBHOOK,
+        call_event="outbound_initiated",
+        agent_id=agent.id,
+        call_data={"used_pool": True, "call_ref": "ref-idem"},
+    )
+    db_session.add(recording)
+    db_session.commit()
+    assert release_pool_slot_for_recording(db_session, recording) is True
+    assert releases == [seed_org.id]
+    db_session.refresh(recording)
+    assert recording.call_data.get("pool_slot_released") is True
+    assert release_pool_slot_for_recording(db_session, recording) is False
+    assert releases == [seed_org.id]
+
+
+def test_cancel_pending_outbound_drops_a_dial_before_the_carrier_answers(monkeypatch, db_session, seed_org, default_workspace):
     deleted: list[str] = []
     revoked: list[tuple] = []
     monkeypatch.setattr("app.services.telephony.vobiz_session.delete_call_session", lambda ref: deleted.append(ref))
@@ -157,20 +189,28 @@ def test_cancel_pending_outbound_drops_a_dial_before_the_carrier_answers(monkeyp
         "app.services.call_imports.bulk_ops._batch_revoke_celery_task_ids",
         lambda ids, terminate=False: revoked.append((list(ids), terminate)),
     )
-    recording = SimpleNamespace(
-        provider_call_id=None,
-        provider_platform="vobiz",
-        organization_id="org",
-        call_short_id="111111",
+    from app.models.database import CallRecording, CallRecordingSource
+    from app.models.enums import CallRecordingStatus
+
+    agent = _phone_agent(db_session, seed_org, default_workspace)
+    recording = CallRecording(
+        organization_id=seed_org.id,
+        workspace_id=default_workspace.id,
+        call_short_id="900002",
+        status=CallRecordingStatus.PENDING,
+        source=CallRecordingSource.WEBHOOK,
         call_event="outbound_initiated",
+        agent_id=agent.id,
         call_data={
             "call_ref": "ref-9",
-            "used_pool": False,
+            "used_pool": True,
             "outbound_celery_task_id": "task-1",
             "red_team": {"run_id": "522039"},
         },
     )
-    cancel_pending_outbound(None, recording)
+    db_session.add(recording)
+    db_session.commit()
+    cancel_pending_outbound(db_session, recording)
     assert deleted == ["ref-9"]
     assert revoked == [(["task-1"], True)]
     assert recording.call_event == "cancelled"

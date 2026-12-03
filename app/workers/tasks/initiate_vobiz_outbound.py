@@ -9,20 +9,21 @@ from loguru import logger
 from app.database import SessionLocal
 from app.models.database import CallRecording
 from app.services.telephony.vobiz_client import build_vobiz_client_for_org
-from app.services.telephony.vobiz_outbound_pool import release_pool_slot
-from app.services.telephony.vobiz_session import delete_call_session, get_call_session
+from app.services.telephony.vobiz_outbound_pool import release_pool_slot, release_pool_slot_for_recording
+from app.services.telephony.vobiz_session import delete_call_session
 from app.workers.config import celery_app
 
 
 def _abandon_stopped_dial(db, row: CallRecording | None, *, call_ref: str, organization_id: UUID, used_pool: bool) -> None:
     """Release a dial that stop cancelled before the carrier was contacted."""
-    from app.services.telephony.vobiz_outbound_pool import release_pool_slot
     from app.services.telephony.vobiz_session import delete_call_session
 
     if row is not None and (row.call_event or "") not in {"cancelled", "failed", "hangup", "call_ended", "completed"}:
         row.call_event = "cancelled"
         db.commit()
-    if used_pool:
+    if row is not None:
+        release_pool_slot_for_recording(db, row)
+    elif used_pool:
         release_pool_slot(organization_id)
     delete_call_session(call_ref)
 
@@ -120,8 +121,9 @@ def initiate_vobiz_outbound_call_task(
             data["error"] = str(exc)
             row.call_data = data
             db.commit()
-        session = get_call_session(call_ref)
-        if session and used_pool:
+        if row is not None:
+            release_pool_slot_for_recording(db, row)
+        elif used_pool:
             release_pool_slot(org_uuid)
         delete_call_session(call_ref)
         raise self.retry(exc=exc, countdown=5) from exc

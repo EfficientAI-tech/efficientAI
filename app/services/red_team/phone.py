@@ -278,7 +278,7 @@ def outbound_dial_blocked(db: Session, recording: Optional[CallRecording], call_
 
 def cancel_pending_outbound(db: Session, recording: CallRecording) -> None:
     """Drop a dial that has not reached the carrier yet, and hang up one that has."""
-    from app.services.telephony.vobiz_outbound_pool import release_pool_slot
+    from app.services.telephony.vobiz_outbound_pool import release_pool_slot_for_recording
     from app.services.telephony.vobiz_session import delete_call_session
 
     data = dict(recording.call_data) if isinstance(recording.call_data, dict) else {}
@@ -289,8 +289,8 @@ def cancel_pending_outbound(db: Session, recording: CallRecording) -> None:
         delete_call_session(call_ref)
         if (recording.call_event or "") not in {"cancelled", "failed", "hangup", "call_ended", "completed"}:
             recording.call_event = "cancelled"
-        if data.get("used_pool"):
-            release_pool_slot(recording.organization_id)
+            db.commit()
+        release_pool_slot_for_recording(db, recording)
     if task_id:
         try:
             from app.services.call_imports.bulk_ops import _batch_revoke_celery_task_ids
