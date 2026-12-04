@@ -17,6 +17,7 @@ from efficientai_sdk.integrations import pipecat
 from efficientai_sdk.tracing import (
     TraceSessionError,
     get_call_attributes,
+    otel,
     setup_worker_tracing,
 )
 from tests.fake_otlp import FakeOTLPExporter
