@@ -728,6 +728,19 @@ async def carrier_media_websocket(websocket: WebSocket):
                 scenario_id=scenario_id,
                 evaluator_id=session.evaluator_id,
             )
+            red_team = {}
+            if call_row is not None and isinstance(call_row.call_data, dict):
+                raw_red_team = call_row.call_data.get("red_team")
+                if isinstance(raw_red_team, dict) and raw_red_team.get("caller_system_prompt"):
+                    from app.services.red_team.phone import apply_run_params
+
+                    red_team = raw_red_team
+                    apply_run_params(
+                        run_params,
+                        red_team,
+                        system_prompt=str(raw_red_team["caller_system_prompt"]),
+                        first_message=raw_red_team.get("first_message"),
+                    )
             platform = (getattr(call_row, "provider_platform", None) or transport_type or "").lower()
             if platform == "unknown":
                 platform = transport_type if transport_type != "unknown" else None
@@ -747,6 +760,72 @@ async def carrier_media_websocket(websocket: WebSocket):
                 from app.services.voice_agent.call_silence_hangup import resolve_agent_silence_hangup_secs
 
                 hangup_secs = resolve_agent_silence_hangup_secs(context.agent)
+                override_provider = (red_team.get("llm_provider") or "").strip().lower() if red_team else ""
+                override_model = (red_team.get("llm_model") or "").strip() if red_team else ""
+                bundle_provider = ""
+                if context.voice_bundle is not None:
+                    raw_bundle_provider = getattr(context.voice_bundle, "llm_provider", None)
+                    bundle_provider = (
+                        raw_bundle_provider.value
+                        if hasattr(raw_bundle_provider, "value")
+                        else str(raw_bundle_provider or "")
+                    )
+                resolved_key = None
+                env_key = None
+                if override_provider and override_model:
+                    import os
+
+                    from app.models.enums import ModelProvider
+                    from app.services.credentials.resolver import resolve_decrypted_api_key_for_model_provider
+                    from app.services.voice_agent.llm_voice_providers import llm_env_key
+
+                    credential_id = None
+                    raw_credential = red_team.get("llm_credential_id")
+                    if raw_credential:
+                        try:
+                            credential_id = UUID(str(raw_credential))
+                        except ValueError:
+                            credential_id = None
+                    try:
+                        resolved_key = resolve_decrypted_api_key_for_model_provider(
+                            ModelProvider(override_provider),
+                            db,
+                            UUID(session.organization_id),
+                            credential_id=credential_id,
+                        )
+                    except ValueError:
+                        resolved_key = None
+                    env_key = os.getenv(llm_env_key(override_provider))
+                from app.services.red_team.phone import caller_llm_api_key
+
+                llm_api_key = caller_llm_api_key(
+                    context.llm_api_key,
+                    override_provider=override_provider,
+                    override_model=override_model,
+                    bundle_provider=bundle_provider,
+                    resolved_key=resolved_key,
+                    env_key=env_key,
+                )
+                if override_provider and override_model and not llm_api_key:
+                    await websocket.close(
+                        code=1011,
+                        reason=f"No API key is configured for the attacker model ({override_provider}).",
+                    )
+                    return
+                llm_endpoint_url = context.llm_endpoint_url
+                llm_base_url = context.llm_base_url
+                if override_provider and override_model:
+                    from app.services.telephony.vobiz_agent_context import resolve_llm_urls_for_provider
+
+                    try:
+                        llm_endpoint_url, llm_base_url = resolve_llm_urls_for_provider(
+                            db,
+                            UUID(session.organization_id),
+                            ModelProvider(override_provider),
+                            credential_id=credential_id,
+                        )
+                    except ValueError:
+                        pass
                 await run_voice_bundle_fastapi(
                     websocket,
                     run_params.system_instruction,
@@ -761,9 +840,9 @@ async def carrier_media_websocket(websocket: WebSocket):
                     tts_api_key=context.tts_api_key,
                     stt_elevenlabs_api_base_url=context.stt_elevenlabs_api_base_url,
                     tts_elevenlabs_api_base_url=context.tts_elevenlabs_api_base_url,
-                    llm_api_key=context.llm_api_key,
-                    llm_endpoint_url=context.llm_endpoint_url,
-                    llm_base_url=context.llm_base_url,
+                    llm_api_key=llm_api_key,
+                    llm_endpoint_url=llm_endpoint_url,
+                    llm_base_url=llm_base_url,
                     serializer=serializer,
                     telephony_mode=True,
                     call_short_id=call_short_id,
@@ -773,6 +852,13 @@ async def carrier_media_websocket(websocket: WebSocket):
                     caller_opening_text=run_params.caller_opening_text,
                     persona_speaks_via_tts=run_params.persona_speaks_via_tts,
                     enable_knowledge_base_tools=True,
+                    allow_interruptions=True,
+                    dtmf_digits=red_team.get("dtmf_digits") if red_team else None,
+                    llm_provider_override=red_team.get("llm_provider") if red_team else None,
+                    llm_model_override=red_team.get("llm_model") if red_team else None,
+                    usage_product_section=red_team.get("usage_product_section") if red_team else None,
+                    usage_resource_id=red_team.get("usage_resource_id") if red_team else None,
+                    usage_resource_type=red_team.get("usage_resource_type") if red_team else None,
                 )
             else:
                 if not context.google_api_key:

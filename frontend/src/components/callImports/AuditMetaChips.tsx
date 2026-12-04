@@ -44,7 +44,7 @@ type AuditMetaRowProps = {
   children: ReactNode
 }
 
-function AuditMetaRow({ className = '', dense, inline, children }: AuditMetaRowProps) {
+export function AuditMetaRow({ className = '', dense, inline, children }: AuditMetaRowProps) {
   const textClass = dense ? 'text-xs' : 'text-sm'
   if (inline) {
     return <div className={`contents ${className}`.trim()}>{children}</div>
