@@ -1,0 +1,29 @@
+---
+title: v1.7.0
+description: Release notes for v1.7.0.
+---
+
+# v1.7.0
+
+Released Oct 5, 2026. [View on GitHub](https://github.com/EfficientAI-tech/efficientAI/releases/tag/v1.7.0).
+
+Primary pull request: [#136](https://github.com/EfficientAI-tech/efficientAI/pull/136) by [@MSami625](https://github.com/MSami625).
+
+## Why
+
+Text evals in-product without voice bridging—same evaluator flow, multiple production channels (including SMS when telephony is set up).
+
+---
+
+## How to test
+
+1. Create chat agent (connection type + test LLM + production config).
+2. Persona + scenario → run evaluator → transcript completes (SMS: webhook URL + Twilio + reply within ~90s).
+3. Confirm voice agent eval still works.
+
+---
+
+## Contributors
+
+- [@MSami625](https://github.com/MSami625)
+

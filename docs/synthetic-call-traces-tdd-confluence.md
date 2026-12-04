@@ -532,7 +532,7 @@ Simpler bot: `pipecat_upstream_webrtc_tracing.py`. Voice runs if tracing is off 
 | `app/services/synthetic_traces/span_storage.py` | Batch/S3 span load + offload |
 | `app/workers/tasks/trace_tasks.py` | Celery derive, idle sweep, close/offload |
 | `app/core/rate_limit.py` | Redis sliding-window trace rate limits |
-| `src/efficientai/integrations/efficientai_traces/` | Customer SDK |
+| `sdks/python/src/efficientai_sdk/` | Customer SDK (`efficientai-sdk` on PyPI) |
 | `frontend/src/pages/test-insights/TestInsights.tsx` | Calls hub UI |
 
 ---

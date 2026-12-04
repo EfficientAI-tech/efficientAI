@@ -47,7 +47,7 @@ def _apply_correlation_to_attributes(
     attributes: Dict[str, Any],
     correlation: Tuple[str, str, str, Optional[str]],
 ) -> Dict[str, Any]:
-    from efficientai.integrations.efficientai_traces.correlation import (
+    from efficientai_sdk.tracing.correlation import (
         ATTR_AGENT_ID,
         ATTR_CALL_SHORT_ID,
         ATTR_ORGANIZATION_ID,
@@ -167,7 +167,7 @@ def readable_span_to_dict(
 def _span_correlation_from_attributes(
     attributes: Dict[str, Any],
 ) -> Optional[Tuple[str, str, str, Optional[str]]]:
-    from efficientai.integrations.efficientai_traces.correlation import (
+    from efficientai_sdk.tracing.correlation import (
         ATTR_AGENT_ID,
         ATTR_CALL_SHORT_ID,
         ATTR_ORGANIZATION_ID,

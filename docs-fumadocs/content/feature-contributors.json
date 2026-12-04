@@ -177,8 +177,8 @@
     },
     {
       "featureId": "getting-started/integrations",
-      "docPath": "docs-fumadocs/content/docs/getting-started/integrations.mdx",
-      "historyPath": "docs-fumadocs/content/docs/getting-started/integrations.mdx",
+      "docPath": "docs-fumadocs/content/docs/(docs)/integrations/index.mdx",
+      "historyPath": "docs-fumadocs/content/docs/(docs)/integrations/index.mdx",
       "owners": [
         "aadhar-EAI",
         "Tejas Narayan"
@@ -187,6 +187,11 @@
         {
           "name": "aadhar-EAI",
           "email": "aadhar@efficientai.cloud",
+          "commits": 1
+        },
+        {
+          "name": "MSami625",
+          "email": "537049757+MSami625@users.noreply.github.com",
           "commits": 1
         }
       ],
@@ -573,10 +578,27 @@
         }
       ],
       "lastReviewed": "2026-06-15"
+    },
+    {
+      "featureId": "sdk",
+      "docPath": "docs-fumadocs/content/docs/sdk/index.mdx",
+      "historyPath": "docs-fumadocs/content/docs/sdk",
+      "owners": [
+        "aadhar-EAI",
+        "Tejas Narayan"
+      ],
+      "contributors": [
+        {
+          "name": "MSami625",
+          "email": "537049757+MSami625@users.noreply.github.com",
+          "commits": 1
+        }
+      ],
+      "lastReviewed": "2026-12-01"
     }
   ],
   "summary": {
-    "featureCount": 28,
+    "featureCount": 29,
     "contributorCount": 32,
     "skippedBots": 0
   }

@@ -11,6 +11,8 @@ import { ScreenshotPlaceholder } from './screenshot-placeholder';
 import { EnterpriseComparison, EnterpriseLicensedCapabilities } from './enterprise-comparison';
 import { EnterpriseFaq } from './enterprise-faq';
 import { EnterpriseContactCta, EnterpriseQuickstart } from './enterprise-hero';
+import { MdxDetails } from './mdx-details';
+import { WirePatternTab, WirePatternTabList, WirePatternPanel, WirePatternTabs } from './wire-pattern-tabs';
 
 function DocsBodyLink({ className, ...props }: ComponentPropsWithoutRef<'a'>) {
   const mergedClassName = ['font-medium', className].filter(Boolean).join(' ');
@@ -43,6 +45,11 @@ export function getMDXComponents(components?: MDXComponents) {
     EnterpriseFaq,
     EnterpriseQuickstart,
     EnterpriseContactCta,
+    MdxDetails,
+    WirePatternTabs,
+    WirePatternTabList,
+    WirePatternTab,
+    WirePatternPanel,
     ...components,
   } satisfies MDXComponents;
 }

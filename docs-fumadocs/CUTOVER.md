@@ -9,7 +9,7 @@ This runbook tracks the Fumadocs rollout strategy.
 3. Trigger the `Docs` workflow `deploy` job (or push to `main` with docs changes).
 4. Verify production routes (direct URL and refresh — not just sidebar clicks):
    - `https://docs.efficientai.cloud/docs/intro/`
-   - `https://docs.efficientai.cloud/docs/getting-started/integrations/`
+   - `https://docs.efficientai.cloud/docs/integrations/`
    - `https://docs.efficientai.cloud/docs/getting-started/installation/`
    - `https://docs.efficientai.cloud/docs/products/agents/`
    - `https://docs.efficientai.cloud/docs/platform/traces-and-logs/`

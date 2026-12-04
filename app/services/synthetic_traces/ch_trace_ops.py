@@ -69,6 +69,8 @@ def _link_evaluator_result(
         query = query.filter(EvaluatorResult.organization_id == organization_id)
     result = query.first()
     if result:
+        if trace.workspace_id and result.workspace_id != trace.workspace_id:
+            return
         result.synthetic_call_trace_id = trace.id
         db.commit()
 
@@ -174,7 +176,7 @@ def open_trace_session_ch(
             scenario_id = result.scenario_id
             evaluator_id = result.evaluator_id
 
-    return open_trace_ch(
+    trace = open_trace_ch(
         db,
         organization_id=organization_id,
         workspace_id=workspace_id,
@@ -188,6 +190,16 @@ def open_trace_session_ch(
         provider_platform=provider_platform,
         tier="component",
     )
+    modality: Optional[str] = None
+    if transport in ("phone", "webrtc", "sip"):
+        modality = "voice"
+    if modality:
+        aggs = dict(trace.component_aggregates or {})
+        if aggs.get("session_modality") not in ("chat", "voice"):
+            aggs["session_modality"] = modality
+            trace.component_aggregates = aggs
+            upsert_trace_header(trace)
+    return trace
 
 
 def _derive_turns_for_trace(trace: TraceRecord, spans: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -219,7 +231,11 @@ def apply_derived_to_trace(trace: TraceRecord, scoped_spans: List[Dict[str, Any]
         latest = get_trace_by_uuid(trace.id) or trace
         latest.turns = turns
         latest.turn_count = len(turns)
-        latest.component_aggregates = compute_component_aggregates(turns)
+        latest.component_aggregates = compute_component_aggregates(
+            turns,
+            transport=latest.transport,
+            existing_aggregates=latest.component_aggregates,
+        )
         if summary.get("response_latency_p50_ms") is not None:
             latest.response_latency_p50_ms = summary["response_latency_p50_ms"]
             latest.response_latency_p90_ms = summary.get("response_latency_p90_ms")
@@ -502,7 +518,11 @@ def finalize_trace_ch(
             latest.turns = merged
             latest.turn_count = len(merged)
             summary = compute_trace_latency_summary(merged) if merged else {}
-            latest.component_aggregates = compute_component_aggregates(merged)
+            latest.component_aggregates = compute_component_aggregates(
+                merged,
+                transport=latest.transport,
+                existing_aggregates=latest.component_aggregates,
+            )
             if summary.get("response_latency_p50_ms") is not None:
                 latest.response_latency_p50_ms = summary["response_latency_p50_ms"]
                 latest.response_latency_p90_ms = summary.get("response_latency_p90_ms")

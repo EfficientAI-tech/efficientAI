@@ -46,6 +46,10 @@ const FEATURE_ALIASES: Record<string, string> = {
 export function resolveFeatureId(slugPath: string): string {
   const normalized = slugPath.replace(/\/index$/, '').replace(/\/$/, '');
 
+  if (normalized === 'sdk' || normalized.startsWith('sdk/')) {
+    return 'sdk';
+  }
+
   if (FEATURE_ALIASES[normalized]) {
     return FEATURE_ALIASES[normalized];
   }

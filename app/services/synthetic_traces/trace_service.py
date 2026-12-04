@@ -169,6 +169,26 @@ def enrich_trace_summaries(
                 turn_count = len(live_turns)
             elif trace.turns:
                 turn_count = len(trace.turns)
+        session_modality = None
+        transport = (trace.transport or "").lower()
+        if isinstance(trace.component_aggregates, dict):
+            stored = trace.component_aggregates.get("session_modality")
+            if stored in ("chat", "voice"):
+                session_modality = stored
+            elif any(
+                key in trace.component_aggregates
+                for key in ("stt_ttfb_ms", "tts_ttfb_ms", "s2s_ttfb_ms")
+            ):
+                session_modality = "voice"
+            elif trace.component_aggregates.get("llm_ttfb_ms"):
+                if transport in ("phone", "webrtc", "sip"):
+                    session_modality = "voice"
+                elif transport == "custom":
+                    session_modality = "chat"
+                elif transport == "websocket" and trace.component_aggregates.get("session_modality") == "chat":
+                    session_modality = "chat"
+        if session_modality is None and transport in ("phone", "webrtc", "sip"):
+            session_modality = "voice"
         base = {
             "id": trace.id,
             "evaluator_result_id": trace.evaluator_result_id,
@@ -176,6 +196,7 @@ def enrich_trace_summaries(
             "call_short_id": trace.call_short_id,
             "environment": trace.environment,
             "transport": trace.transport,
+            **({"session_modality": session_modality} if session_modality else {}),
             "tier": trace.tier,
             "status": trace.status,
             "started_at": trace.started_at,
@@ -344,6 +365,12 @@ def open_trace_for_call_recording(
         return None
 
 
+def _session_modality_for_transport(transport: str) -> Optional[str]:
+    if transport in ("phone", "webrtc", "sip"):
+        return "voice"
+    return None
+
+
 def open_trace_session(
     db: Session,
     *,
@@ -399,7 +426,7 @@ def open_trace_session(
             scenario_id = result.scenario_id
             evaluator_id = result.evaluator_id
 
-    return open_trace(
+    trace = open_trace(
         db,
         organization_id=organization_id,
         workspace_id=workspace_id,
@@ -413,6 +440,12 @@ def open_trace_session(
         provider_platform=provider_platform,
         tier="component",
     )
+    modality = _session_modality_for_transport(transport)
+    if modality and not (trace.component_aggregates or {}).get("session_modality"):
+        trace.component_aggregates = {**(trace.component_aggregates or {}), "session_modality": modality}
+        db.commit()
+        db.refresh(trace)
+    return trace
 
 
 def _sync_trace_from_otel_spans(db: Session, trace: SyntheticCallTrace) -> None:
@@ -461,10 +494,41 @@ def _sync_trace_from_otel_spans(db: Session, trace: SyntheticCallTrace) -> None:
         )
 
     trace.turn_count = len(merged)
-    trace.component_aggregates = compute_component_aggregates(merged)
+    trace.component_aggregates = compute_component_aggregates(
+        merged,
+        transport=trace.transport,
+        existing_aggregates=trace.component_aggregates,
+    )
     if otel_turns:
         trace.tier = "mixed" if tier1_turns else "component"
     _update_latency_aggregates(trace, merged)
+
+
+def close_simulation_trace_for_result(
+    db: Session,
+    *,
+    organization_id: UUID,
+    evaluator_result_id: UUID,
+    workspace_id: Optional[UUID] = None,
+) -> None:
+    """Close a platform-opened simulation trace when the evaluator run finishes."""
+    trace = get_trace_for_result(
+        db,
+        organization_id=organization_id,
+        evaluator_result_id=evaluator_result_id,
+        workspace_id=workspace_id,
+        auto_close=False,
+    )
+    if not trace or not trace.call_short_id:
+        return
+    if trace.status in ("closed", "finalized", "closing"):
+        return
+    close_trace_session(
+        db,
+        organization_id=organization_id,
+        call_short_id=str(trace.call_short_id),
+        workspace_id=workspace_id or trace.workspace_id,
+    )
 
 
 def close_trace_session(
@@ -599,20 +663,15 @@ def link_trace_to_evaluator_result(
         )
 
     _require_pg_trace_storage(db)
-    trace = (
-        db.query(SyntheticCallTrace)
-        .filter(
-            SyntheticCallTrace.organization_id == organization_id,
-            SyntheticCallTrace.call_short_id == call_short_id,
-        )
-        .order_by(SyntheticCallTrace.created_at.desc())
-        .first()
+    trace_query = db.query(SyntheticCallTrace).filter(
+        SyntheticCallTrace.organization_id == organization_id,
+        SyntheticCallTrace.call_short_id == call_short_id,
     )
+    if workspace_id is not None:
+        trace_query = trace_query.filter(SyntheticCallTrace.workspace_id == workspace_id)
+    trace = trace_query.order_by(SyntheticCallTrace.created_at.desc()).first()
     if not trace:
         return None
-    trace.evaluator_result_id = evaluator_result_id
-    if call_recording_id:
-        trace.call_recording_id = call_recording_id
     result = (
         db.query(EvaluatorResult)
         .filter(
@@ -621,6 +680,11 @@ def link_trace_to_evaluator_result(
         )
         .first()
     )
+    if result and trace.workspace_id and result.workspace_id != trace.workspace_id:
+        raise ValueError("Evaluator result workspace does not match trace workspace")
+    trace.evaluator_result_id = evaluator_result_id
+    if call_recording_id:
+        trace.call_recording_id = call_recording_id
     if result:
         result.synthetic_call_trace_id = trace.id
     db.commit()
@@ -983,7 +1047,12 @@ def list_traces(
         SyntheticCallTrace.workspace_id == workspace_id,
     )
     if exclude_playground_websocket:
-        query = query.filter(SyntheticCallTrace.transport != "websocket")
+        query = query.filter(
+            or_(
+                SyntheticCallTrace.transport != "websocket",
+                SyntheticCallTrace.evaluator_result_id.isnot(None),
+            )
+        )
     if since is not None:
         query = query.filter(SyntheticCallTrace.started_at >= since)
     if status:
@@ -1064,7 +1133,7 @@ def build_otlp_setup_info(
         'pip install "efficientai-sdk[otel] @ '
         'git+https://github.com/EfficientAI-tech/efficientAI.git#subdirectory=sdks/python"'
     )
-    docs_url = "https://docs.efficientai.cloud/docs/integrations/python-sdk/"
+    docs_url = "https://docs.efficientai.cloud/docs/sdk/"
     env_block = "\n".join(
         [
             "# Save as .env next to your voice agent (Pipecat, LiveKit worker, custom, etc.).",
@@ -1549,7 +1618,11 @@ def _ingest_otlp_span_group(
         )
 
     trace.turn_count = len(merged)
-    trace.component_aggregates = compute_component_aggregates(merged)
+    trace.component_aggregates = compute_component_aggregates(
+        merged,
+        transport=trace.transport,
+        existing_aggregates=trace.component_aggregates,
+    )
     transport = correlation.get("transport")
     if transport in VALID_TRACE_TRANSPORTS:
         trace.transport = transport
@@ -1792,7 +1865,11 @@ def _apply_derived_turns(
         )
 
     trace.turn_count = len(merged)
-    trace.component_aggregates = compute_component_aggregates(merged)
+    trace.component_aggregates = compute_component_aggregates(
+        merged,
+        transport=trace.transport,
+        existing_aggregates=trace.component_aggregates,
+    )
     if otel_turns:
         trace.tier = "mixed" if tier1_turns else "component"
     _update_latency_aggregates(trace, merged)
@@ -1859,8 +1936,16 @@ def sweep_idle_traces(db: Session) -> int:
         db.query(SyntheticCallTrace)
         .filter(
             SyntheticCallTrace.status == "open",
-            SyntheticCallTrace.last_span_at.isnot(None),
-            SyntheticCallTrace.last_span_at < cutoff,
+            or_(
+                and_(
+                    SyntheticCallTrace.last_span_at.isnot(None),
+                    SyntheticCallTrace.last_span_at < cutoff,
+                ),
+                and_(
+                    SyntheticCallTrace.last_span_at.is_(None),
+                    SyntheticCallTrace.started_at < cutoff,
+                ),
+            ),
         )
         .limit(200)
         .all()

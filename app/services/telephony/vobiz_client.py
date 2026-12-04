@@ -257,7 +257,7 @@ class VobizClient:
         sip_headers: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         """Create an outbound voice call."""
-        from efficientai.integrations.efficientai_traces.correlation import format_plivo_sip_headers
+        from efficientai_sdk.tracing.correlation import format_plivo_sip_headers
 
         from_ = normalize_e164(from_)
         to_ = normalize_e164(to_)

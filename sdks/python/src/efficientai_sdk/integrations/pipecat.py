@@ -10,10 +10,6 @@ Recommended (one session per call, safe with concurrent calls)::
         async with client.trace.session(transport="webrtc", handshake=first_message) as call:
             task = PipelineTask(pipeline, **task_kwargs(call))
             await PipelineRunner().run(task)
-
-Older one-liner (process-wide setup)::
-
-    task = PipelineTask(pipeline, **configure_pipecat_tracing(sip_headers=inbound_headers))
 """
 
 from __future__ import annotations

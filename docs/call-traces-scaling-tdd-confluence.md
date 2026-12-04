@@ -480,7 +480,7 @@ Collector solves **ingress**; it does not remove **CH sizing** or **derive**.
 | Workers | `app/workers/tasks/trace_tasks.py` |
 | CLI / local worker | `app/cli.py` (`start-all` → `[WORKER-TRACES]`) |
 | Config | `config.yml` → `traces:`, `clickhouse:` |
-| SDK | `src/efficientai/integrations/efficientai_traces/` |
+| SDK | `sdks/python/src/efficientai_sdk/` (`efficientai-sdk`) |
 
 ---
 

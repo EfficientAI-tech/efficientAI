@@ -1,0 +1,41 @@
+---
+title: v1.7.4
+description: Release notes for v1.7.4.
+---
+
+# v1.7.4
+
+Released Oct 20, 2026. [View on GitHub](https://github.com/EfficientAI-tech/efficientAI/releases/tag/v1.7.4).
+
+Primary pull request: [#139](https://github.com/EfficientAI-tech/efficientAI/pull/139) by [@MSami625](https://github.com/MSami625).
+
+## What changed
+
+Call-import saves and the import screens now stay a page wide, for CSV, platform history, and manual uploads.
+
+- A 50k save commits each chunk of 1,000 on one shard session. A failed chunk rolls back only that chunk. `total_rows` stays at the committed count.
+- Platform history inserts commit the same way. The catalogue ledger is finalized after the shard rows are in.
+- Read-only sessions are released before speech and scoring HTTP calls. Dispatch reads column lengths, not transcript bodies.
+- Shard pool size and overflow are optional. Both must be set or today's floor stays. They are still commented out.
+- The rows screen reads only the slices for the requested page. The list omits transcript text. Opening a row loads that one row. The browser keeps a finished page for about a minute and prefetches the next page only.
+- Insights and charts read counts and metric scores, not transcript bodies.
+
+## Why
+
+A 50k file held one database session per chunk until the whole file finished, then ran out of connections and left the import at 0/0. The rows screen asked for 100 rows, but the sharded query loaded all 51,045 transcripts and then kept 100. The same list is used for CSV, platform history, and manual uploads.
+
+Commit-per-chunk matches how the rows are already stored. Slice paging matches the existing page controls, so the browser never holds the rest of the batch.
+
+## How to test
+
+1. `uv run pytest tests/test_db_sharding/test_import_row_filters.py tests/test_db_sharding/test_scatter_gather_api.py tests/test_db_sharding/test_pool_manager.py tests/test_db_sharding/test_row_ops_deferred_commit.py tests/test_services/test_platform_discovery_shard_commit.py tests/test_api/test_call_import_evaluation_rows_sorting.py -q`
+2. Start with `eai start-all --config config.yml --watch-frontend --imports-worker-concurrency 16`. Leave `database.sharding.pool_size` commented out.
+3. Import a ~50k file with one classification metric. Save should finish with `total_rows` near 51,000. Shard connections should stay flat, not climb toward 25 on one shard.
+4. Open the import. The footer should say page 1 of about 511, and the page should return without reading every row. Flip to the next page and back. The previous page should stay on screen until the next one arrives.
+5. Open one row. The transcript loads for that row only. The list payload for the other rows has no transcript text.
+6. Select-all returns ids only. Insights and the evaluation charts still show counts and scores.
+
+## Contributors
+
+- [@MSami625](https://github.com/MSami625)
+

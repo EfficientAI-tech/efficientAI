@@ -1,0 +1,40 @@
+---
+title: v1.7.2
+description: Release notes for v1.7.2.
+---
+
+# v1.7.2
+
+Released Oct 9, 2026. [View on GitHub](https://github.com/EfficientAI-tech/efficientAI/releases/tag/v1.7.2).
+
+Primary pull request: [#131](https://github.com/EfficientAI-tech/efficientAI/pull/131) by [@kush10000](https://github.com/kush10000).
+
+## What changed
+
+Added 4 missing Anthropic models to `app/config/models.json`: `claude-opus-5`, `claude-opus-5-5`, `claude-fable-5-1`, and `claude-mythos-5-1`.
+
+Also updated the descriptions of `claude-opus-4-8`, `claude-fable-5`, and `claude-mythos-5` to point to their successors. Their old "most capable" wording stopped being accurate once the newer models were added to the same file. Pricing for existing entries is unchanged.
+
+Added `test_models_json_anthropic_2026_09_rates`, which pins the new rates and the predecessors' cache-read prices.
+
+No migration is needed: existing installs pick up the new rates through main's post-migrate sync (`maybe_sync_pricing_catalog_after_migrate`). An earlier version of this PR shipped its own startup sync; it was removed in favour of main's to avoid two mechanisms.
+
+**Operator note:** usage of these models recorded *before* this deploy was priced at $0. Run `eai usage recompute --config config.yml --sync` after deploying to backfill it.
+
+## Why
+
+Anthropic released Claude Opus 5.5 on Sept 22, 2026, and Fable 5.1 / Mythos 5.1 on Sept 1, 2026. None of these were in the pricing config. Fable 5.1 also cut its cache-read price from $1.00/M to $0.25/M, so cost calculations for anyone testing against the new model would have been wrong.
+
+I kept the older `claude-fable-5` / `claude-mythos-5` entries instead of removing them, because existing `evaluator_results` may reference those model IDs. The file already keeps historical entries the same way (e.g. `gpt-3.5-turbo`, older `o1` variants).
+
+## How to test
+
+1. `python -m json.tool app/config/models.json` to confirm the JSON is valid (731 → 735 entries)
+2. `pytest tests/test_services/test_usage/test_pricing.py`: passes, including the new rate test
+3. Upgrade path on Postgres: with the 4 new rows removed from `model_pricing_rates`, start the app. The post-migrate sync logs `Synced pricing catalog from models.json`, and the 4 models resolve to their rates from DB rows (e.g. Opus 5.5 input $4/M, Fable 5.1 cache read $0.25/M)
+4. `eai usage diff-rates --config config.yml`: `models.json priced: 735 | database rows: 735 | in_sync: True`
+
+## Contributors
+
+- [@kush10000](https://github.com/kush10000)
+

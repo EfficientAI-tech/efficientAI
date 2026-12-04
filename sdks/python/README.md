@@ -69,13 +69,37 @@ async def handle_call(first_message=None):
                 tts.set_text(reply)
 ```
 
+- **Chat agents:** `session(channel="chat")` plus `call.user_message()`, `call.tool()`, `call.retrieval()` and `call.llm()`. Each turn shows the user message, the final reply, tool calls and response time.
 - **Pipecat:** `PipelineTask(pipeline, **task_kwargs(call))` with `from efficientai_sdk.integrations.pipecat import task_kwargs`.
+- **LiveKit Agents:** `async with livekit.trace_session(client, ctx) as call:` with `from efficientai_sdk.integrations import livekit`.
 - **Existing OpenTelemetry setup:** call `efficientai.trace.instrument()` once at startup.
 - **Test calls from EfficientAI:** pass the platform's `handshake=`, `headers=` or `sip_headers=` so traces link to the simulation result.
 - **Concurrent calls:** each session is tracked per asyncio task, so one process can serve many calls.
 - **Failures:** tracing never breaks a call. If EfficientAI is unreachable, the call runs untraced and a warning is logged. Pass `strict=True` to raise instead.
 
 A runnable example is in [`examples/custom_agent_tracing.py`](examples/custom_agent_tracing.py). The full guide is on the "Python SDK" page of the EfficientAI docs.
+
+## Run simulations
+
+```python
+run = client.simulations.run(
+    agent_id="...", scenario_ids=["..."], persona_ids=["..."], n_attempts=2
+)
+run = run.wait(timeout=1800)
+assert run.passed, run.summary
+
+suite = client.suites.run("suite-id", runs_per_combination=3)
+suite = suite.wait()
+assert suite.passed, suite.pass_rate
+```
+
+From CI:
+
+```bash
+efficientai simulate --suite "$EFFICIENTAI_SUITE_ID" --fail-under 0.8
+```
+
+The command exits `0` at or above the threshold, `1` when the suite scores lower or a result errors, and `2` when the arguments or the API call fail. See `examples/ci/simulate.yml`.
 
 ## Errors and retries
 

@@ -1,0 +1,47 @@
+---
+title: v1.9.2
+description: Release notes for v1.9.2.
+---
+
+# v1.9.2
+
+Released Nov 24, 2026. [View on GitHub](https://github.com/EfficientAI-tech/efficientAI/releases/tag/v1.9.2).
+
+Primary pull request: [#147](https://github.com/EfficientAI-tech/efficientAI/pull/147) by [@TEJASNARAYANS](https://github.com/TEJASNARAYANS).
+
+## What changed
+
+This PR hardens **call-import and evaluation delete/cancel** with chunked teardown, Redis locks, Celery continuations, and a sweep for stuck `deleting` runs. It adds guards so materialize and fair dispatch cannot flip a run back to `running` while deletion is in progress, and wires **Redis into the Postgres CI workflow** so lock-based tests run reliably.
+
+**Metrics Studio** gets a multi-step run wizard (bulk row selection, LLM settings per run), paginated loading of all run results, and a worker fix so evaluations use the selected model/credentials instead of defaulting to OpenAI `gpt-4o`. The metrics studio UI is split into smaller components (wizard, results table, side panel).
+
+**Agents and licensing:** update-route checks match create-route behavior—`null` chat connection is treated as `internal_llm` before the hosted-agents license check, and voice-only agent edits are not gated on `hosted_agents`.
+
+**IAM:** workspace-scoped organization invitations (migration, API, UI).
+
+**Evaluation rows API:** PostgreSQL sort/filter uses a dedicated `sort_mid` parameter so sorting one metric does not change which rows match another metric’s filter.
+
+**Model catalog / TTS:** Bulbul v4 Flash with voice catalog JSON; Sarvam HTTP TTS updates; Azure LLM endpoint overrides resolved before config keys are stripped.
+
+Smaller fixes include evaluation export/detail UX, classification charts and score display, eval-buffer Redis URL handling for parallel pytest, and expanded test coverage across delete, studio, gating, and sorting.
+
+---
+
+## Why
+
+**Delete and cancel** on large imports/evaluations were slow or fragile when done synchronously in the API, and concurrent workers could leave runs half-deleted or re-mark them `running` after the user had started teardown. Chunked background work with Redis locks and periodic re-enqueue makes deletes resumable and idempotent; conditional status updates and dispatch filters keep `deleting` authoritative so accepted deletes are not undone by in-flight materialize or fair dispatch.
+
+**Metrics Studio** needed to support realistic batch sizes and the user’s chosen LLM; without paging and correct worker wiring, large runs appeared truncated and ignored wizard settings—bad for trust and for billing/credentials.
+
+**License gating** on agent updates had gaps (e.g. `null` connection slipping past checks while persisting as hosted), which is a product and compliance issue; aligning update with create closes that hole without blocking harmless voice metadata changes.
+
+**Sort vs filter** on evaluation rows was a real PostgreSQL bug when metric A was filtered and metric B was sorted—shared bind parameters could return the wrong row set.
+
+**CI** exported `REDIS_URL` without a Redis service, so delete-lock tests failed or hung locally green but red in pipeline; adding Redis matches production assumptions for lock code.
+
+Overall this is a **patch-level reliability and correctness** pass on EFF-105 (labeled `fix`), with studio and IAM improvements bundled on the same branch.
+
+## Contributors
+
+- [@TEJASNARAYANS](https://github.com/TEJASNARAYANS)
+

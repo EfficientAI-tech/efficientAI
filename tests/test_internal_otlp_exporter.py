@@ -25,7 +25,7 @@ def _readable_span(
     organization_id: str,
     name: str = "span",
 ):
-    from efficientai.integrations.efficientai_traces.correlation import (
+    from efficientai_sdk.tracing.correlation import (
         ATTR_CALL_SHORT_ID,
         ATTR_ORGANIZATION_ID,
         ATTR_WORKSPACE_ID,
@@ -126,7 +126,7 @@ def test_internal_exporter_uses_organization_id_from_span_not_shared_config():
 
 def test_internal_exporter_inherits_correlation_from_conversation_span_in_same_trace():
     clear_trace_correlation_cache()
-    from efficientai.integrations.efficientai_traces.correlation import (
+    from efficientai_sdk.tracing.correlation import (
         ATTR_CALL_SHORT_ID,
         ATTR_ORGANIZATION_ID,
         ATTR_WORKSPACE_ID,
@@ -223,7 +223,7 @@ def test_internal_exporter_skips_spans_without_correlation_attributes():
 
 
 def test_internal_exporter_inherits_correlation_across_export_batches():
-    from efficientai.integrations.efficientai_traces.correlation import (
+    from efficientai_sdk.tracing.correlation import (
         ATTR_CALL_SHORT_ID,
         ATTR_ORGANIZATION_ID,
         ATTR_WORKSPACE_ID,
@@ -281,7 +281,7 @@ def test_internal_exporter_inherits_correlation_across_export_batches():
 
 
 def test_internal_exporter_inherits_correlation_from_parent_turn_span():
-    from efficientai.integrations.efficientai_traces.correlation import (
+    from efficientai_sdk.tracing.correlation import (
         ATTR_CALL_SHORT_ID,
         ATTR_ORGANIZATION_ID,
         ATTR_WORKSPACE_ID,
@@ -339,7 +339,7 @@ def test_internal_exporter_inherits_correlation_from_parent_turn_span():
 
 def test_trace_correlation_cache_not_cleared_on_per_call_flush():
     """Late spans for an active call must keep cached trace correlation after another call ends."""
-    from efficientai.integrations.efficientai_traces.correlation import (
+    from efficientai_sdk.tracing.correlation import (
         ATTR_CALL_SHORT_ID,
         ATTR_ORGANIZATION_ID,
         ATTR_WORKSPACE_ID,

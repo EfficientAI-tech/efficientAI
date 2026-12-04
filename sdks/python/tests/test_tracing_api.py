@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Sequence
 from typing import Any
 
 import httpx
@@ -10,7 +9,6 @@ import pytest
 import respx
 from opentelemetry import trace
 from opentelemetry.sdk.trace import ReadableSpan
-from opentelemetry.sdk.trace.export import SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
@@ -22,33 +20,10 @@ from efficientai_sdk.tracing import (
     otel,
     setup_worker_tracing,
 )
+from tests.fake_otlp import FakeOTLPExporter
 
 BASE = "http://eai.test"
 SESSIONS = f"{BASE}/api/v1/observability/traces/sessions"
-
-
-class FakeOTLPExporter:
-    instances: list[FakeOTLPExporter] = []  # noqa: RUF012
-
-    def __init__(self, *, endpoint: str, headers: dict[str, str]) -> None:
-        self.endpoint = endpoint
-        self.headers = headers
-        FakeOTLPExporter.instances.append(self)
-
-    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
-        return SpanExportResult.SUCCESS
-
-    def shutdown(self) -> None:
-        return
-
-    def force_flush(self, timeout_millis: int = 30000) -> bool:
-        return True
-
-
-@pytest.fixture(autouse=True)
-def fake_exporter(monkeypatch: pytest.MonkeyPatch) -> None:
-    FakeOTLPExporter.instances = []
-    monkeypatch.setattr(otel, "OTLPSpanExporter", FakeOTLPExporter)
 
 
 def session_json(call_short_id: str = "482931", **extra: Any) -> dict[str, Any]:
@@ -389,6 +364,33 @@ def test_resumed_session_exports_with_client_api_prefix(monkeypatch: pytest.Monk
     with client.trace.session(call_short_id="123456"):
         pass
     assert captured["endpoint"] == "https://eai.example/api/observability/traces"
+
+
+# ---- resume a platform call ------------------------------------------------
+
+
+@respx.mock
+def test_resume_helpers_reuse_platform_call_id() -> None:
+    mint = respx.post(SESSIONS).respond(200, json=session_json("999999"))
+    client = sync_client()
+
+    with client.trace.from_request(
+        {"X-EfficientAI-Call-Short-Id": "165730", "X-EfficientAI-Run-Id": "run-1"}
+    ) as call:
+        assert call.call_short_id == "165730"
+        assert call.evaluator_result_id == "run-1"
+        assert call.owns_session is False
+
+    with client.trace.from_sip_headers({"X-VH-EfficientAI-Call-Short-Id": "569762"}) as call:
+        assert call.call_short_id == "569762"
+
+    with client.trace.from_handshake(
+        {"type": "efficientai_trace_handshake", "call_short_id": "611725", "transport": "webrtc"}
+    ) as call:
+        assert call.call_short_id == "611725"
+        assert call.transport == "webrtc"
+
+    assert mint.called is False
 
 
 # ---- pipecat ---------------------------------------------------------------

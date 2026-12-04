@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-09-22T19:19:51.029Z",
-  "count": 265,
+  "generatedAt": "2026-11-30T20:39:16.092Z",
+  "count": 340,
   "records": [
     {
       "id": "(docs)/index",
       "url": "/docs/",
       "title": "Docs",
       "breadcrumbs": [],
-      "content": "<div className=\"not prose my 3 text center\" <h1 className=\"mb 3 text 5xl font semibold tracking tight\" <span className=\"text fd foreground\" Efficient</span <span className=\"text fd primary\" AI</span </h1 <img src=\"/favicon light.png\" alt=\"EfficientAI logo\" style= } className=\"mx auto mb 4 rounded none border 0 bg transparent dark:hidden\" / <img src=\"/favicon dark.png\" alt=\"EfficientAI logo\" style= } className=\"mx auto mb 4 hidden rounded none border 0 bg transparent dark:block\" / <p className=\"mx auto max w 3xl text 2xl font semibold text fd foreground\" EfficientAI is an open source evaluation platform for testing voice AI agents </p </div EfficientAI Docs Evaluate voice agents with repeatable tests, metrics, and provider integrations. Start here — what EfficientAI is, and how to run it locally or in the cloud — agents, personas, scenarios, evaluators and metrics, each explained and configured in one place — Retell, ElevenLabs, Vapi, Smallest, Plivo, Vobiz — IAM and alerting"
+      "content": "<div className=\"not prose my 3 text center\" <h1 className=\"mb 3 text 5xl font semibold tracking tight\" <span className=\"text fd foreground\" Efficient</span <span className=\"text fd primary\" AI</span </h1 <img src=\"/favicon light.png\" alt=\"EfficientAI logo\" style= } className=\"mx auto mb 4 rounded none border 0 bg transparent dark:hidden\" / <img src=\"/favicon dark.png\" alt=\"EfficientAI logo\" style= } className=\"mx auto mb 4 hidden rounded none border 0 bg transparent dark:block\" / <div className=\"mx auto max w 3xl text 2xl font semibold text fd foreground\" EfficientAI is an open source evaluation platform for testing voice AI agents </div </div EfficientAI Docs Evaluate voice agents with repeatable tests, metrics, and provider integrations. Start here — what EfficientAI is, and how to run it locally or in the cloud — agents, personas, scenarios, evaluators and metrics, each explained and configured in one place — Python SDK, tracing, Pipecat, and CI simulations — Retell, ElevenLabs, Vapi, Smallest, Plivo, Vobiz — IAM and alerting"
     },
     {
       "id": "(docs)/advanced/index",
@@ -244,6 +244,16 @@
       "id": "api-reference/authentication/accept_invitation_by_token_api_v1_auth_invitations_accept_by_token_post",
       "url": "/docs/api-reference/authentication/accept_invitation_by_token_api_v1_auth_invitations_accept_by_token_post/",
       "title": "Accept Invitation By Token",
+      "breadcrumbs": [
+        "Api Reference",
+        "Authentication"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= ]} showDescription / </ ); }"
+    },
+    {
+      "id": "api-reference/authentication/establish_oidc_session_api_v1_auth_oidc_session_post",
+      "url": "/docs/api-reference/authentication/establish_oidc_session_api_v1_auth_oidc_session_post/",
+      "title": "Establish Oidc Session",
       "breadcrumbs": [
         "Api Reference",
         "Authentication"
@@ -820,6 +830,16 @@
       "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= ]} showDescription / </ ); }"
     },
     {
+      "id": "api-reference/evaluator-results/getEvaluatorResultOtelCorrelation",
+      "url": "/docs/api-reference/evaluator-results/getEvaluatorResultOtelCorrelation/",
+      "title": "OTLP endpoint and correlation env for Pipecat tracing",
+      "breadcrumbs": [
+        "Api Reference",
+        "Evaluator Results"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= /otel correlation\",\"method\":\"get\"}]} showDescription / </ ); }"
+    },
+    {
       "id": "api-reference/evaluator-results/list_evaluator_results_api_v1_evaluator_results_get",
       "url": "/docs/api-reference/evaluator-results/list_evaluator_results_api_v1_evaluator_results_get/",
       "title": "List Evaluator Results",
@@ -1160,6 +1180,16 @@
       "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= ]} showDescription / </ ); }"
     },
     {
+      "id": "api-reference/integrations/listIntegrationVoiceAgents",
+      "url": "/docs/api-reference/integrations/listIntegrationVoiceAgents/",
+      "title": "List Integration Voice Agents Route",
+      "breadcrumbs": [
+        "Api Reference",
+        "Integrations"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= /voice agents\",\"method\":\"get\"}]} showDescription / </ ); }"
+    },
+    {
       "id": "api-reference/integrations/previewIntegrationAgentPrompt",
       "url": "/docs/api-reference/integrations/previewIntegrationAgentPrompt/",
       "title": "Preview Integration Agent Prompt",
@@ -1340,9 +1370,49 @@
       "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= \",\"method\":\"put\"}]} showDescription / </ ); }"
     },
     {
+      "id": "api-reference/observability/backfillObservabilityTraces",
+      "url": "/docs/api-reference/observability/backfillObservabilityTraces/",
+      "title": "Backfill Traces",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= ]} showDescription / </ ); }"
+    },
+    {
+      "id": "api-reference/observability/closeObservabilityTraceSession",
+      "url": "/docs/api-reference/observability/closeObservabilityTraceSession/",
+      "title": "Close Trace Session Route",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= /close\",\"method\":\"post\"}]} showDescription / </ ); }"
+    },
+    {
+      "id": "api-reference/observability/createObservabilityTraceSession",
+      "url": "/docs/api-reference/observability/createObservabilityTraceSession/",
+      "title": "Create Trace Session",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= ]} showDescription / </ ); }"
+    },
+    {
       "id": "api-reference/observability/delete_call_api_v1_observability_calls__call_short_id__delete",
       "url": "/docs/api-reference/observability/delete_call_api_v1_observability_calls__call_short_id__delete/",
       "title": "Delete Call",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= \",\"method\":\"delete\"}]} showDescription / </ ); }"
+    },
+    {
+      "id": "api-reference/observability/deleteObservabilityTrace",
+      "url": "/docs/api-reference/observability/deleteObservabilityTrace/",
+      "title": "Delete Observability Trace",
       "breadcrumbs": [
         "Api Reference",
         "Observability"
@@ -1370,6 +1440,66 @@
       "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= \",\"method\":\"get\"}]} showDescription / </ ); }"
     },
     {
+      "id": "api-reference/observability/getObservabilityTrace",
+      "url": "/docs/api-reference/observability/getObservabilityTrace/",
+      "title": "Get Observability Trace",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= \",\"method\":\"get\"}]} showDescription / </ ); }"
+    },
+    {
+      "id": "api-reference/observability/getObservabilityTraceByCallShortId",
+      "url": "/docs/api-reference/observability/getObservabilityTraceByCallShortId/",
+      "title": "Get Trace By Call Short Id Route",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= \",\"method\":\"get\"}]} showDescription / </ ); }"
+    },
+    {
+      "id": "api-reference/observability/getObservabilityTraceForEvaluatorResult",
+      "url": "/docs/api-reference/observability/getObservabilityTraceForEvaluatorResult/",
+      "title": "Get Trace For Evaluator Result",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= \",\"method\":\"get\"}]} showDescription / </ ); }"
+    },
+    {
+      "id": "api-reference/observability/getObservabilityTraceIngestStaging",
+      "url": "/docs/api-reference/observability/getObservabilityTraceIngestStaging/",
+      "title": "Get Trace Ingest Staging Status",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= \",\"method\":\"get\"}]} showDescription / </ ); }"
+    },
+    {
+      "id": "api-reference/observability/getObservabilityTraceSpans",
+      "url": "/docs/api-reference/observability/getObservabilityTraceSpans/",
+      "title": "Get Trace Spans",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= /spans\",\"method\":\"get\"}]} showDescription / </ ); }"
+    },
+    {
+      "id": "api-reference/observability/getObservabilityTracesSetup",
+      "url": "/docs/api-reference/observability/getObservabilityTracesSetup/",
+      "title": "Get Otlp Setup",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= ]} showDescription / </ ); }"
+    },
+    {
       "id": "api-reference/observability/ingest_call_via_webhook_url_api_v1_observability_calls_webhook__api_key__post",
       "url": "/docs/api-reference/observability/ingest_call_via_webhook_url_api_v1_observability_calls_webhook__api_key__post/",
       "title": "Ingest Call Via Webhook Url",
@@ -1390,9 +1520,49 @@
       "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= \",\"method\":\"post\"}]} showDescription / </ ); }"
     },
     {
+      "id": "api-reference/observability/ingestObservabilityTracesJson",
+      "url": "/docs/api-reference/observability/ingestObservabilityTracesJson/",
+      "title": "Ingest Json Traces",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= ]} showDescription / </ ); }"
+    },
+    {
+      "id": "api-reference/observability/ingestObservabilityTracesOtlp",
+      "url": "/docs/api-reference/observability/ingestObservabilityTracesOtlp/",
+      "title": "Ingest OTLP trace spans (HTTP/protobuf or JSON)",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= ]} showDescription / </ ); }"
+    },
+    {
       "id": "api-reference/observability/list_calls_api_v1_observability_calls_get",
       "url": "/docs/api-reference/observability/list_calls_api_v1_observability_calls_get/",
       "title": "List Calls",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= ]} showDescription / </ ); }"
+    },
+    {
+      "id": "api-reference/observability/listObservabilityCallsHub",
+      "url": "/docs/api-reference/observability/listObservabilityCallsHub/",
+      "title": "Merged telephony calls and OTLP traces feed",
+      "breadcrumbs": [
+        "Api Reference",
+        "Observability"
+      ],
+      "content": "export default function Layout(props) = props.components ?? ; // \"APIPage\" is the old name from v10, this allows both for backward compatibility const Comp = OpenAPIPage ?? APIPage; return ( < <Comp document=\"efficientai\" operations= ]} showDescription / </ ); }"
+    },
+    {
+      "id": "api-reference/observability/listObservabilityTraces",
+      "url": "/docs/api-reference/observability/listObservabilityTraces/",
+      "title": "List Observability Traces",
       "breadcrumbs": [
         "Api Reference",
         "Observability"
@@ -1811,7 +1981,322 @@
       "url": "/docs/changelog/",
       "title": "Changelog",
       "breadcrumbs": [],
-      "content": "Changelog Release notes are synced from . Select a version from the sidebar to view its notes."
+      "content": "Changelog Release notes are synced from . Select a version from the sidebar for the full page, or browse recent releases below. <ChangelogReleases /"
+    },
+    {
+      "id": "changelog/v1.0.0",
+      "url": "/docs/changelog/v1.0.0/",
+      "title": "v1.0.0",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.0.0 Released Mar 15, 2026. ."
+    },
+    {
+      "id": "changelog/v1.1.0",
+      "url": "/docs/changelog/v1.1.0/",
+      "title": "v1.1.0",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.1.0 Released Mar 15, 2026. . What changed fix: updating backend fixes by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/48 Contributors"
+    },
+    {
+      "id": "changelog/v1.1.1",
+      "url": "/docs/changelog/v1.1.1/",
+      "title": "v1.1.1",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.1.1 Released Mar 15, 2026. . What changed fix: updating symantics and renaming files by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/49 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.0",
+      "url": "/docs/changelog/v1.3.0/",
+      "title": "v1.3.0",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.0 Released Mar 17, 2026. . What changed feat: fix dependencies and other build issues by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/52 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.1",
+      "url": "/docs/changelog/v1.3.1/",
+      "title": "v1.3.1",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.1 Released Mar 18, 2026. . What changed feat: updating mac os images by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/53 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.10",
+      "url": "/docs/changelog/v1.3.10/",
+      "title": "v1.3.10",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.10 Released Apr 9, 2026. . What changed fix: valence and arousal by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/65 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.11",
+      "url": "/docs/changelog/v1.3.11/",
+      "title": "v1.3.11",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.11 Released Apr 17, 2026. . What changed feat: add route aware walkthrough rail onboarding by @aadhar EAI in https://github.com/EfficientAI tech/efficientAI/pull/66 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.12",
+      "url": "/docs/changelog/v1.3.12/",
+      "title": "v1.3.12",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.12 Released Apr 17, 2026. . What changed feat: complete Smallest.ai integration parity by @aadhar EAI in https://github.com/EfficientAI tech/efficientAI/pull/67 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.13",
+      "url": "/docs/changelog/v1.3.13/",
+      "title": "v1.3.13",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.13 Released Apr 21, 2026. . What changed feat: adding custom websocket testing by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/70 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.2",
+      "url": "/docs/changelog/v1.3.2/",
+      "title": "v1.3.2",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.2 Released Mar 18, 2026. . What changed fix: libraries for transcription and voiceMaker by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/55 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.3",
+      "url": "/docs/changelog/v1.3.3/",
+      "title": "v1.3.3",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.3 Released Mar 18, 2026. . What changed fix: db migrations by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/56 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.4",
+      "url": "/docs/changelog/v1.3.4/",
+      "title": "v1.3.4",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.4 Released Mar 19, 2026. . What changed fix: encryption and other fixes by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/57 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.5",
+      "url": "/docs/changelog/v1.3.5/",
+      "title": "v1.3.5",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.5 Released Mar 19, 2026. . What changed fix: fix redis configs by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/58 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.6",
+      "url": "/docs/changelog/v1.3.6/",
+      "title": "v1.3.6",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.6 Released Mar 24, 2026. . What changed fix: fix some some of the evals metrics by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/60 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.7",
+      "url": "/docs/changelog/v1.3.7/",
+      "title": "v1.3.7",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.7 Released Mar 30, 2026. . What changed fix: updating wer, cer for stt by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/62 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.8",
+      "url": "/docs/changelog/v1.3.8/",
+      "title": "v1.3.8",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.8 Released Apr 3, 2026. . What changed Prompt optimisation by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/61 Contributors"
+    },
+    {
+      "id": "changelog/v1.3.9",
+      "url": "/docs/changelog/v1.3.9/",
+      "title": "v1.3.9",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.3.9 Released Apr 4, 2026. . What changed fix: Personas fix and adding test cases by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/64 Contributors"
+    },
+    {
+      "id": "changelog/v1.4.0",
+      "url": "/docs/changelog/v1.4.0/",
+      "title": "v1.4.0",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.0 Released Apr 24, 2026. . What changed fix: updating auth and adding enterprise SSO by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/71 Contributors"
+    },
+    {
+      "id": "changelog/v1.4.1",
+      "url": "/docs/changelog/v1.4.1/",
+      "title": "v1.4.1",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.1 Released Apr 25, 2026. . What changed feat: provider agnostic telephony integration with Plivo support by @aadhar EAI in https://github.com/EfficientAI tech/efficientAI/pull/63 Contributors"
+    },
+    {
+      "id": "changelog/v1.4.10",
+      "url": "/docs/changelog/v1.4.10/",
+      "title": "v1.4.10",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.10 Released May 20, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.4.11",
+      "url": "/docs/changelog/v1.4.11/",
+      "title": "v1.4.11",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.11 Released May 21, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.4.12",
+      "url": "/docs/changelog/v1.4.12/",
+      "title": "v1.4.12",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.12 Released May 27, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.4.13",
+      "url": "/docs/changelog/v1.4.13/",
+      "title": "v1.4.13",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.13 Released Jun 2, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.4.14",
+      "url": "/docs/changelog/v1.4.14/",
+      "title": "v1.4.14",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.14 Released Jun 2, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.4.15",
+      "url": "/docs/changelog/v1.4.15/",
+      "title": "v1.4.15",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.15 Released Jun 2, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.4.2",
+      "url": "/docs/changelog/v1.4.2/",
+      "title": "v1.4.2",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.2 Released Apr 25, 2026. . What changed fix: updating fix by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/72 Contributors"
+    },
+    {
+      "id": "changelog/v1.4.3",
+      "url": "/docs/changelog/v1.4.3/",
+      "title": "v1.4.3",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.3 Released Apr 27, 2026. . What changed fix: resolve walkthrough layering and tighten provider integration ch… by @aadhar EAI in https://github.com/EfficientAI tech/efficientAI/pull/69 Contributors"
+    },
+    {
+      "id": "changelog/v1.4.4",
+      "url": "/docs/changelog/v1.4.4/",
+      "title": "v1.4.4",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.4 Released Apr 29, 2026. . What changed feat: adding blind test and RBAC fixes by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/73 Contributors"
+    },
+    {
+      "id": "changelog/v1.4.5",
+      "url": "/docs/changelog/v1.4.5/",
+      "title": "v1.4.5",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.5 Released May 4, 2026. . What changed fix: refine walkthrough popup behavior and voice service updates by @aadhar EAI in https://github.com/EfficientAI tech/efficientAI/pull/75 Contributors"
+    },
+    {
+      "id": "changelog/v1.4.6",
+      "url": "/docs/changelog/v1.4.6/",
+      "title": "v1.4.6",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.6 Released May 10, 2026. . What changed feat: updating align evals by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/76 Contributors"
+    },
+    {
+      "id": "changelog/v1.4.7",
+      "url": "/docs/changelog/v1.4.7/",
+      "title": "v1.4.7",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.7 Released May 18, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.4.8",
+      "url": "/docs/changelog/v1.4.8/",
+      "title": "v1.4.8",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.8 Released May 19, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.4.9",
+      "url": "/docs/changelog/v1.4.9/",
+      "title": "v1.4.9",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.4.9 Released May 19, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.5.0",
+      "url": "/docs/changelog/v1.5.0/",
+      "title": "v1.5.0",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.5.0 Released Jun 8, 2026. . Primary pull request: by . What changed 1. Ability to generate flow diagrams from production agent prompts. 2. Detecting the nodes and mapping it to the prompts section. 3. Catagarize prompt partials based on metrics , agent , normal prompts. 4. Visualize nodes and prompt improvements / suggestions in the platform like a github diff. 5. Generate the PDF reports based on the top 5 suggested metrics. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.5.1",
+      "url": "/docs/changelog/v1.5.1/",
+      "title": "v1.5.1",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.5.1 Released Jun 9, 2026. . Primary pull request: by . What changed This PR finalizes the docs and related platform updates on , including: Docs deployment workflow updates and an added docs quality workflow. Cleanup of obsolete documentation files, including deleting . UI/config updates across agent creation, data sources, and observability call detail pages. Voice service/model config updates in backend STT/TTS related files. Added frontend image assets used by the updated docs/UX flows. Why The branch had a mix of docs modernization and platform UX/backend follow ups that needed to be shipped together. This solves three issues: 1. Removes stale/incorrect documentation content ( and migration scratch files). 2. Improves docs pipeline reliability and quality checks in CI. 3. Aligns product UI/backend behavior and assets with the latest docs and workflow changes. This approach was chosen to keep the branch coherent and merge ready in one pass, rather than splitting partially dependent updates. How to test 1. Checkout this branch: 2. Validate docs quality/workflow files: Inspect Inspect 3. Frontend sanity checks: Run frontend and verify updated screens: Agent creation modal Data Sources page Observability call detail page 4. Backend sanity checks: Exercise STT/TTS related paths touched in: 5. (Optional) Run existing CI equivalent checks/tests used by your team before merge. Contributors"
     },
     {
       "id": "changelog/v1.5.10",
@@ -1847,7 +2332,7 @@
       "breadcrumbs": [
         "Changelog"
       ],
-      "content": "v1.5.13 Released Jul 8, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+      "content": "v1.5.13 Released Jul 9, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
     },
     {
       "id": "changelog/v1.5.14",
@@ -1865,7 +2350,7 @@
       "breadcrumbs": [
         "Changelog"
       ],
-      "content": "v1.5.15 Released Jul 10, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+      "content": "v1.5.15 Released Jul 11, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
     },
     {
       "id": "changelog/v1.5.16",
@@ -1902,6 +2387,15 @@
         "Changelog"
       ],
       "content": "v1.5.19 Released Jul 27, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.5.2",
+      "url": "/docs/changelog/v1.5.2/",
+      "title": "v1.5.2",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.5.2 Released Jun 9, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
     },
     {
       "id": "changelog/v1.5.20",
@@ -1973,7 +2467,7 @@
       "breadcrumbs": [
         "Changelog"
       ],
-      "content": "v1.5.27 Released Aug 21, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+      "content": "v1.5.27 Released Aug 22, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
     },
     {
       "id": "changelog/v1.5.28",
@@ -1982,7 +2476,7 @@
       "breadcrumbs": [
         "Changelog"
       ],
-      "content": "v1.5.28 Released Aug 27, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+      "content": "v1.5.28 Released Aug 28, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
     },
     {
       "id": "changelog/v1.5.29",
@@ -1992,6 +2486,15 @@
         "Changelog"
       ],
       "content": "v1.5.29 Released Aug 31, 2026. . Primary pull request: by . What changed Expanded LLM/STT/TTS usage tracking across pre prod flows: evaluator results, Metrics Studio runs, persona generation, playground voice calls, and test agent LLM to LLM simulation Added to extract and record provider usage from Vapi, Retell, ElevenLabs, and Smallest call payloads Wired usage recording into playground polling, evaluator result processing, and test agent bridge/simulation paths (with dedup via ) Added LLM to LLM evaluator simulation for voice bundle only agents (no external voice provider) Fixed Celery asyncio event loop handling for voice bridge runs Improved playground polling (skip duplicate processing, Vapi polls on refresh only) Relaxed CSP / for voice provider WebRTC connections Added tests for pre prod usage, simulation usage, LLM to LLM simulation, and CSP voice provider rules Why Pre prod testing (evaluators, playground, personas, Metrics Studio) was not consistently attributing LLM/STT/TTS usage, and external voice provider token usage from call payloads was not being captured. This gives accurate per workspace usage/cost tracking across synthetic testing and live provider calls. How to test 1. 2. Run an evaluator with voice bundle only → confirm LLM to LLM simulation completes and usage is recorded under 3. Run an evaluator with voice bridge → confirm bridge call works (no asyncio event loop error) and usage is tracked 4. Make a playground web call (Vapi/Retell/ElevenLabs) → confirm provider LLM/STT/TTS usage is recorded once 5. Run a Metrics Studio batch → confirm usage is attributed to the metric studio run 6. Verify playground loads and connects to voice providers without CSP errors Contributors"
+    },
+    {
+      "id": "changelog/v1.5.3",
+      "url": "/docs/changelog/v1.5.3/",
+      "title": "v1.5.3",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.5.3 Released Jun 10, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
     },
     {
       "id": "changelog/v1.5.30",
@@ -2039,13 +2542,49 @@
       "content": "v1.5.34 Released Sep 22, 2026. . Primary pull request: by . What changed This PR is a major docs revamp on the branch — 520 files changed (~54k insertions). It replaces the legacy docs layout with a Fumadocs v2 site, adds a full OpenAPI driven API reference, and ships new product guides with screenshots. Docs site structure (Fumadocs v2) Quickstart — end to end onboarding guide Platform — product guides for agents, personas, scenarios, evaluators, evaluation suites, metrics, prompts, playground, observability, and setup (with screenshots) Integrations — provider specific pages (ElevenLabs, Plivo, Retell, Smallest, Vapi, Vobiz) Advanced — new section (expanded by default) with: — org/workspace roles, membership, custom roles, Enterprise IAM — threshold rules, Slack/email notifications, alert history (Enterprise feature) API reference — generated from OpenAPI spec ( ) covering agents, auth, call imports, evaluators, integrations, metrics, observability, personas, scenarios, voice bundles, and workspaces Changelog — versioned release pages (v1.5.4–v1.5.33) with enriched PR context Enterprise — BSL licensing overview and open source vs Enterprise comparison table Enterprise page updates Added ✅ to every Enterprise column cell in the comparison table for quick visual scanning Authentication guide links now point to (not localhost) Licensing contact updated to Removed redundant sections: \"Open source limits (EFF 70)\" and \"Enterprise only capabilities (any Enterprise tier)\" Docs UX & navigation Community & contact footer on docs pages (GitHub issues, Discord) Top nav — GitHub link and light/dark theme toggle moved to the right Sidebar — Advanced section uses ; trimmed Advanced nav to IAM + Alerting only (removed Reference, Monitoring, Engineering stubs from nav) README — Discord added to hero quick links and Support section New screenshots for Agents, Evaluators, Metrics, Personas, Playground, Prompts, IAM, and Alerts Changelog generation Enhanced changelog generation to parse linked PR descriptions and include structured sections when present: Build & dev fixes — only when (fixes dev errors) — regenerate when content is newer than cache — guard when returns empty — Fixed MDX hydration errors and removed broken screenshot refs ( , ); replaced with and Why The previous docs site lacked structured product guides, a browsable API reference, and clear Enterprise/IAM/Alerting documentation. Reviewers and users had to dig through scattered pages or the codebase to understand capabilities and licensing boundaries. This revamp: Improves discoverability — Platform, Integrations, and Advanced guides follow a consistent format with screenshots Documents Enterprise gating — IAM multi member limits, alerting, and feature comparison are explicit Enables self serve API usage — OpenAPI generated reference with copy paste examples Improves release transparency — Changelog pages preserve PR rationale and test steps Fixes dev ergonomics — Static export and collection caching no longer break local How to test 1. Run docs checks locally: 2. Run changelog generation: 3. Verify navigation & new guides: Open and confirm sidebar shows Quickstart, Platform, Integrations, Advanced (expanded) Open — IAM screenshot renders, org/workspace role tables present Open — Enterprise callout visible, alerting screenshot renders Open and spot check other Platform pages for screenshots 4. Verify Enterprise page: Open Confirm every Enterprise column cell has ✅ Confirm auth links go to Confirm licensing contact is Confirm removed sections (\"Open source limits\", \"Enterprise only capabilities\") are gone 5. Verify docs UI changes: Confirm footer on docs pages Confirm top nav has GitHub + theme toggle on the right 6. Verify API reference: Open and browse a few endpoints (e.g. agents, evaluators) Confirm request/response schemas render 7. Verify changelog enrichment: Open and confirm detailed PR sections render ( , , ) 8. Verify dev mode: Confirm no / errors in dev Navigate to Ad"
     },
     {
+      "id": "changelog/v1.5.35",
+      "url": "/docs/changelog/v1.5.35/",
+      "title": "v1.5.35",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.5.35 Released Sep 23, 2026. . Primary pull request: by . What changed fix: ent gating by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/128 Contributors"
+    },
+    {
+      "id": "changelog/v1.5.36",
+      "url": "/docs/changelog/v1.5.36/",
+      "title": "v1.5.36",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.5.36 Released Sep 23, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.5.37",
+      "url": "/docs/changelog/v1.5.37/",
+      "title": "v1.5.37",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.5.37 Released Sep 26, 2026. . Primary pull request: by . What changed Tightened CSP: without ; added and for React/HeroUI. Production startup requires non empty when . Omit (middleware, CLI, Docker ). Added pentest runbooks; tests and config examples. Why Addresses app side pentest findings (CSP, host allowlist misconfig, server banner). ALB/WAF/TLS fixes remain in infra. HS256 session JWTs unchanged. How to test 1. — no . 2. — strict ; / present. 3. Login, metrics, Agent Playground — no CSP errors in the console. Contributors"
+    },
+    {
+      "id": "changelog/v1.5.4",
+      "url": "/docs/changelog/v1.5.4/",
+      "title": "v1.5.4",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.5.4 Released Jun 14, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
       "id": "changelog/v1.5.5",
       "url": "/docs/changelog/v1.5.5/",
       "title": "v1.5.5",
       "breadcrumbs": [
         "Changelog"
       ],
-      "content": "v1.5.5 Released Jun 13, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+      "content": "v1.5.5 Released Jun 14, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
     },
     {
       "id": "changelog/v1.5.6",
@@ -2054,7 +2593,7 @@
       "breadcrumbs": [
         "Changelog"
       ],
-      "content": "v1.5.6 Released Jun 13, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+      "content": "v1.5.6 Released Jun 14, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
     },
     {
       "id": "changelog/v1.5.7",
@@ -2084,11 +2623,119 @@
       "content": "v1.5.9 Released Jun 23, 2026. . Primary pull request: by . What changed Docker / CVE 2025 68121 Converted to a multi stage build : Stage 1: builds the frontend Stage 2: runtime copies only (no , Node.js, or esbuild) Added committed and removed it from HTTP security headers Extended : : no store for API/SPA; long cache for (tuned for Google Fonts, WebSockets, blob/media URLs) Added CSP settings to : , , Existing headers unchanged: , , Operational endpoints (Actuator false positive) New : Default → anonymous public clients get 404 on and ALB health checks allowed via / User Agent Trusted IPs via (CIDR support, uses ) Authenticated callers (API key / Bearer) also allowed + : → minimal or (503 when degraded) → full migration diagnostics, org admin only OpenAPI docs disabled when ( , , ) gates doc bypass paths on Config & docs — new section — hardening guidance for CSP, docs, and operational endpoints Tests — 6 tests — 11 tests Contributors"
     },
     {
+      "id": "changelog/v1.6.0",
+      "url": "/docs/changelog/v1.6.0/",
+      "title": "v1.6.0",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.6.0 Released Sep 28, 2026. . Primary pull request: by . What changed Adds Call Traces — per turn STT/LLM/TTS latency for voice agent calls. New API (session create, OTLP ingest, list/detail, close) DB tables for trace storage ( ) Pipecat integration SDK ( ) for external bots In process OTLP export for playground voice agents Call Traces UI with waterfall, charts, and turn breakdown Trace panels on evaluator results, playground calls, and observability views Pipecat example bots + local test scripts Why Reviewers need per turn latency (STT / LLM / TTS) during playground runs, phone evals, and external Pipecat agents. This adds OTLP based trace ingest correlated by , so latency is visible in one place in the UI. How to test 1. Run and confirm migration applied. 2. API smoke test: 3. Pipecat WebRTC: follow → talk 2–3 turns → check Call Traces UI. 4. Playground: run a voice agent call → confirm trace panel on call detail. 5. Evaluator: run a trace enabled eval → confirm trace on result detail. 6. Run tests: Contributors"
+    },
+    {
+      "id": "changelog/v1.7.0",
+      "url": "/docs/changelog/v1.7.0/",
+      "title": "v1.7.0",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.7.0 Released Oct 5, 2026. . Primary pull request: by . Why Text evals in product without voice bridging—same evaluator flow, multiple production channels (including SMS when telephony is set up). How to test 1. Create chat agent (connection type + test LLM + production config). 2. Persona + scenario → run evaluator → transcript completes (SMS: webhook URL + Twilio + reply within ~90s). 3. Confirm voice agent eval still works. Contributors"
+    },
+    {
+      "id": "changelog/v1.7.1",
+      "url": "/docs/changelog/v1.7.1/",
+      "title": "v1.7.1",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.7.1 Released Oct 6, 2026. . Primary pull request: by . What changed feat: adding Jev and Use cases by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/134 Contributors"
+    },
+    {
+      "id": "changelog/v1.7.2",
+      "url": "/docs/changelog/v1.7.2/",
+      "title": "v1.7.2",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.7.2 Released Oct 9, 2026. . Primary pull request: by . What changed Added 4 missing Anthropic models to : , , , and . Also updated the descriptions of , , and to point to their successors. Their old \"most capable\" wording stopped being accurate once the newer models were added to the same file. Pricing for existing entries is unchanged. Added , which pins the new rates and the predecessors' cache read prices. No migration is needed: existing installs pick up the new rates through main's post migrate sync ( ). An earlier version of this PR shipped its own startup sync; it was removed in favour of main's to avoid two mechanisms. Operator note: usage of these models recorded before this deploy was priced at $0. Run after deploying to backfill it. Why Anthropic released Claude Opus 5.5 on Sept 22, 2026, and Fable 5.1 / Mythos 5.1 on Sept 1, 2026. None of these were in the pricing config. Fable 5.1 also cut its cache read price from $1.00/M to $0.25/M, so cost calculations for anyone testing against the new model would have been wrong. I kept the older / entries instead of removing them, because existing may reference those model IDs. The file already keeps historical entries the same way (e.g. , older variants). How to test 1. to confirm the JSON is valid (731 → 735 entries) 2. : passes, including the new rate test 3. Upgrade path on Postgres: with the 4 new rows removed from , start the app. The post migrate sync logs , and the 4 models resolve to their rates from DB rows (e.g. Opus 5.5 input $4/M, Fable 5.1 cache read $0.25/M) 4. : Contributors"
+    },
+    {
+      "id": "changelog/v1.7.3",
+      "url": "/docs/changelog/v1.7.3/",
+      "title": "v1.7.3",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.7.3 Released Oct 12, 2026. . Primary pull request: by . What changed Alerting Alert rules on evaluations , production calls , production traces , and scheduled cron jobs (failed dispatch/run). PagerDuty (routing keys, dedup/resolve) and optional org notification sync (outbound ack/resolve + inbound webhook with required signing secret). Silence / no traffic: treats missing call volume as zero. Incident history UX (timeline, channel activity, lifecycle). Local email: Mailpit in Docker Compose + in config; clearer SMTP error when unset. Fix: PagerDuty acknowledge/resolve includes (avoids 400 from Events API). Docs: alerting setup, coverage map, cron vs Beat. Messaging (single commit) WhatsApp / agent messaging: main LLM payload when test LLM is set; production mode handling tweaks ( ). Why Teams need production grade alerts (multi source metrics, PD lifecycle, cron failures, silence) without guessing SMTP/PD setup. Mailpit keeps local email testable without sending real mail. WhatsApp change fixes agent config behavior in prod vs test LLM paths. How to test 1. Run migration 099 (and 098 if not applied); set if using PD inbound webhook. 2. Alerts: create rules per data source; use Test Notification (Slack / email / PD). 3. Email (dev): , in , restart API → test email → see message at http://localhost:8025 (not real Gmail). 4. PD sync: IAM → enable sync → PD webhook URL → save signing secret → ack/resolve in UI and confirm PD + channels. 5. Silence: production/eval call count, , threshold e.g. . 6. Cron failure: fail a cron job → alert with source Scheduled cron jobs , metric Failed cron jobs , . 7. WhatsApp: agent with test LLM + messaging channel; confirm prod mode uses expected LLM payload ( ). Contributors"
+    },
+    {
+      "id": "changelog/v1.7.4",
+      "url": "/docs/changelog/v1.7.4/",
+      "title": "v1.7.4",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.7.4 Released Oct 20, 2026. . Primary pull request: by . What changed Call import saves and the import screens now stay a page wide, for CSV, platform history, and manual uploads. A 50k save commits each chunk of 1,000 on one shard session. A failed chunk rolls back only that chunk. stays at the committed count. Platform history inserts commit the same way. The catalogue ledger is finalized after the shard rows are in. Read only sessions are released before speech and scoring HTTP calls. Dispatch reads column lengths, not transcript bodies. Shard pool size and overflow are optional. Both must be set or today's floor stays. They are still commented out. The rows screen reads only the slices for the requested page. The list omits transcript text. Opening a row loads that one row. The browser keeps a finished page for about a minute and prefetches the next page only. Insights and charts read counts and metric scores, not transcript bodies. Why A 50k file held one database session per chunk until the whole file finished, then ran out of connections and left the import at 0/0. The rows screen asked for 100 rows, but the sharded query loaded all 51,045 transcripts and then kept 100. The same list is used for CSV, platform history, and manual uploads. Commit per chunk matches how the rows are already stored. Slice paging matches the existing page controls, so the browser never holds the rest of the batch. How to test 1. 2. Start with . Leave commented out. 3. Import a ~50k file with one classification metric. Save should finish with near 51,000. Shard connections should stay flat, not climb toward 25 on one shard. 4. Open the import. The footer should say page 1 of about 511, and the page should return without reading every row. Flip to the next page and back. The previous page should stay on screen until the next one arrives. 5. Open one row. The transcript loads for that row only. The list payload for the other rows has no transcript text. 6. Select all returns ids only. Insights and the evaluation charts still show counts and scores. Contributors"
+    },
+    {
+      "id": "changelog/v1.7.5",
+      "url": "/docs/changelog/v1.7.5/",
+      "title": "v1.7.5",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.7.5 Released Oct 20, 2026. . Primary pull request: by . What changed Plain HTTP installs no longer crash or drop the login session when the browser withholds secure context APIs. HTTPS behavior is unchanged. IDs use when it exists, otherwise a v4 id from . Copy buttons fall back when is unavailable, including the docs site. Session cookies are not marked when is and is unset. An explicit or an frontend still sets . SSO and the microphone still require HTTPS. Those failures now say so. Why In house customers on (not localhost) hit during render, and production defaults set cookies that the browser drops, so every follow up request is 401. The fallbacks run only when the secure API is missing, so HTTPS deploys keep the same path. How to test 1. Serve the app at an host that is not localhost, with set to that URL and unset. 2. Log in with email and password. Confirm the session sticks and later API calls are not 401. 3. Open Call Imports. Confirm the page renders and does not throw . 4. Copy an API key, invite link, or docs snippet. Confirm the copy succeeds. 5. Repeat on (or ). Confirm cookies are still when the frontend URL is or is set, and that is still used. Contributors"
+    },
+    {
+      "id": "changelog/v1.8.0",
+      "url": "/docs/changelog/v1.8.0/",
+      "title": "v1.8.0",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.8.0 Released Oct 23, 2026. . Primary pull request: by . What changed Call import evaluations no longer hammer the catalogue database while a run is in progress, and the call import list shows progress from the latest evaluation. The slice to shard map for an import is cached in each process. Redis stores only a counter for that import. After a rebalance commits, the counter is incremented before the old shard rows are deleted, so API and worker processes reload the new map instead of routing to rows that are gone. Migration status is checked once per process while the schema is current. A pending migration still returns 503 and is rechecked. Evaluation workers load only the small parent columns they need, and the hot path counter update returns the new counts from the instead of reloading the whole row. Enabled metrics and active AI providers are reused for two minutes within a process. Discovered labels and metrics are aggregated in Redis. Each completed row replaces its own contribution, a missed write marks the cache incomplete so the next read rebuilds it from the database, and the lock is renewed and released only by its owner. Retries copy the row ids and remaining scores before commit, then update Redis from those values. The call import list and evaluation detail page show the latest evaluation's status, transcript source, and completed, failed, and total rows. Why On a 2 vCPU catalogue, an evaluation of about 13k calls was running roughly 720,000 times, because each dispatch turn walked the same not ready rows and looked up the slice map again for every one. Migration checks, wide evaluation row reads, and per call metric and discovery scans added further catalogue load. The slice map is a few dozen rows and does not change during a normal run, so those repeated reads were wasted. The cache has to stay correct across processes: a rebalance deletes the old shard copies, and a stale map would make the import look empty. How to test Run an evaluation of a few thousand calls across more than one workspace. The slice registry query should run about once per import per process, not tens of times per call. Catalogue CPU should stay well below the previous saturation. Rebalance one import's slices while API and worker processes are up. After the rebalance, row reads and new evaluation work should hit the destination shard. The source shard should no longer serve those rows. With metric discovery on, score a row, then rescore it with a different discovered metric. Later prompts should show the new candidate and not the old one. Stop Redis during a completion and confirm the next discovery read rebuilds from the database. Retry a large completed page, including a full retry. The retry should not issue one catalogue per row after commit. Open the call import list while an evaluation is running and confirm the progress counts match the latest evaluation. Contributors"
+    },
+    {
+      "id": "changelog/v1.8.1",
+      "url": "/docs/changelog/v1.8.1/",
+      "title": "v1.8.1",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.8.1 Released Nov 6, 2026. . Primary pull request: by . What changed Adds shared credential redaction for logs and provider errors. Provider errors and system logs now hide credential like text. Organization gateway URLs can use operator approved private networks. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.9.0",
+      "url": "/docs/changelog/v1.9.0/",
+      "title": "v1.9.0",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.9.0 Released Nov 12, 2026. . Primary pull request: by . What changed Imports scale (Linear imports epic) on branch : backend and frontend changes so large CSV/platform imports, diarisation, and evaluations (100k+ rows) stay usable without timing out or melting Postgres/Redis/FlexPrice. API structure: Split monolithic / routes into modules; bulk cancel/retry/delete with server side row filters (not huge UUID lists from the browser). Uploads: Presigned CSV staging + manual audio presign (parallel PUTs); legacy in API upload paths removed or deprecated. Platform imports: Hydrate/discovery pipeline fixes ( ), eval allowed when rows are terminal even if discovery is still listing; stale slice reclaim + finalize when hydrate is idle; debounced rollup / batch status. Workers & concurrency: Fair import/platform/eval dispatch, shared import retry backoff for telephony/eval slots; Celery revoke fix for thread pool aborts; eager worker import guard. Sharding: Scatter/gather for filtered rows, eval list pages, aggregates; keyset sampled completed rows for TLDR / clusters / user insights. Charts / aggregates: Migration 109 cached metric aggregates; on demand refresh on aggregate GET (no every 25 rows worker rebuild); terminal only cache rebuild on worker. Search: Migration 111 + (escaped ) on conversation id + transcripts across eval rows and import filters. Billing: FlexPrice Redis buffer (ack after successful ingest, requeue on failure); batched recording minutes (~50 events per large eval); buffered eval pass deltas. UX polling: Active import/eval polling ( , bulk op progress, on import detail/list). Data: on rows (migrations 108/110 ). (This branch may include other work outside imports; the above is the imports scale scope for this PR.) Why Imports were hitting limits at tens/hundreds of thousands of rows: full table scans for search and charts, discovery/import stuck in , browser driven bulk ops, upload timeouts, FlexPrice event storms, and insights/clusters loading every row pair. This PR keeps behavior backward compatible while moving work to presign + worker paging + cache/sampling + indexes + safer billing . How to test 1. Migrations: Apply 108–111 on catalog + shard DBs; restart API, import control, imports, eval, usage workers. 2. CSV: Presign stage → map → diarise/eval on a medium batch; confirm no CORS/401 on PUT. 3. Platform: ElevenLabs (or similar) import; rows finish hydrate; eval can run before last discovery page; import leaves when rows idle. 4. Scale UX: Large eval — bulk abort/retry with filter; list/search ; charts tab while running (cache stale → refresh on open). 5. FlexPrice (if enabled): large eval completes; recording minutes not ~1 event/row; buffer survives failed ingest then retries. 6. Automated: Contributors"
+    },
+    {
+      "id": "changelog/v1.9.1",
+      "url": "/docs/changelog/v1.9.1/",
+      "title": "v1.9.1",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.9.1 Released Nov 23, 2026. . Primary pull request: by . What changed Branch theme ( ): Platform UI polish plus a pre prod Evaluation Results → Dashboard that scales on and paginated runs—not full list loads per tile. Platform & shell (same branch) App layout / sidebar: Collapsible desktop nav, cleaner section structure, workspace aware links; settings entry points normalized under . Prompts area: Dedicated layout + tab bar; walkthrough/link updates across related pages so navigation matches the new structure. Results hub chrome: Gold scope/filter bar (agent · suite · scenario · date · playground), dashboard settings portaled into the Runs toolbar, fixed Evaluation Results title. Backend (scoped aggregates, Redis cache, daily rollups for cost/tools/runs/scores/agents). List query fixes: usage headline on model drill respects agent/suite/scenario; chart run days honor dashboard ; scoped playground IDs for usage rollups; judge/shared usage split by evaluator in share buckets; safer tool call JSONB filters + . Frontend — Evals Results dashboard Customizable grid (reorder, chart types, add/hide, localStorage layout): Agents (was Metric usage; merges old Total calls), Tools, completion/duration/scenario tiles, usage/cost views. Drill downs to real data: Usage (USD/INR), Tools (calls vs failures), Agents (agents + total runs headline), widget details with paginated runs. Run insight drill: One connected card—filters → breakdown → run list; scenario rows act as filters (toggle clear); metric drill scenario list clickable. Insight registry + lazy drill host so new insight types stay additive. Prod path is live ops only; kept on disk for local dev, not wired in the app. Call imports (schema / CSV map UI + parse) Explicit “skip column” for unmapped headers so imports don’t fail on stray columns; all unmapped columns must be mapped or marked skipped before save. Required parameters: Per schema “required on import” (with clearer copy); rows with blank required fields are skipped with persisted , not imported silently. Clearer API/UI errors when every row is skipped or mapping is incomplete. Also in this branch (post–dashboard slice, concise) Tool drill day bounds aligned to chart timezone; empty tool drills fixed vs chart counts. React Query keys for scenario metric means include suite/scenario scope. TypeScript/build fixes on chart ; API 500 fix on usage enrichment share key tuple. Tests: , tool query, usage enrichment, bucket context, call import parse/skip routes. Why One results surface for volume, duration, scenarios, metrics, usage, and tools under one date scope, with drills that scale (ops + 20/page lists). Sidebar/routing cleanup reduces friction across the rest of the app while this ships. Import mapping is stricter but predictable: skip columns you don’t need, skip rows that fail required fields. How to test Shell: Collapse/expand sidebar; open Settings and Prompts from new paths; spot check a few old bookmarks redirect correctly. Results hub: Scope bar on Dashboard + Runs; date range + all time; playground. Dashboard grid: Drag, chart types, add/reset layout; open drills (Usage, Tools, Agents , duration/scenarios/agent widgets); confirm Agents shows agent count + total runs; scenario filter updates run list in one card. Runs: Open a run from any drill → result detail. Call imports: Map CSV—skip an unmapped column; map a required param and import rows with blanks → skipped rows reported, good rows import. Contributors"
+    },
+    {
+      "id": "changelog/v1.9.2",
+      "url": "/docs/changelog/v1.9.2/",
+      "title": "v1.9.2",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.9.2 Released Nov 24, 2026. . Primary pull request: by . What changed This PR hardens call import and evaluation delete/cancel with chunked teardown, Redis locks, Celery continuations, and a sweep for stuck runs. It adds guards so materialize and fair dispatch cannot flip a run back to while deletion is in progress, and wires Redis into the Postgres CI workflow so lock based tests run reliably. Metrics Studio gets a multi step run wizard (bulk row selection, LLM settings per run), paginated loading of all run results, and a worker fix so evaluations use the selected model/credentials instead of defaulting to OpenAI . The metrics studio UI is split into smaller components (wizard, results table, side panel). Agents and licensing: update route checks match create route behavior— chat connection is treated as before the hosted agents license check, and voice only agent edits are not gated on . IAM: workspace scoped organization invitations (migration, API, UI). Evaluation rows API: PostgreSQL sort/filter uses a dedicated parameter so sorting one metric does not change which rows match another metric’s filter. Model catalog / TTS: Bulbul v4 Flash with voice catalog JSON; Sarvam HTTP TTS updates; Azure LLM endpoint overrides resolved before config keys are stripped. Smaller fixes include evaluation export/detail UX, classification charts and score display, eval buffer Redis URL handling for parallel pytest, and expanded test coverage across delete, studio, gating, and sorting. Why Delete and cancel on large imports/evaluations were slow or fragile when done synchronously in the API, and concurrent workers could leave runs half deleted or re mark them after the user had started teardown. Chunked background work with Redis locks and periodic re enqueue makes deletes resumable and idempotent; conditional status updates and dispatch filters keep authoritative so accepted deletes are not undone by in flight materialize or fair dispatch. Metrics Studio needed to support realistic batch sizes and the user’s chosen LLM; without paging and correct worker wiring, large runs appeared truncated and ignored wizard settings—bad for trust and for billing/credentials. License gating on agent updates had gaps (e.g. connection slipping past checks while persisting as hosted), which is a product and compliance issue; aligning update with create closes that hole without blocking harmless voice metadata changes. Sort vs filter on evaluation rows was a real PostgreSQL bug when metric A was filtered and metric B was sorted—shared bind parameters could return the wrong row set. CI exported without a Redis service, so delete lock tests failed or hung locally green but red in pipeline; adding Redis matches production assumptions for lock code. Overall this is a patch level reliability and correctness pass on EFF 105 (labeled ), with studio and IAM improvements bundled on the same branch. Contributors"
+    },
+    {
       "id": "enterprise/index",
       "url": "/docs/enterprise/",
       "title": "Enterprise",
       "breadcrumbs": [],
-      "content": "Enterprise Enterprise quickstart Start with: Free trial: Licensing: Who is Enterprise for? Enterprise is for teams running voice agent evaluation in production who need multi member IAM, extended analytics, gateway routing, and operational controls beyond the open source limits. License model (BSL) EfficientAI open source is released under the Business Source License (BSL) , following the same approach as and : Core evaluation workflows remain free to self host under BSL. Specific production scale capabilities require an Enterprise license key . After the license change date defined in the repository file, covered code converts to Apache 2.0. Enterprise contracts unlock gated features for your organization (or deployment wide when no is set in the license payload). Open source vs Enterprise | Capability | Open source (BSL) | Enterprise | | | | | | Voice bundles and BYOK integrations | Included | ✅ Included | | Agents | Up to 3 agents | ✅ Unlimited | | Custom metrics | Up to 5 metrics | ✅ Unlimited | | Evaluators, suites, results | Included | ✅ Included + failure clustering | | Prompt partials | Included | ✅ Included | | GEPA / prompt optimization | Included | ✅ Included | | Agent playground | Included | ✅ Included | | Voice playground (blind testing) | Not included | ✅ Included | | Call imports (post production analytics) | Not included | ✅ Included | | Metric Studio | Not included | ✅ Included | | Alerts | Not included | ✅ Included | | Usage analytics history | Last 7 days | ✅ Unlimited | | Org members | 1 member per org | ✅ Unlimited | | Workspaces | 1 default workspace | ✅ Unlimited | | Gateway enablement (integrations) | Not included | ✅ Included | | Authentication | API keys + local email/password | ✅ OIDC, SAML, SCIM, MFA enforcement, audit export | Already gated (Enterprise license required) These features are already enforced behind an Enterprise license key: | Feature ID | Capability | | | | | | Post production call imports and batch analytics | | | Voice Playground with blind TTS comparison | Included in open source Voice bundles and integrations (BYOK and platform providers) Agents, personas, and scenarios (within agent cap) Evaluators, evaluator suites, and evaluation results Metrics and categorisation labels (within metric cap) Prompt partials, GEPA / prompt optimization, and agent playground Traces, observability, and judge alignment API key and local password authentication Set up a license Provide the Enterprise license key in environment variables or config: Restart the EfficientAI backend after updating the license. License scope behavior: If is not set in the license payload, features are enabled deployment wide. If is set, features are enabled only for that organization. Verify current state: FAQ What happens without a license? Feature gated routes return with or . Open source limits (agents, metrics, IAM, usage history) apply automatically. What is the OSS usage analytics limit? Open source deployments retain a 7 day usage analytics history. Is GEPA / prompt optimization Enterprise only? No. GEPA / prompt optimization is included in the open source BSL distribution. How do I verify whether my org is licensed? Check and confirm is populated for your organization. Where do I configure authentication modes? See and . Talk to us Sales and licensing: Book a demo:"
+      "content": "Enterprise <EnterpriseQuickstart / Who is Enterprise for? Enterprise is for teams running voice agent evaluation in production who need multi member IAM, extended analytics, gateway routing, and operational controls beyond the open source limits. License model (BSL) EfficientAI open source is released under the Business Source License (BSL) : Core evaluation workflows remain free to self host under BSL. Production scale capabilities require an Enterprise license key (JWT). After the change date in the repository file, covered code converts to Apache 2.0. Enterprise contracts unlock gated product features for your organization. When is omitted in the license payload, the same features apply deployment wide (typical for self hosted installs). Open source vs Enterprise <EnterpriseComparison / Enterprise capabilities Items marked Licensed in the comparison table require an Enterprise entitlement. The following areas are included in that tier: <EnterpriseLicensedCapabilities / Enterprise authentication (OIDC, SAML, SCIM, multi factor enforcement, and audit export) is configured separately; see the . Included in open source The comparison table above is the source of truth. In short, open source includes: Voice bundles and integrations (BYOK and platform providers) Agents, personas, and scenarios (within agent limits) Evaluators, suites, and evaluation results Metrics and categorization labels (within metric limits) Prompt partials, GEPA / prompt optimization, and agent playground Traces, observability, and judge alignment API key and local password authentication Set up a license Provide the Enterprise license key in environment variables or config: Restart the EfficientAI backend after updating the license. Scope omitted — features apply to the entire deployment. set — features apply only to that organization. Verify entitlements with after restart. FAQ <EnterpriseFaq / <EnterpriseContactCta /"
     },
     {
       "id": "getting-started/authentication",
@@ -2116,15 +2763,6 @@
         "Getting Started"
       ],
       "content": "This page moved Installation content moved to the new Quickstart section. Go to ."
-    },
-    {
-      "id": "getting-started/integrations",
-      "url": "/docs/getting-started/integrations/",
-      "title": "Integrations (Moved)",
-      "breadcrumbs": [
-        "Getting Started"
-      ],
-      "content": "This page moved Integrations now have dedicated pages in the new Integrations section. Go to ."
     },
     {
       "id": "getting-started/llm-gateway",
@@ -2158,7 +2796,7 @@
       "url": "/docs/integrations/",
       "title": "Integrations",
       "breadcrumbs": [],
-      "content": "Integrations Overview <IntegrationProviderNav active=\"overview\" / EfficientAI integrations are organized across three layers: 1. Voice platform integrations 2. AI model provider integrations 3. Telephony integrations This section focuses on platform level integration guides for teams connecting external voice systems to EfficientAI. Integration model 1. Configure credentials and endpoints in Configurations Integrations . 2. Attach integration records to your agent definitions. 3. Run evaluations and compare outcomes across integrations with shared metrics. Voice platform integrations <div className=\"not prose mt 4 mb 6 grid grid cols 2 gap 3 sm:grid cols 3 lg:grid cols 5\" , , , , , , , , , ].map((item) = ( <div key= className=\"rounded md border border fd border/70 bg fd card px 2 py 2\" <img src= alt= className=\"docs integration grid logo\" loading=\"lazy\" / <p className=\"mt 1.5 truncate text center text xs text fd muted foreground\" </p </div ))} </div AI provider integrations <div className=\"not prose mt 4 mb 6 grid grid cols 2 gap 3 sm:grid cols 3 lg:grid cols 6\" , , , , , , , , , , , ].map((item) = ( <div key= className=\"rounded md border border fd border/70 bg fd card px 2 py 2\" <img src= alt= className=\"docs integration grid logo\" loading=\"lazy\" / <p className=\"mt 1.5 truncate text center text xs text fd muted foreground\" </p </div ))} </div Telephony integrations <div className=\"not prose mt 4 mb 6 grid grid cols 2 gap 3 sm:max w md\" , , , ].map((item) = ( <div key= className=\"rounded md border border fd border/70 bg fd card px 2 py 2\" <img src= alt= className=\"docs integration grid logo\" loading=\"lazy\" / <p className=\"mt 1.5 truncate text center text xs text fd muted foreground\" </p </div ))} </div Platform guides For broader provider coverage and advanced routing details, see . Common outcomes compare provider behavior using the same scenario set, isolate transport/provider issues vs prompt issues, standardize rollout checks across platforms."
+      "content": "Integrations Overview <IntegrationProviderNav active=\"overview\" / EfficientAI integrations are organized across three layers: 1. Voice platform integrations 2. AI model provider integrations 3. Telephony integrations This section focuses on platform level integration guides for teams connecting external voice systems to EfficientAI. Integration model 1. Configure credentials and endpoints in Configurations Integrations . 2. Attach integration records to your production agent definitions. 3. Run evaluations and compare outcomes across integrations with shared metrics. Voice platform integrations <div className=\"not prose mt 4 mb 6 grid grid cols 2 gap 3 sm:grid cols 3 lg:grid cols 5\" , , , , , , , , , ].map((item) = ( <div key= className=\"rounded md border border fd border/70 bg fd card px 2 py 2\" <img src= alt= className=\"docs integration grid logo\" loading=\"lazy\" / <p className=\"mt 1.5 truncate text center text xs text fd muted foreground\" </p </div ))} </div AI provider integrations <div className=\"not prose mt 4 mb 6 grid grid cols 2 gap 3 sm:grid cols 3 lg:grid cols 6\" , , , , , , , , , , , , ].map((item) = ( <div key= className=\"rounded md border border fd border/70 bg fd card px 2 py 2\" <img src= alt= className=\"docs integration grid logo\" loading=\"lazy\" / <p className=\"mt 1.5 truncate text center text xs text fd muted foreground\" </p </div ))} </div Telephony integrations <div className=\"not prose mt 4 mb 6 grid grid cols 2 gap 3 sm:max w md\" , , , , , ].map((item) = ( <div key= className=\"rounded md border border fd border/70 bg fd card px 2 py 2\" alt= className=\"docs integration grid logo\" loading=\"lazy\" / ) : ( <div className=\"docs integration grid logo flex items center justify center text xs font medium text fd muted foreground\" </div )} <p className=\"mt 1.5 truncate text center text xs text fd muted foreground\" </p </div ))} </div Voice platform guides For Pipecat and custom OTLP tracing, see the section. Telephony guides For broader provider coverage and advanced routing details, see . Common outcomes compare provider behavior using the same scenario set, isolate transport/provider issues vs prompt issues, standardize rollout checks across platforms."
     },
     {
       "id": "(docs)/integrations/elevenlabs",
@@ -2197,6 +2835,24 @@
       "content": "Smallest Integration (Alpha) <IntegrationProviderNav active=\"smallest\" / Smallest integration is currently in alpha support mode. <img src=\"/smallest.jpeg\" alt=\"Smallest logo\" className=\"docs provider hero logo\" loading=\"lazy\" / Configure 1. Open Configurations Integrations. 2. Add Smallest credentials and endpoint details. 3. Save and validate that the integration is active. 4. Map the integration to your target agent and provider side agent ID. Notes Treat this integration as evolving functionality. Validate flows in a controlled workspace before broad rollout. Next:"
     },
     {
+      "id": "(docs)/integrations/telnyx",
+      "url": "/docs/integrations/telnyx/",
+      "title": "Telnyx",
+      "breadcrumbs": [
+        "Integrations"
+      ],
+      "content": "Telnyx Integration <IntegrationProviderNav active=\"telnyx\" / Connect Telnyx for phone calls and SMS based agent testing. Configure 1. Open Configurations → Integrations and add your Telnyx API key and webhook settings. 2. Import your numbers under Telephony Numbers . 3. When creating an agent, choose the path that matches production (telephony or messaging) and select your Telnyx number in the wizard. Next:"
+    },
+    {
+      "id": "(docs)/integrations/twilio",
+      "url": "/docs/integrations/twilio/",
+      "title": "Twilio",
+      "breadcrumbs": [
+        "Integrations"
+      ],
+      "content": "Twilio Integration <IntegrationProviderNav active=\"twilio\" / Connect Twilio for phone calls and SMS based agent testing. Configure 1. Open Configurations → Integrations and add your Twilio account. 2. Import your numbers under Telephony Numbers . 3. When creating an agent, choose the path that matches production (telephony or messaging) and select your Twilio number in the wizard. Next:"
+    },
+    {
       "id": "(docs)/integrations/vapi",
       "url": "/docs/integrations/vapi/",
       "title": "Vapi",
@@ -2228,46 +2884,7 @@
       "breadcrumbs": [
         "Monitoring"
       ],
-      "content": "Alerting What is Alerting? Alerting lets you set up automated notifications when your Voice AI metrics cross certain thresholds. Instead of manually checking dashboards, you can configure alerts to notify you via email or webhook (Slack, etc.) when something needs attention. Creating an Alert An alert is defined by: 1. Metric : What are you measuring? 2. Condition : When should it trigger? 3. Notification : How should you be notified? Available Metrics | Metric | Description | | | | | Number of Calls | Total call count | | Call Duration | Average or total call length | | Error Rate | Percentage of failed calls | | Success Rate | Percentage of successful calls | | Latency | Response time | | Custom | Your own defined metrics | Aggregation Types How the metric is calculated over the time window: | Aggregation | Description | | | | | Sum | Total value | | Average | Mean value | | Count | Number of occurrences | | Min | Minimum value | | Max | Maximum value | Operators | Operator | Meaning | | | | | | Greater than | | | Less than | | | Greater than or equal | | | Less than or equal | | | Equal to | | | Not equal to | Example Alert \"Alert me when the average latency is greater than 500ms in the last 60 minutes \" Configuration: Metric : Latency Aggregation : Average Operator : Threshold : 500 Time Window : 60 minutes Notification Options Email Add one or more email addresses to receive alert notifications. Webhooks Send alerts to Slack, Discord, or any webhook compatible service. Example Slack webhook: Notification Frequency Control how often you receive notifications: | Frequency | Description | | | | | Immediate | Send as soon as triggered | | Hourly | Batch notifications hourly | | Daily | Daily digest | | Weekly | Weekly summary | Alert Status | Status | Description | | | | | Active | Alert is monitoring and will trigger | | Paused | Alert is temporarily disabled | | Disabled | Alert is turned off | Alert History When an alert is triggered, a history record is created with: Trigger timestamp Metric value at trigger Acknowledgement status Resolution notes View alert history in the Alerts dashboard to track incidents over time."
-    },
-    {
-      "id": "monitoring/call-traces/index",
-      "url": "/docs/monitoring/call-traces/",
-      "title": "Call Traces overview",
-      "breadcrumbs": [
-        "Monitoring"
-      ],
-      "content": "Call Traces overview Call Traces show per turn Listen → Think → Speak timing, transcripts, and call level latency percentiles (p50 / p90 / p95) for voice agents — without running your own observability stack. Use this section to understand where traces appear in the UI, how metrics are computed, and how to connect a Pipecat bot. Start here | Guide | Who should read it | What it covers | | | | | | | Everyone — support, sales, customers | Plain language p50 / p90 / p95 , Listen / Think / Speak, formulas, examples, FAQ | | | Engineers, SRE, solutions | OTLP ingest, storage, Calls hub routing, scaling limits | | | Customer engineers | SDK hooks, env vars, WebRTC quick start, API reference | Related: — production call ingest via Vapi, Retell, or custom webhooks (separate from OTLP traces). What Call Traces are During a voice call, EfficientAI: 1. Assigns a 6 digit Call ID ( , shown as in the UI). 2. Ingests OpenTelemetry spans from your Pipecat bot (or in process from the Test Agent playground). 3. Groups spans into turn rows , computes p50 / p90 / p95 , and shows a waterfall in the Calls hub. :::info What v1 does not include Dollar cost from OTLP spans (cost comes from provider ). Enterprise scale async ingest (planned). Sharding trace rows across data shards. ::: UI surfaces Canonical route: (sidebar: Calls ) | Surface | Route | Detail view | Metrics source | | | | | | | Calls hub — Traces tab | | Pipeline trace drawer | EfficientAI computes p50 / p90 | | Calls hub — Calls tab | | Webhook call drawer | Provider (Vapi / Retell / etc.) | | Playground → Test Agent | | Test agent result + Pipeline tab | Evaluator + OTLP | | Playground → Voice AI | | Call recording detail | Provider | Deep links on Calls hub: | Query param | Opens | | | | | | OTLP trace drawer | | | Webhook call drawer | | | Evaluator call drawer | :::caution Where to look in the UI Calls → Traces — deployed agent pipeline traces and phone evaluation traces. Calls → Calls — production webhook ingest. Playground test runs — result page → Call details → Pipeline . Overview: . ::: Metrics at a glance | Source | Median / p50 in UI | Computed by EfficientAI? | | | | | | OTLP / Pipecat | | Yes — see | | Vapi playground | , | No — provider fields | | Retell playground | | No — provider histogram | | Test Agent | Pipeline = OTLP; Analysis = evaluator | Mixed | Rule of thumb: If the drawer says Pipeline or OTLP , our percentile math applies. If it shows Vapi / Retell / provider metrics , use the vendor's definitions. Scaling FAQ (short) | Question | Short answer | | | | | How many concurrent OTLP calls today? | 10–20 comfortably on sandbox | | What limits us? | Sync ingest + JSONB span rewrite per batch | | What unlocks 500+ concurrent? | Async Celery ingest + S3 span blobs (Phase 2) | | Are traces sharded? | No — catalog Postgres only | | Auto close idle traces? | 120 seconds after last span | Details: . API prefix Customer Pipecat bots export spans to: Session lifecycle: and . Pipecat onboarding: ."
-    },
-    {
-      "id": "monitoring/call-traces/architecture",
-      "url": "/docs/monitoring/call-traces/architecture/",
-      "title": "Architecture & scaling",
-      "breadcrumbs": [
-        "Monitoring",
-        "Call Traces"
-      ],
-      "content": "Call Traces — architecture & scaling Technical overview of how EfficientAI ingests Pipecat OTLP spans, stores traces, and routes the Calls hub UI. Related: · · Plain English summary Customers run Pipecat voice agents (or connect Vapi / Retell webhooks). During each call they need per turn STT → LLM → TTS latency , model names, and conversation text — without building Honeycomb or Datadog themselves. EfficientAI: 1. Mints a 6 digit Call ID ( ) per session. 2. Ingests OpenTelemetry spans from the customer's bot (or in process from Test Agent playground). 3. Groups spans into turn rows , computes p50 / p90 / p95 , and shows a waterfall in the Calls hub. Current (S3 WAL + ClickHouse): With and configured, the API PUTs raw OTLP batches to S3 and enqueues on . The worker parses, writes + in ClickHouse, refreshes Redis live turns, and optionally compacts to on close. Postgres holds control plane links only ( ). Set to parse in API (sync path). Legacy PG staging remains when ClickHouse is not configured. Problem we solve | Stakeholder | Need | | | | | Customer engineering | Drop in OTLP export from Pipecat | | Sales / solutions | Honest answers on capacity and how p50 is calculated | | Platform / SRE | Clear ingest boundaries and storage layout | | PM / frontend | One Calls hub for OTLP traces and webhook calls — without mixing playground test data | | Problem | Symptom | | | | | No stable call correlation | OTLP batches from concurrent calls land on wrong trace | | OTel alone insufficient | Tracer restarts change trace ID; UI needs stable | | Mixed call sources | Same 6 digit ID in playground vs webhook opens wrong drawer | | Playground pollution | Voice AI playground calls in production observability list | Solution overview | Mechanism | Purpose | | | | | minting | Server assigns 6 digit ID; stamped on every span + OTLP header | | Workspace + org scoping | API key → org; header → workspace | | Three table trace storage | Header (list), turns JSON (waterfall), raw spans (debug) | | Sync OTLP ingest | HTTP parses, appends spans, rebuilds turns, commits | | Turn mapper + percentiles | Derives STT / LLM / TTS ms; computes p50 / p90 / p95 | | on | vs — API filters + drawer routing | | Idle auto close (120s) | Open traces close if spans stop arriving | | Poll based live SSE | Webhook calls stream transcript from Postgres | Key principle: Correlate on , not OTel alone. Architecture diagram Data flow | From | Transport | Lands in | | | | | | Customer Pipecat bot | | | | Playground Test Agent | In process OTLP exporter | | | Provider webhooks | | ( ) | | Playground Voice AI | Playground APIs + provider poll | ( ) | Database schema | Table | Purpose | Size per call | | | | | | | Header: status, p50 / p90 / p95, turn count | ~1 KB | | | Derived turns JSON (waterfall) | ~2–8 KB | | | Raw spans JSON array | ~50–300 KB | | column | Values | Used for | | | | | | | 6 digit | All surfaces | | | \\| | API scoping + drawer routing | | | Provider JSON | Transcript, cost, latency | Traces live in catalog Postgres only — not sharded like call imports. Calls hub routing Route: | Tab | List API | Rows | | | | | | Traces | | OTLP / Pipecat | | Calls | | Webhook only ( ) | | User action | Query param | Panel | | | | | | OTLP trace row | | Pipeline trace drawer | | Webhook call row | | Webhook call drawer | | Evaluator link | | Evaluator drawer | | Surface | In Calls hub? | | | | | OTLP traces | Yes (Traces tab) | | Webhook production calls | Yes (Calls tab) | | Playground Test Agent | No | | Playground Voice AI | No | :::caution Same Call ID, different source The same 6 digit can exist in with vs . Drawer routing uses , not alone. ::: OTLP ingest flow | Step | Action | | | | | 1 | mints | | 2 | stamps spans + headers | | 3 | Pipecat emits stt / llm / tts spans | | 4 | OTel exporter (~every 5s) | | 5 | Ingest dedupes, rebuilds turns, updates p50 / p90 / p95 | | 6 | on disconnect | Every batch for one call: read full spans JSON → append + dedupe → re derive al"
-    },
-    {
-      "id": "monitoring/call-traces/latency-metrics",
-      "url": "/docs/monitoring/call-traces/latency-metrics/",
-      "title": "Latency metrics (p50, p90, p95)",
-      "breadcrumbs": [
-        "Monitoring",
-        "Call Traces"
-      ],
-      "content": "Latency metrics explained (p50, p90, p95) This page explains what the summary numbers in the Call Traces UI mean, how we calculate them, and what to tell customers . Related: · 1. Why we measure latency When someone talks to a voice AI agent, they notice how long it takes to get a reply . Too slow → the call feels broken or awkward. Fast and consistent → the call feels natural. EfficientAI records each call as a trace and breaks it into turns (one back and forth: user speaks, agent replies). We show two kinds of numbers: | Kind | Plain English | Example labels in UI | | | | | | Per turn | How long this one reply took | Turn table, waterfall bars | | Call summary | How the whole call behaved on average and at the tail | Response p50 , p90 , p95 in the header | 2. The three pipeline stages (Listen → Think → Speak) Most voice agents run in three steps: | UI label | Technical name | What it measures | | | | | | Listen | STT (speech to text) | Time until we have the user's words | | Think | LLM (language model) | Time until the model starts its answer | | Speak | TTS (text to speech) | Time until the agent's voice starts playing | Each stage has a TTFB value — Time To First Byte — in milliseconds: → Listen → Think → Speak :::warning Not always additive These three numbers are not always additive . The pipeline can overlap work (e.g. streaming). Listen + Think + Speak ≠ Response latency in general. ::: 3. Response latency Response latency = how long the caller waited for the agent to start responding after they spoke. In our data model this is ( SUT = system under test, i.e. your voice agent). Where it comes from (best → fallback) | Priority | Source | Meaning | | | | | | 1 (best) | Pipecat on the span | Measured end to end by the voice framework | | 2 | Sum of Listen + Think + Speak when all three exist and user spoke | Derived estimate | | 3 | Think (LLM) only | Partial fallback when other data is missing | We prefer measured end to end over adding components. What you see in the UI | UI label | Field | What it is | | | | | | Response p50 | | Typical reply time for this call | | Response p90 | | 9 out of 10 turns were this fast or faster | | Response p95 | | 19 out of 20 turns were this fast or faster | | \"13 of 14 turns\" | | How many turns were used in the math (see ) | Stage headers (Listen / Think / Speak p50) use the same percentile math but only on that stage's TTFB values. 4. Percentiles explained simply Average vs median | Stat | Plain analogy | Problem | | | | | | Average | Add all wait times and divide | One very slow turn pulls the average up | | Median (p50) | Sort all waits; pick the middle one | Better \"typical\" number | | p90 / p95 | How bad was it for the slowest 10% / 5%? | Shows tail pain | | Label | Also called | Plain English | | | | | | p50 | Median | Half the turns were this fast or faster | | p90 | 90th percentile | 90% of turns were this fast or faster | | p95 | 95th percentile | 95% of turns were this fast or faster | Example — 10 turns (response times in ms): p50 ≈ 875 ms — a typical turn p90 ≈ 1500 ms — most turns were under ~1.5 s p95 ≈ 3000 ms — the very slowest turns 5. The formula We use the nearest rank method. Steps 1. Collect one response latency per eligible turn ( ). 2. Sort the list smallest → largest . 3. Pick the index: 4. Round to one decimal place (e.g. ms). We do not interpolate between two values — we pick an actual turn from the sorted list. Worked examples What does the number we multiply by mean? It is not \"number of turns minus one excluded.\" It is the last array index when positions start at 0. | Symbol | Meaning | | | | | n | How many latency values are in the sorted list (after eligibility) | | n − 1 | The index of the last value (arrays count from 0, not 1) | | idx | Which slot we pick in the sorted list (0 = smallest, n−1 = largest) | Example A uses all 4 turns — nothing is dropped in this step. Turn exclusion (e.g. \"13 of 14 turns\") happens earlier , when we build the list. Examp"
-    },
-    {
-      "id": "monitoring/call-traces/pipecat-integration",
-      "url": "/docs/monitoring/call-traces/pipecat-integration/",
-      "title": "Pipecat integration",
-      "breadcrumbs": [
-        "Monitoring",
-        "Call Traces"
-      ],
-      "content": "Pipecat integration EfficientAI shows per turn STT, LLM, and TTS timing from your Pipecat voice agent. Traces appear in the Calls hub under the Traces tab ( ). You do not install EfficientAI on your laptop for the sandbox path — only configure your Pipecat project and point it at the hosted API. Related: · What each piece is | Term | Meaning | | | | | Sandbox | Hosted app at — integrations and demos | | Local EfficientAI | You run ; API at | | | REST host for sessions and setup — must match where you sign in | | | OTLP HTTP ingest URL ( ) | | | Workspace UUID from the UI — all traces for that call land here | | | Created under Settings → API keys | | Call ID ( ) | Six digit id per call (e.g. ); created by | | Setup API | → + snippets | Use one workspace per environment (sandbox workspace ≠ local dev workspace) so traces never mix. Choose your setup | | Sandbox (default) | Local (optional) | | | | | | Who | Teammates, pilots, demos | EfficientAI core developers | | Run EfficientAI locally? | No | Yes ( ) | | | | | | UI | https://sandbox.efficientai.cloud | http://localhost:8000 | The rest of this page uses sandbox unless a section says local . Quickstart — sandbox (copy paste) 1. In the browser (once) 1. Log in to . 2. Select the workspace where you will view traces. 3. Settings → API keys → create and copy a key. 4. Note the workspace UUID . 2. Create and get + Fill via or manually (sandbox URLs, workspace, API key, provider keys). Local clone: from instead of . 3. Install Local SDK: . 4. Preflight (recommended) 5. Run and verify http://localhost:7860/client → Calls (same workspace) → Refresh after hang up. Pipecat hooks (custom ) Example bots already include this wiring: | Step | Function | What it does | | | | | | 1 | | Logs missing env (optional) | | 2 | | Session + Call ID ( on failure) | | 3 | | OTLP exporter | | 4 | on | Pipecat spans | | 5 | on disconnect | Flush | Local setup (separate from sandbox) Only use this when you run EfficientAI on the same machine as the bot. Terminal 1 — API and workers Ensure is in the logs. Terminal 2 — Pipecat Use a local workspace ID and keys from your local UI — not sandbox: Same bot code and as sandbox. Open http://localhost:8000 to verify traces. How it works Alternative integrations (phone / older style) Playground WebSocket handshake EfficientAI sends in the handshake — no manual session call needed. Example bots (EfficientAI repository) | Use case | File | | | | | Multi agent WebRTC | | | Single agent, swap STT/LLM/TTS | | | Gemini Live / S2S | | | Custom WebSocket | | | Inbound phone (SIP) | | Template : API reference | Environment | Base | | | | | Sandbox | | | Local | | Setup endpoint Headers: , (same workspace you will use in the bot ). Response includes: | Field | Use | | | | | | Paste into agent , then add | | | | | | Link back to this documentation | | / | Starter code for | | / | Same URLs as in | Sandbox example: Create session (sandbox example) Export spans | Header | Value | | | | | | API key | | | Workspace uuid | | | 6 digit call id | There is no ingest for Pipecat — live UI reads stored trace data. Troubleshooting | Symptom | Fix | | | | | Connection error on bot start | Sandbox: use https sandbox base URL, not unreachable | | 404 | Wrong or old deployment | | | | | No traces in UI | API key + workspace; Refresh ; same env as login | | Traces in wrong workspace | Workspace ID in must match UI; reinstall SDK if OTLP lacked workspace header | | on ingest | Missing Call ID on spans or headers | | Call ID in logs but empty trace | ; install | | Trace stays open | on disconnect | | UI empty but bot “works” | You integrated against sandbox but still says | Other transports WebSocket and phone use the same API URL and Call ID rules. See the inbound phone example in the EfficientAI repository."
+      "content": "Alerting This guide moved to under Advanced in the docs sidebar."
     },
     {
       "id": "monitoring/calls",
@@ -2276,16 +2893,16 @@
       "breadcrumbs": [
         "Monitoring"
       ],
-      "content": "Calls What are Calls? Calls in EfficientAI represent real voice conversations happening in your production environment. By forwarding live call data to EfficientAI, you can inspect transcripts, review metadata, and run evaluations on real customer interactions — not just simulated tests. This is useful when you want to: Monitor how your Voice AI handles real customers Evaluate production calls against your quality criteria Track call metadata like duration, phone numbers, and end reasons Compare real world performance against your test scenarios Calls in the sidebar shows production webhook calls and OTLP pipeline traces. For webhook ingest (Vapi, Retell, custom), see below. For per turn STT / LLM / TTS timing from Pipecat bots, see . API keys are embedded directly in the URL, just like Slack webhooks. No custom headers needed — just paste the URL into your provider's dashboard. For Retell Retell sends its own payload format ( + object). Use the dedicated Retell webhook: Configure this URL in your Retell dashboard under Settings → Webhooks . Retell will automatically send call events to this URL. For custom sources (Vapi, your backend, scripts, etc.) Use the generic webhook with the flat JSON format documented below: Example: JSON Payload Structure Each request sends one call at a time. The payload is flat (not nested inside a wrapper): Field Reference | Field | Type | Required | Description | | | | | | | | String | Yes | Unique identifier for the call (used as internally) | | | String or Integer | No | Links the call to an EfficientAI Agent. Can be a numeric external ID or a UUID. | | | ISO 8601 String | No | When the call started (e.g., ) | | | ISO 8601 String | No | When the call ended | | | String | No | The number that was called (E.164 format recommended) | | | String | No | The number that initiated the call | | | Array | No | Structured transcript of the conversation (see below) | | | Object | No | Arbitrary key value pairs (customer name, call type, tags, etc.) | | | String | No | Why the call ended (e.g., , , , ) | | | String | No | URL to the call recording file (WAV, MP3, etc.) — used later for audio based evaluations | | | String | No | Name of the voice AI platform (e.g., , , ). Defaults to . | Extra fields The endpoint accepts additional fields beyond those listed above. Any extra fields are automatically captured and stored in the call data, so you can forward your provider's full payload without stripping fields. Message Object Each item in the array represents a single utterance in the conversation: | Field | Type | Required | Description | | | | | | | | String | Yes | Who spoke — / for the AI, for the caller | | | String | Yes | The text of what was said | | | Number | No | Unix timestamp (milliseconds) when the utterance started | | | Number | No | Unix timestamp (milliseconds) when the utterance ended | Provider Setup Retell In your Retell dashboard, go to Settings → Webhooks and set the webhook URL: Retell will automatically send its native call event payload (with , , , , , etc.) to this URL after every call. No data transformation needed on your side. Vapi Set this as your Vapi : Send the flat JSON format documented above with the call messages, metadata, and recording URLs. Custom / Other Providers Use the generic webhook URL and send the flat JSON format: Running Evaluations on Calls Once a call is ingested, you can trigger an LLM evaluation on it directly from the UI or the API. From the UI 1. Navigate to Calls in the sidebar 2. Click on a call to open its detail page 3. Click Run Evaluation 4. Select an evaluator from the dropdown 5. The evaluation runs asynchronously — you'll be redirected to the results page From the API The evaluation uses the call's to build a transcript and runs it through the selected evaluator's LLM criteria (Follow Instructions, Problem Resolution, Professionalism, etc.). Viewing Call Data | Action | Endpoint | | | | | List all calls | | | View call details | | | Delete a ca"
+      "content": "Calls This guide moved to (webhooks) and (pipeline traces)."
     },
     {
       "id": "monitoring/cron-jobs",
       "url": "/docs/monitoring/cron-jobs/",
-      "title": "Scheduled Tests (Cron Jobs)",
+      "title": "Cron jobs",
       "breadcrumbs": [
         "Monitoring"
       ],
-      "content": "Scheduled Tests (Cron Jobs) What are Cron Jobs? Cron Jobs let you schedule automated test calls to run on a recurring basis. Instead of manually triggering evaluations, you can set up a schedule like \"Run this test every day at 9 AM\" and EfficientAI will automatically execute it. Use Cases Daily Health Checks : Run a test every morning to ensure your AI is working Regression Testing : Automatically test after deployments Performance Monitoring : Continuous testing throughout the day Off Hours Testing : Run tests when traffic is low Creating a Cron Job A cron job requires: 1. Name : A descriptive name for the schedule 2. Cron Expression : When to run (standard cron format) 3. Timezone : Which timezone to use 4. Evaluators : Which tests to run 5. Max Runs (optional): Limit total executions Cron Expression Format Standard 5 field cron format: Examples | Expression | Description | | | | | | Every day at 9:00 AM | | | Every 2 hours | | | 8:30 AM on weekdays | | | First day of each month at midnight | | | Every 15 minutes | Timezone Support All standard timezones are supported (pytz format): The cron expression is evaluated in your selected timezone. Status | Status | Description | | | | | Active | Job is scheduled and will run | | Paused | Job is temporarily stopped | | Completed | Job hit max runs and stopped | Example Setup \"Daily Morning Test\" This runs the selected evaluators every day at 9 AM Eastern time. Managing Cron Jobs From the Cron Jobs dashboard you can: Create new scheduled tests Pause/Resume existing jobs Edit schedule or evaluators Delete jobs you no longer need View next scheduled run time"
+      "content": "Cron jobs Product (org) Scheduled evaluator runs live under Configurations → Cron Jobs . See . Coverage map What cron does and does not do relative to alerts: . Operations Platform Beat tasks ( , , usage flush, trace sweeps, etc.) are configured in the API worker ( ). Runbooks and deployment notes remain under repository as applicable."
     },
     {
       "id": "monitoring/usage",
@@ -2294,7 +2911,7 @@
       "breadcrumbs": [
         "Monitoring"
       ],
-      "content": "Usage Usage is org scoped analytics for LLM, STT, and TTS consumption with estimated costs. It helps you see how much each workspace, product area, call import, and model is consuming — and what that usage likely costs. Usage is not a quota or billing portal. Optional Flexprice event metering is a separate system and is not shown in the Usage UI. Models and providers tracked here come from your enabled . Usage is attributed per when the underlying workflow is workspace scoped. Opening the Usage page In the sidebar, go to Usage → Overview ( ). The page has two tabs when your org is licensed for enterprise features and you are an org admin: | Tab | URL | Who can access | | | | | | Overview | | All org members | | Pricing overrides | | Org admins with enterprise license | Summary metrics The top of the Overview tab shows rollup cards for the selected date range and filters: | Metric | Description | | | | | Input tokens | Prompt or input tokens sent to LLM providers | | Output tokens | Completion or output tokens returned by LLMs | | Total tokens | Sum of input and output tokens | | LLM calls | Number of LLM API calls | | STT audio | Speech to text audio duration (shown when non zero) | | TTS characters | Text to speech characters synthesized (shown when non zero) | | Cache read | Tokens read from provider prompt cache (shown when non zero) | | Cache write | Tokens written to provider prompt cache (shown when non zero) | | Reasoning | Reasoning tokens billed separately by some providers (shown when non zero) | | Estimated cost | Total estimated cost for the filtered range | Click Cost breakdown to open a modal with line items: Input, output, cache read, cache write, reasoning Audio (STT), TTS Total estimated cost If any usage in the range has no matching catalog rate, the breakdown shows an unpriced usage warning. Those rows still appear in token/volume metrics but do not contribute to cost totals. Currency display Toggle between USD and INR in the filter bar. INR amounts use a live USD→INR rate from Frankfurter when available, with a fallback estimate when the FX service is unreachable. Filters Filters narrow the summary cards and drill down table. All filter state is stored in the URL, so you can bookmark or share a specific view. | Filter | Description | | | | | Date range | Start and end dates, interpreted in your browser's IANA timezone | | Workspace | Limit to one workspace | | Call import | Limit to one call import batch | | Dataset | Filter by dataset name on call import rows | | Tag | Filter by call import tag | | Evaluation run | Filter by evaluation resource | | Usage kind | , , or | | Model | Provider model identifier | | Source / product section | Product area (playground, evaluators, call imports, etc.) | Drill down navigation Click rows in the breakdown table to drill deeper. Breadcrumbs at the top show your current path; click a breadcrumb to go back up. At the organization level, the table groups by workspace . Inside a workspace you see a composite view: Call import batches — CSV uploads or manual audio recordings Product areas — usage from other parts of the platform (not tied to a single call import) From a call import batch you can drill into evaluation runs, then model, then usage kind. From a product area you drill into model, then usage kind. Each drill level returns at most 100 rows . If more exist, results are truncated at that level. Product sections | Section | What it tracks | | | | | Call imports | Call import batch processing | | Call import evaluations | Evaluations run on imported calls | | Playground | Text playground and experiments | | Voice playground | Voice agent playground — LLM, STT, and TTS | | Chat | Chat conversations | | Telephony | Telephony and live calls | | Evaluators | Evaluator definitions and runs | | Metrics | Metrics and scoring | | Judge alignment | Judge alignment workflows | | Prompt optimization | Prompt optimization jobs | | Personas | Persona generation | | Agents | Agent"
+      "content": "Usage Usage is documented in the product under Usage in the sidebar."
     },
     {
       "id": "more/pitch-ideas",
@@ -2346,7 +2963,7 @@
       "url": "/docs/platform/",
       "title": "How It Works",
       "breadcrumbs": [],
-      "content": "How It Works EfficientAI evaluates voice agents the way your customers experience them: by placing real calls against the agent and driving those calls with simulated callers. Everything on the platform is built from six objects. Each one is explained in full on its own page in this section — this page shows how they fit together. The object model An evaluation suite is the join table: it pairs one agent with every combination of the personas and scenarios you attach. Each combination becomes one or more runs , and each run is scored by the metrics you enabled. Combination math (nCr + pairing) Evaluation suite runs are based on persona scenario pairing: If personas and scenarios are already selected in the suite, total combinations are (Cartesian product). If subsets are selected from larger pools first, use nCr for each selection stage: Personas selected: Scenarios selected: Then suite combinations expand to before applying run count. The evaluation lifecycle Because the persona, scenario, and voice mapping are all pinned configuration, re running a suite after a prompt or model change produces a comparison you can trust rather than a one off anecdote. Where each concept is explained | Concept | What it is | Explained in | | | | | | Agent | The system under test, plus its call medium and prompts. | | | Persona | The simulated caller: behavior profile plus a pinned voice. | | | Scenario | The goal, context, and success criteria for a conversation. | | | Metrics | The scoring rules applied to a finished run. | | | Evaluator | The engine that runs combinations and applies metrics. | | | Evaluation suite | The grouping that turns personas and scenarios into run combinations. | | | STT / LLM / TTS | The three model layers inside a voice bundle. | | | Telephony vs WebRTC | The two call mediums an agent can be tested over. | | Suggested reading order 1. — credentials, voice bundles, storage. 2. — define the system under test. 3. and — define who calls and why. 4. — assemble the combinations. 5. — choose metrics and read results."
+      "content": "How It Works EfficientAI evaluates voice agents the way your customers experience them: by placing real calls against the production agent and driving those calls with simulated callers. Everything on the platform is built from a small set of objects. Each one is explained on its own page in this section — this page shows how they fit together. The object model An evaluation suite groups one production agent with persona and scenario combinations. Each combination becomes one or more runs , and each run is scored by the metrics you enabled. Combination math Evaluation suite runs use persona–scenario pairing: If personas and scenarios are selected in the suite, total combinations are (Cartesian product). Run count multiplies that total (for example, 10 combinations × 3 runs = 30 calls). The evaluation lifecycle Because persona, scenario, and voice mapping are pinned configuration, re running a suite after a prompt or model change produces a comparison you can trust rather than a one off anecdote. Where each concept is explained | Concept | What it is | Explained in | | | | | | Setup | Credentials, voice bundles, storage | | | Agent | Test configuration used to evaluate your production agent | | | Metrics | Scoring rules for finished runs | | | Persona | Simulated caller personality, voice, tone, and pace | | | Scenario | Test cases and situations for synthetic testing | | | Evaluator | Suite of production agent + persona + scenario runs | | | Evaluation suite | Grouping that defines combinations and run counts | | | Prompts & partials | Instructions for the LLM, versioned like code | | | Playground | Manual browser tests before simulations | | | Traces | Pipeline timing (STT / LLM / TTS) | | Suggested reading order 1. 2. 3. 4. 5. and 6. and 7. 8."
     },
     {
       "id": "(docs)/platform/agent",
@@ -2355,7 +2972,7 @@
       "breadcrumbs": [
         "Platform"
       ],
-      "content": "Agent What an agent is In EfficientAI, an agent is the system under test. It captures the conversation context, the prompt behavior, and the execution path used for every evaluation run. An agent can point at one of two execution paths: internal (EfficientAI voice bundle) or external (provider platform mapping). Use the internal path when you want to isolate and A/B individual model layers. Use the external path when you want to evaluate the exact agent that serves production traffic on a provider platform. Telephony vs WebRTC Every agent is also tested over one of two call mediums, set by the / medium field. | | Telephony ( ) | WebRTC ( ) | | | | | | Transport | PSTN through a telephony provider and carrier webhooks | Browser style real time streaming over WebSockets | | Requires | Phone numbers, carrier routing, telephony credentials | No phone network dependency | | Use when | Production depends on real phone behavior, DTMF, carrier latency and codecs | Your experience is browser native | Both mediums are evaluated with the same personas, scenarios, and metrics. They differ only in call transport and the integration setup they require, so scores stay comparable across the two as long as you don't mix mediums inside one comparison. Configure an agent What you configure Agent identity (name, language) Call type and medium ( / , / ) Internal voice bundle mapping External voice platform mapping (integration + provider agent ID) Test prompt and provider prompt surfaces Creating a test agent Use Create Test Agent to add a new evaluation configuration. You can create either: Telephony agents for PSTN call flows. Existing Platform Integration agents for Retell, Vapi, ElevenLabs, and other external providers. For both paths, you configure the production side prompt and a complementary test prompt that EfficientAI uses during evaluations. Prompt surfaces : production prompt used by the external/system agent. : test prompt generated or authored for evaluator driven simulations. Use Generate test prompt to bootstrap the test prompt from your production prompt, then refine it for coverage and repeatability. Recommended flow 1. Create a voice bundle and required integrations — see . 2. Create a test agent. 3. Attach and through . See also: for how the agent connects to the rest of the object model. How to set up an agent 1. Go to Simulations Agents in the left navigation. 2. Click Create Agent in the top right. If you choose telephony Enter: Name Phone number Language (the language EfficientAI uses with your bot) Call type ( or ) End call after silence (how many silence seconds before hang up) Then configure your phone integration in . If you choose web agent 1. Enter the agent name. 2. Open your provider (Vapi, ElevenLabs, Retell, Smallest, and others). 3. Click Connect so EfficientAI can fetch available provider agent IDs. 4. If needed, enter the provider agent ID manually. If your provider is missing, open an issue on . Prompt setup You can either: 1. Paste your production prompt and use Generate test prompt with provider/model/context settings to produce an adversarial prompt, or 2. Write the test prompt manually. For first message behavior, choose: Production agent speaks first (default) Test caller speaks first (the EfficientAI test agent starts) For the EfficientAI system prompt, define: 1. Role and goal 2. Talking style 3. Questions to ask 4. Information to relay 5. Constraints Voice bundle For voice bundle setup, see and . Create the agent to finish setup. Editing flow and custom agent testing docs are coming soon."
+      "content": "Agent Agents in EAI are test agents you use to evaluate your production agent. Each one holds your production prompt and how EfficientAI reaches that bot when you run a test—not the live bot your customers use on its own. How you connect to production In Create Agent , pick the path that matches how production runs today: | Path | Best when | What you set up | | | | | | Telephony | Customers reach you on a phone number | A telephony provider (Plivo, Twilio, Telnyx, Vobiz, …) and an imported number | | Platform integration | You use a voice AI platform | Retell, Vapi, ElevenLabs, Smallest, or similar — connect in the wizard | | Messaging | Production is SMS or chat style | A messaging capable number and the channel shown in the wizard | Every path uses the same personas , scenarios , and metrics — only the connection step changes. Set up first if your path needs credentials or phone numbers. Configure an agent What you configure Agent identity (name, language) Inbound or outbound behavior and how EfficientAI reaches your bot Internal voice bundle mapping External voice platform mapping (integration + provider agent ID) Test prompt and provider prompt surfaces Creating a test agent Use Create Agent and follow the wizard for your connection type. You add your production prompt (or sync it from the provider) and a test prompt EfficientAI uses during evaluations. Prompts Add your production prompt (or sync from the provider) and the test prompt EfficientAI uses during evaluations. Use Generate test prompt to draft the test prompt from production, then edit as needed. Recommended flow 1. Create a voice bundle and required integrations — see . 2. Create a test agent. 3. Attach and through . See also: for how the agent connects to the rest of the object model. How to set up an agent 1. Go to Simulations Agents in the left navigation. 2. Click Create Agent in the top right. If you choose telephony Enter: Name Phone number Language (the language EfficientAI uses with your bot) Call type ( or ) End call after silence (how many silence seconds before hang up) Then configure your phone integration in . If you choose web agent 1. Enter the agent name. 2. Open your provider (Vapi, ElevenLabs, Retell, Smallest, and others). 3. Click Connect so EfficientAI can fetch available provider agent IDs. 4. If needed, enter the provider agent ID manually. If your provider is missing, open an issue on . Prompt You can copy and paste the prompt you have set for your production agent here. EfficientAI can create an adversarial prompt when you choose an AI provider, LLM model, and provide additional context. For first message behavior, choose: Production agent speaks first (default) Test caller speaks first (the EfficientAI test agent starts) For the EfficientAI system prompt, define: 1. Role and goal 2. Talking style 3. Questions to ask 4. Information to relay 5. Constraints Voice bundle Select the voice bundle you want for the EAI test agent. For how to create bundles, see and . Create the agent to finish setup. Editing flow and custom agent testing docs are coming soon."
     },
     {
       "id": "(docs)/platform/evaluation-suite",
@@ -2364,7 +2981,7 @@
       "breadcrumbs": [
         "Platform"
       ],
-      "content": "Evaluation Suite What an evaluation suite is An evaluation suite (called Evaluator Suite in some UI and API surfaces) groups one agent, one or more personas, and multiple scenarios into run combinations. Every persona × scenario pair becomes a test combination, and each combination can be run once or many times. Two personas and two scenarios produce four combinations; with a run count of three that is twelve calls. The combination count is the product of your inputs, so grow personas and scenarios deliberately. How combinations are calculated EfficientAI executes a Cartesian product across personas and scenarios for each suite. <div className=\"not prose my 7 rounded xl border border fd border/70 bg fd card/40 p 6 text center\" <div className=\"text 3xl font semibold tracking tight text fd foreground\" </div <div className=\"mt 3 text 2xl font medium text fd foreground/90\" </div </div If you run each combination multiple times, multiply by run count (for example, 10 combinations × 3 runs = 30 total calls). If you first choose subsets from larger pools, that selection stage can be modeled with nCr before expanding into persona scenario pairs. Suites are what make regression testing practical. They let you standardize a fixed set of tests, compare the same tests over time as prompts and models change, and rotate scenarios for inbound flows. Configure an evaluation suite What you configure One agent One or more personas One or more scenarios Run count and metric set Execution behavior Outbound and web calls: all combinations run in batches. Inbound calls: activate one suite per agent and rotate scenarios, since the agent receives rather than places the call. See also: for how suites sit between your definitions and your results. For UI steps to create suites and queue runs, see ."
+      "content": "Evaluation Suite What an evaluation suite is An evaluation suite (called Evaluator Suite in some UI and API surfaces) groups one production agent, one or more personas, and multiple scenarios into run combinations. Every persona × scenario pair becomes a test combination, and each combination can be run once or many times. Two personas and two scenarios produce four combinations; with a run count of three that is twelve calls. The combination count is the product of your inputs, so grow personas and scenarios deliberately. How combinations are calculated EfficientAI executes a Cartesian product across personas and scenarios for each suite. <div className=\"not prose my 7 rounded xl border border fd border/70 bg fd card/40 p 6 text center\" <div className=\"text 3xl font semibold tracking tight text fd foreground\" </div <div className=\"mt 3 text 2xl font medium text fd foreground/90\" </div </div If you run each combination multiple times, multiply by run count (for example, 10 combinations × 3 runs = 30 total calls). If you first choose subsets from larger pools, that selection stage can be modeled with nCr before expanding into persona scenario pairs. Suites are what make regression testing practical. They let you standardize a fixed set of tests, compare the same tests over time as prompts and models change, and rotate scenarios for inbound flows. Configure an evaluation suite What you configure One production agent One or more personas One or more scenarios Run count and metric set Execution behavior Outbound and web calls: all combinations run in batches. Inbound calls: activate one suite per production agent and rotate scenarios, since the production agent receives rather than places the call. See also: for how suites sit between your definitions and your results. For UI steps to create suites and queue runs, see ."
     },
     {
       "id": "(docs)/platform/evaluator",
@@ -2373,7 +2990,7 @@
       "breadcrumbs": [
         "Platform"
       ],
-      "content": "Evaluator What an evaluator is An evaluator is the engine that executes runs and applies metrics to score them. It is the piece that brings every other object together: Because the inputs are fixed configuration, an evaluator gives you controlled comparisons: hold the agent constant and vary the model, or hold the model constant and vary the prompt, and the score delta is attributable. What metrics are Metrics are the scoring rules applied to a finished run. EfficientAI ships four families, and you enable the ones that match your quality goals per workspace/agent context. | Family | Measures | Examples | | | | | | LLM evaluated conversation | Whether the agent behaved correctly in dialogue | Instruction following, professionalism | | Acoustic | Raw signal quality of the audio | Jitter, shimmer, pitch variance | | AI voice quality | Perceived voice naturalness and consistency | MOS style scores, consistency signals | | Custom | Anything specific to your product | , , , , | Custom metrics are the escape hatch: when a business rule matters to you and to nobody else — \"did the agent quote the correct policy number?\" — define it as a custom metric with the return type that fits, and it is scored alongside the built ins. Configure an evaluator What you configure Metric selection and enablement Suite level run behavior Inbound or outbound execution mode Recommended flow 1. Enable metrics that match your quality goals. 2. Group agent/persona/scenario combinations into . 3. Run and inspect evaluator results. Keep the enabled metric set stable between comparison runs. Adding or removing a metric changes the score card shape, which makes before/after runs harder to read. See also: for the full evaluation lifecycle. How to create an evaluator suite 1. Open under Evaluations . 2. Click Create Suite in the top right. 3. Select agent and persona. 4. Select one or more scenarios. 5. Choose the number of metrics for success criteria. 6. Click Review . 7. Enter suite name and default run count. How to run evaluations 1. Open under Evaluations . 2. Under evaluator suites, find the suite you want to run. 3. Select the checkbox next to a suite and click Run . 4. Open Runs , set the number of runs, then click Queue Runs . 5. Track progress in Evaluation Results . Results appear in the Evaluation Results section once runs complete. Judge alignment Judge alignment is available under Evaluations Judge Alignment . Detailed public documentation is pending."
+      "content": "Evaluator Evaluators in EAI are a way to create an evaluator suite that combines a production agent, persona, and scenario to run simulation testing. What metrics are Metrics are the scoring rules applied to a finished run. EfficientAI ships four families, and you enable the ones that match your quality goals per workspace/agent context. | Family | Measures | Examples | | | | | | LLM evaluated conversation | Whether the production agent behaved correctly in dialogue | Instruction following, professionalism | | Acoustic | Raw signal quality of the audio | Jitter, shimmer, pitch variance | | AI voice quality | Perceived voice naturalness and consistency | MOS style scores, consistency signals | | Custom | Anything specific to your product | , , , , | Custom metrics are the escape hatch: when a business rule matters to you and to nobody else — \"did the production agent quote the correct policy number?\" — define it as a custom metric with the return type that fits, and it is scored alongside the built ins. See for full configuration. Configure an evaluator What you configure Metric selection and enablement Suite level run behavior Inbound or outbound execution mode Recommended flow 1. Enable metrics that match your quality goals. 2. Group production agent/persona/scenario combinations into . 3. Run and inspect evaluator results. Keep the enabled metric set stable between comparison runs. Adding or removing a metric changes the score card shape, which makes before/after runs harder to read. See also: for the full evaluation lifecycle. How to create an evaluator suite 1. Open under Evaluations . 2. Click Create Suite in the top right. 3. Select production agent and persona. 4. Select one or more scenarios. 5. Choose the number of metrics for success criteria. 6. Click Review . 7. Enter suite name and default run count. How to run evaluations 1. Open under Evaluations . 2. Under evaluator suites, find the suite you want to run. 3. Select the checkbox next to a suite and click Run . 4. Open Runs , set the number of runs, then click Queue Runs . 5. Track progress in Evaluation Results . Results appear in the Evaluation Results section once runs complete."
     },
     {
       "id": "(docs)/platform/metrics",
@@ -2382,7 +2999,7 @@
       "breadcrumbs": [
         "Platform"
       ],
-      "content": "Metrics Metrics in EfficientAI are the way to describe success criteria and the list of metrics you want to track while evaluating your voice agents. What metrics are Metrics are the scoring rules applied to completed runs. They define what \"good\" means for your agent, and let you compare changes in prompts, providers, and configurations with consistent criteria. EfficientAI supports four metric families: | Family | Measures | Examples | | | | | | LLM evaluated conversation | Whether the agent behaved correctly in dialogue | Instruction following, professionalism | | Acoustic | Raw signal quality of audio | Jitter, shimmer, pitch variance | | AI voice quality | Perceived naturalness and consistency | MOS style scores, consistency signals | | Custom | Product specific requirements | , , , , | Custom metrics are useful when a business rule matters to your workflow and should be scored on every run. Metric types There are two core parts in metrics: Single metric Categorisation labels Single metric Use a single metric when you want one direct score or pass/fail signal for a specific behavior. Categorisation labels Use categorisation labels when you want to break performance into structured buckets for easier analysis and reporting. Next: and"
+      "content": "Metrics Metrics in EfficientAI are the way to describe success criteria and the list of metrics you want to track while evaluating your production agents. What metrics are Metrics are the scoring rules applied to completed runs. They define what \"good\" means for your production agent, and let you compare changes in prompts, providers, and configurations with consistent criteria. EfficientAI supports four metric families: | Family | Measures | Examples | | | | | | LLM evaluated conversation | Whether the production agent behaved correctly in dialogue | Instruction following, professionalism | | Acoustic | Raw signal quality of audio | Jitter, shimmer, pitch variance | | AI voice quality | Perceived naturalness and consistency | MOS style scores, consistency signals | | Custom | Product specific requirements | , , , , | Custom metrics are useful when a business rule matters to your workflow and should be scored on every run. Metric types There are two core parts in metrics: Single metric Categorisation labels Single metric Use a single metric when you want one direct score or pass/fail signal for a specific behavior. Categorisation labels Use categorisation labels when you want to break performance into structured buckets for easier analysis and reporting. Next: and"
     },
     {
       "id": "(docs)/platform/observability",
@@ -2391,7 +3008,7 @@
       "breadcrumbs": [
         "Platform"
       ],
-      "content": "Observability EfficientAI observability spans pipeline traces , production calls , and usage tracking. Start here — pipeline timing, Calls hub, Playground, debugging — webhook ingest for production voice calls (Vapi, Retell, custom) — LLM, STT, and TTS consumption and cost estimates Technical reference for trace ingest: ."
+      "content": "Observability EfficientAI observability spans pipeline traces , production calls , and usage tracking. Start here — production calls and trace views in the Calls hub"
     },
     {
       "id": "(docs)/platform/persona",
@@ -2400,7 +3017,7 @@
       "breadcrumbs": [
         "Platform"
       ],
-      "content": "Persona What a persona is A persona is the simulated caller on the other end of the line. It combines caller behavior instructions with a concrete voice identity, so the agent under test hears a realistic and — crucially — repeatable caller on every run. A persona controls speaking style and intent, response timing and turn behavior, and the LLM settings used to drive the simulation. Pair it with a to say why this caller is calling. Why the voice mapping is pinned Every persona is bound to a specific provider voice rather than \"any female voice\": Audio characteristics change acoustic and voice quality scores. Pinning the voice means that when a score moves between runs, the cause is the change you made — a prompt revision, a model swap, an evaluator update — and not a different voice on the caller side. You can use built in provider voices or custom catalog voices from your organization. Configure a persona What you configure Persona profile and description Voice provider and voice mapping Simulation controls (temperature, delay, max turns, interruption behavior) Recommended flow 1. Create the persona profile. 2. Select the provider voice. 3. Tune behavior controls for realism. 4. Reuse the persona across . Reuse matters: a small, stable library of personas gives you a consistent baseline to compare against over months, instead of a new caller definition for every test. See also: for how personas combine with scenarios into runs. How to create a persona 1. Go to Simulations Personas . 2. Click Create Persona on the top right. Then complete: Persona name Target agent mapping (the persona is tied to a specific agent) Optional Generate agent prompt for a faster first draft Voice section Select the voice configuration for the persona. Example: Provider: ElevenLabs Model/voice: Rachel Gender: female If voice providers are not configured yet, see . TTS and behavior controls Tune TTS settings and behavior settings as needed. Recommended default is to keep these unchanged unless you have a clear reason to modify them."
+      "content": "Persona Personas in EAI are essentially the personality you give to EfficientAI test agents—the voice, tone, and pace of the caller. Why the voice mapping is pinned Every persona is bound to a specific provider voice rather than \"any female voice\": Audio characteristics change acoustic and voice quality scores. Pinning the voice means that when a score moves between runs, the cause is the change you made — a prompt revision, a model swap, an evaluator update — and not a different voice on the caller side. You can use built in provider voices or custom catalog voices from your organization. Configure a persona What you configure Persona profile and description Voice provider and voice mapping Simulation controls (temperature, delay, max turns, interruption behavior) Recommended flow 1. Create the persona profile. 2. Select the provider voice. 3. Tune behavior controls for realism. 4. Reuse the persona across . Reuse matters: a small, stable library of personas gives you a consistent baseline to compare against over months, instead of a new caller definition for every test. See also: for how personas combine with scenarios into runs. How to create a persona 1. Go to Simulations Personas . 2. Click Create Persona on the top right. Then complete: Persona name Target production agent mapping (the persona is tied to a specific production agent) Optional Generate agent prompt for a faster first draft Voice section Select the voice configuration for the persona. Example: Provider: ElevenLabs Model/voice: Rachel Gender: female If voice providers are not configured yet, see . TTS and behavior controls Tune TTS settings and behavior settings as needed. Recommended default is to keep these unchanged unless you have a clear reason to modify them."
     },
     {
       "id": "(docs)/platform/playground",
@@ -2409,7 +3026,16 @@
       "breadcrumbs": [
         "Platform"
       ],
-      "content": "Playground Agent Playground is a real time environment to validate connectivity before running larger simulated evaluations. What it does From one place, you can: Start live tests Monitor call/test status Inspect transcripts and recordings Compare test agent and voice agent behavior Test modes Voice AI Agent mode Uses external provider configuration and runs a live web call against your provider side agent. Supported providers commonly include Retell, Vapi, and ElevenLabs. Typical flow: 1. Create a web call with the selected agent. 2. Connect through provider session/client. 3. Store call recording metadata. 4. Poll provider call details (status, transcript, audio). 5. Create evaluator result and run metrics. Provider timing on these runs comes from the voice platform, not the Calls → Traces pipeline view. See . Test Agent mode Uses the internal EfficientAI voice path with your configured voice bundle. This is useful for controlled comparisons of STT, LLM, and TTS choices. When pipeline tracing is enabled for your deployment, Listen / Think / Speak appears on the Playground result → Call details → Pipeline . Prerequisites For external live web call testing: configured configured For richer playback/storage workflows, ensure storage is configured in . How to test in Agent Playground Agent Playground lets you test either the EfficientAI test agent or your own voice AI agent. Test the EfficientAI test agent Method 1: 1. Go to Simulations Agents . 2. Click Test Agent . 3. Start speaking with the EfficientAI test agent. Method 2: 1. Go to Playground Agent Playground . 2. Click Test Agent . 3. Start speaking with the EfficientAI test agent. Test your voice AI agent Method 1: 1. Go to Simulations Agents . 2. Click Voice Agent . 3. Start speaking with your voice AI agent. Method 2: 1. Go to Playground Agent Playground . 2. Click Voice Agent . 3. Start speaking with your voice AI agent."
+      "content": "Playground Agent Playground is a way to talk to either the EAI test agent or your production agent—to test the connection manually before simulated calls, so you can tweak a few things first. What it does From one place, you can: Start live tests Monitor call/test status Inspect transcripts and recordings Compare test agent and voice agent behavior Test modes Voice AI Agent mode Uses external provider configuration and runs a live web call against your production agent on the provider. Supported providers commonly include Retell, Vapi, and ElevenLabs. Typical flow: 1. Create a web call with the selected production agent. 2. Connect through provider session/client. 3. Store call recording metadata. 4. Poll provider call details (status, transcript, audio). 5. Create evaluator result and run metrics. Provider timing on these runs comes from the voice platform, not Pipeline trace rows in Observability → Calls . See . Test Agent mode Uses the internal EfficientAI voice path with your configured voice bundle. This is useful for controlled comparisons of STT, LLM, and TTS choices. When pipeline tracing is enabled for your deployment, Listen / Think / Speak appears on the Playground result → Call details → Pipeline . Prerequisites For external live web call testing: configured configured"
+    },
+    {
+      "id": "(docs)/platform/production-calls",
+      "url": "/docs/platform/production-calls/",
+      "title": "Production calls",
+      "breadcrumbs": [
+        "Platform"
+      ],
+      "content": "Production calls Send real customer calls to EfficientAI so they appear under Observability → Calls (transcript, metadata, evaluations). Create an API key under Settings → API keys in your workspace. The key goes in the webhook URL (no extra headers). Retell Configure in Retell Settings → Webhooks : Retell sends its own event payload; EfficientAI maps it automatically. Other providers (Vapi, custom backend, scripts) Use the generic webhook: Send a JSON body with call id, messages, and timestamps. See the for the schema. After ingest Open Observability → Calls , find the row, and run evaluations from the call detail view when needed. For per turn pipeline traces (Pipecat / OTLP), see ."
     },
     {
       "id": "(docs)/platform/prompts",
@@ -2418,7 +3044,7 @@
       "breadcrumbs": [
         "Platform"
       ],
-      "content": "Prompts Prompts in EfficientAI are reusable instructions you save and apply across agents and evaluations. Core workflows Create and edit Open Prompts Partials in the sidebar. Click New Prompt to create a prompt partial or agent prompt. Save updates to version your content over time. Search and organize Search by name or description. Add tags for filtering and discovery (for example: , , ). Preview Switch between Preview (rendered markdown) and Raw (source markdown) while reviewing content. Version history Each save creates a new version snapshot. | Action | Description | | | | | View versions | Browse version history with timestamps | | Compare | Compare current vs a historical version | | Revert | Restore an earlier version (creates a new latest version) | | Clone | Duplicate a prompt into a new prompt | AI assisted authoring Prompt tooling requires at least one configured AI provider. AI Generate: create a first draft from your objective, tone, and format. AI Improve: refine existing content while preserving intent. Both support provider/model selection, or auto detecting a default provider. Where prompts are used Saved prompts can be reused in: flows configuration Cross team workflows scoped to the current workspace Workspace scoping Prompts are scoped to the active workspace. Switching workspaces shows a different prompt library. For shared standards, clone prompts into each workspace where needed. How to use prompts 1. Go to Prompts Partials . 2. Click New Prompt . 3. Choose either Prompt Partial or Agent Prompt . Prompt Partial 1. Enter name. 2. Add description. 3. Add tags. 4. Write or paste content. 5. Optionally click Improve with AI . Agent Prompt 1. Enter name. 2. Add optional description. 3. Write or paste content. 4. Optionally click Improve with AI . 5. Click Create Prompt ."
+      "content": "Prompts Prompts are essentially the set of instructions you feed to the LLM. In EAI, you can save these prompts in various parts of the platform. Partials Partials are a repository to store and version prompts (i.e., GitHub for prompts). You can use them to store production, test agent, and TTS prompts for testing and visualizations. Core workflows Create and edit Open Prompts Partials in the sidebar. Click New Prompt to create a prompt partial or agent prompt. Save updates to version your content over time. Search and organize Search by name or description. Add tags for filtering and discovery (for example: , , ). Preview Switch between Preview (rendered markdown) and Raw (source markdown) while reviewing content. Version history Each save creates a new version snapshot. | Action | Description | | | | | View versions | Browse version history with timestamps | | Compare | Compare current vs a historical version | | Revert | Restore an earlier version (creates a new latest version) | | Clone | Duplicate a prompt into a new prompt | AI assisted authoring Prompt tooling requires at least one configured AI provider. AI Generate: create a first draft from your objective, tone, and format. AI Improve: refine existing content while preserving intent. Both support provider/model selection, or auto detecting a default provider. Where prompts are used Saved prompts can be reused in: flows configuration Cross team workflows scoped to the current workspace Workspace scoping Prompts are scoped to the active workspace. Switching workspaces shows a different prompt library. For shared standards, clone prompts into each workspace where needed. How to use prompts 1. Go to Prompts Partials . 2. Click New Prompt . 3. Choose either Prompt Partial or Agent Prompt . Prompt Partial 1. Enter name. 2. Add description. 3. Add tags. 4. Write or paste content. 5. Optionally click Improve with AI . Agent Prompt 1. Enter name. 2. Add description. 3. Add tags. 4. Write or paste content. 5. Optionally click Improve with AI ."
     },
     {
       "id": "(docs)/platform/scenario",
@@ -2427,7 +3053,7 @@
       "breadcrumbs": [
         "Platform"
       ],
-      "content": "Scenario What a scenario is A scenario defines the goal and context for a conversation test. Where a says who is calling, the scenario says why they are calling and what a good outcome looks like. The scenario feeds two places at once: it shapes the simulation prompt that drives the caller, and its gives the metric engine concrete expectations to validate against. That is what keeps scoring consistent across repeated runs while the conversation itself still flows naturally. Configure a scenario Creation paths Generate from agent prompt Generate from call data Create manually Scenario structure | Field | Description | | | | | | Scenario title. | | | Conversation intent, flow, and success expectation. | | | Structured key/value expectations for validation. | | | Optional linked agent for context and filtering. | Recommended flow 1. Write or generate scenario descriptions. 2. Add required success information where needed. 3. Link scenarios to target agents. 4. Use scenarios in . See also: for how scenarios expand into run combinations. How to create a scenario 1. Go to Simulations Scenarios . 2. Click Create Scenario on the top right. EfficientAI supports three creation paths: A) Generate from test agent 1. Select the target agent. 2. Choose how many scenarios to generate. 3. Select AI provider. 4. Select model. 5. Click Generate . B) Generate from calls This path is currently in beta. C) Generate manually 1. Enter scenario name. 2. Link the scenario to an agent. 3. Enter manual description or paste the agent prompt."
+      "content": "Scenario Scenarios in EAI are test cases created to help the EAI agent and persona test your production agent in different situations, see how it responds, and improve over time. They are used for synthetic testing. Configure a scenario Creation paths Generate from production agent prompt Generate from call data Create manually Scenario structure | Field | Description | | | | | | Scenario title. | | | Conversation intent, flow, and success expectation. | | | Structured key/value expectations for validation. | | | Optional linked production agent for context and filtering. | Recommended flow 1. Write or generate scenario descriptions. 2. Add required success information where needed. 3. Link scenarios to target agents. 4. Use scenarios in . See also: for how scenarios expand into run combinations. How to create a scenario 1. Go to Simulations Scenarios . 2. Click Create Scenario on the top right. EfficientAI supports three creation paths: A) Generate from test agent 1. Select the target production agent. 2. Choose how many scenarios to generate. 3. Select AI provider. 4. Select model. 5. Click Generate . B) Generate from calls This path is currently in beta. C) Generate manually 1. Enter scenario name. 2. Link the scenario to a production agent. 3. Enter manual description or paste the production agent prompt."
     },
     {
       "id": "(docs)/platform/setup",
@@ -2436,7 +3062,7 @@
       "breadcrumbs": [
         "Platform"
       ],
-      "content": "Setup Use this page to configure the foundational platform prerequisites before creating test assets. 1) BYOK and provider credentials Configure integrations for voice platforms, model providers, and telephony providers. See: At minimum, most teams configure: one voice platform integration (if using external agents), one or more AI model providers (LLM/STT/TTS), telephony credentials for phone call workflows. 2) Voice bundles The STT, LLM, and TTS pipeline A voice bundle is a pipeline built from three model layers: STT (Speech to Text): converts incoming audio to text. LLM (Language Model): generates the reasoning and response text. TTS (Text to Speech): converts the response text back to audio. Each layer is configurable, so you can hold the agent behavior constant and test it across different model and provider combinations — swapping only the STT provider, for example, and attributing the score change to that layer alone. Create a bundle Create voice bundles for controlled internal testing paths: STT + LLM + TTS bundles S2S (speech to speech) bundles, where enabled, which collapse the three layers into one model Bundles help you run stable, repeatable test agent evaluations even when external providers change behavior over time. 3) Cloud storage Set up object storage for recordings and audio assets: S3 and S3 compatible providers Google Cloud Storage Azure Blob Storage See: Use cloud storage when you need durable recording retention, larger media throughput, or integration with existing data infrastructure. 4) Authentication and enterprise SSO Choose auth providers for local or enterprise usage. See: For a full open source vs enterprise feature breakdown, see the . Setup checklist Integrations connected and verified Voice bundle created Storage configured Auth mode confirmed First agent ready for evaluation"
+      "content": "Setup Use this page to configure the foundational platform prerequisites before creating test assets. 1) BYOK and provider credentials Configure integrations for voice platforms, model providers, and telephony providers. See: At minimum, most teams configure: one voice platform integration (if using external agents), one or more AI model providers (LLM/STT/TTS), telephony credentials for phone call workflows. 2) Voice bundles Select the voice bundle you want for the EAI test agent: The STT, LLM, and TTS pipeline A voice bundle is a pipeline built from three model layers: STT (Speech to Text): converts incoming audio to text. LLM (Language Model): generates the reasoning and response text. TTS (Text to Speech): converts the response text back to audio. Each layer is configurable, so you can hold production agent behavior constant and test it across different model and provider combinations — swapping only the STT provider, for example, and attributing the score change to that layer alone. Create a bundle Create voice bundles for controlled internal testing paths: STT + LLM + TTS bundles S2S (speech to speech) bundles, where enabled, which collapse the three layers into one model Bundles help you run stable, repeatable test agent evaluations even when external providers change behavior over time. 3) Cloud storage Set up object storage for recordings and audio assets: S3 and S3 compatible providers Google Cloud Storage Azure Blob Storage See: Use cloud storage when you need durable recording retention, larger media throughput, or integration with existing data infrastructure. 4) Authentication and enterprise SSO Choose auth providers for local or enterprise usage. See: For a full open source vs enterprise feature breakdown, see the . Setup checklist Integrations connected and verified Voice bundle created Storage configured Auth mode confirmed First agent ready for evaluation"
     },
     {
       "id": "(docs)/platform/traces-and-logs",
@@ -2445,7 +3071,7 @@
       "breadcrumbs": [
         "Platform"
       ],
-      "content": "Traces and Logs EfficientAI Call Traces show how your voice agent behaved on each turn: Listen (STT), Think (LLM), and Speak (TTS), plus call level latency summaries ( p50 / p90 / p95 ). Use traces when you need to answer: “Was this call slow because of speech recognition, the model, or TTS?” Production call ingest (Vapi, Retell, custom webhooks) is documented in . In the app, Traces and Calls live under the same Calls sidebar entry, on different tabs. What you get During a traced call, EfficientAI: 1. Assigns a Call ID (six digit id shown as in the UI). 2. Collects pipeline timing from your agent integration. 3. Groups data into turns , computes percentiles, and shows a waterfall in the trace detail view. | Concept | Meaning | | | | | Trace | One conversation session (one Call ID) | | Turn | One user speak → agent reply cycle | | Listen / Think / Speak | STT, LLM, and TTS timing for that turn | | Response p50 / p90 / p95 | How fast replies were across the whole call | For definitions and examples of percentiles, see . Where to find traces Sidebar: Calls | Tab | What it lists | | | | | Traces | Pipeline traces from connected voice agents (for example Pipecat) and phone evaluation runs | | Calls | Production webhook calls (Vapi, Retell, custom) | <ScreenshotPlaceholder label=\"Calls hub — Traces tab (/screenshots/traces/calls hub traces tab.png)\" / Open a trace to see header metrics, the turn table, and the pipeline waterfall. <ScreenshotPlaceholder label=\"Trace detail — turn table and waterfall (/screenshots/traces/trace detail waterfall.png)\" / Playground and production calls | Run type | Where to view pipeline timing | | | | | Agent Playground → Test Agent | Playground result → Call details → Pipeline | | Agent Playground → Voice AI (Retell, Vapi, ElevenLabs) | Call recording detail — provider timing, not the Traces tab | | Deployed Pipecat agent (WebRTC or phone) | Calls → Traces (same workspace as your API key) | | Phone simulations / evaluations | Calls → Traces when pipeline tracing is enabled for the run | | Production webhook calls | Calls → Calls | Telephony carriers move audio only; pipeline timing comes from your agent setup and EfficientAI tracing, not from the carrier dashboard. Traces vs provider metrics | Source | EfficientAI pipeline percentiles? | | | | | Pipeline / OTLP traces | Yes — see | | Vapi, Retell, ElevenLabs (provider fields) | No — use the vendor’s definitions | If the UI shows Pipeline or OTLP , use our metrics guide. If it shows a provider name, treat values as vendor reported. Connect a Pipecat agent 1. Sign in and select the workspace where traces should appear. 2. Create an API key under Settings → API keys and note the workspace id. 3. Configure your Pipecat project using the setup guide (env vars and SDK hooks). 4. Run a call, then open Calls → Traces in that workspace and refresh after hang up. <ScreenshotPlaceholder label=\"Settings — API key and workspace (/screenshots/traces/api key workspace.png)\" / Step by step quickstart and copy paste examples: Logs and debugging EfficientAI is not a full centralized log platform. For debugging, use: | Surface | What you see | | | | | Evaluator results | Run status, scores, transcripts, and artifacts | | Call or trace detail | Turn timing, transcripts, and metadata | | Usage | LLM, STT, and TTS consumption — | Webhook ingest and evaluations on production calls: . <ScreenshotPlaceholder label=\"Evaluator result — transcript and scores (/screenshots/traces/evaluator result debug.png)\" / Go deeper | Guide | Topics | | | | | | UI map and metrics sources | | | p50 / p90 / p95 and Listen / Think / Speak | | | Sandbox quickstart and configuration | | | Ingest and storage (operators) | Self hosted deployments: trace related settings in ."
+      "content": "Traces and Logs EfficientAI Call Traces show how your production voice agent behaved on each turn: Listen (STT), Think (LLM), and Speak (TTS), plus call level latency summaries ( p50 / p90 / p95 ). Use traces when you need to answer: Was this call slow because of speech recognition, the model, or TTS? Your production agent sends OpenTelemetry spans to EfficientAI. We assign a six digit Call ID , group spans into turns , and show a waterfall in the trace detail view. Rows labeled Pipeline trace in Observability → Calls use this pipeline view. For webhook ingested production calls (Retell, Vapi, custom), see . View traces in the app 1. Open Observability → Calls in the workspace where the production agent runs. 2. Open a row with source Pipeline trace . 3. Use Trace , Waterfall , and Pipeline in the drawer. Connect a Pipecat production agent 1. Select the workspace where traces should appear. 2. Create an API key under Settings → API keys . 3. Configure your Pipecat project (see ). 4. Run a call, then refresh Observability → Calls after hang up."
     },
     {
       "id": "products/agents",
@@ -2457,13 +3083,22 @@
       "content": "This page moved Agent docs were split into concepts and configuration guides. Concept: Configuration:"
     },
     {
+      "id": "products/alerting-and-cron-coverage",
+      "url": "/docs/products/alerting-and-cron-coverage/",
+      "title": "Alerting & cron coverage",
+      "breadcrumbs": [
+        "Products"
+      ],
+      "content": "Alerting and cron coverage What org Alerts and Cron Jobs cover today, and what they do not. Org alerts (threshold rules) Evaluated every 5 minutes by Celery Beat ( ), per organization. Notifications: Slack webhook, email, PagerDuty routing keys. Optional lifecycle sync (IAM): ack/resolve with PagerDuty, Slack, and email when enabled. Data sources and metrics | Category | Source | Metrics | Notes | | | | | | | Synthetic evaluations | | call count, duration, error rate, success rate, latency, custom | Error/success = evaluator result status. Latency uses call duration , not turn latency. Custom = count of results, not a named rubric metric. | | Production calls | | call count, duration, error rate, success rate | Webhook only. Error/success from values. No latency. | | Production traces | | call count, duration, error rate, success rate, latency | ClickHouse (production only). Latency from trace latency columns. Skipped if ClickHouse is disabled. | Implemented extensions Silence / no traffic: enable Treat no call data as zero on the alert. Use with call count metrics (e.g. &lt; 1). Cron failures: data source Scheduled cron jobs , metric Failed cron jobs ( ), threshold e.g. . Counts active jobs with failed dispatch or failed last run. Not covered by org alert rules Billing, quotas, auth failures API or worker health, queue depth, stuck imports Webhook ingest errors (calls never stored → production rules see no data unless missing as zero is on) Missed cron runs with no failure status (schedule drift) LLM provider errors (unless reflected in eval/trace metrics you already alert on) Metric Studio scores on a chosen metric (custom does not bind to a metric id today) Suggested extension categories (future) 1. Volume — call count, explicit no data / silence 2. Reliability — error/success rates, cron failure signals 3. Performance — trace latency; rename or split eval “latency” from duration 4. Quality — threshold on a specific evaluator metric score 5. Platform — infra monitoring (Beat, Redis, workers); only “alert evaluator not running” might belong in product Recommended next product work: volume silence + cron job failure alerting (highest customer leverage). Cron jobs (org UI) Configurations → Cron Jobs creates jobs only: schedule synthetic evaluator runs for your org. Due jobs are picked up by Beat (~30s). Dispatch writes / on the job row. Failed evaluator runs do not open alert incidents. Presets: daily/weekly, twice monthly (1st & 15th), every 14 days, Run now , max runs ( = unlimited). Platform schedule (not on Cron Jobs page) System tasks run from Celery Beat (single replica). They are not editable in the Cron Jobs UI. | Task | Typical cadence | Purpose | | | | | | | every 5 min | org alert rules | | | ~30s | org evaluator schedules | | | ~2 min | usage aggregation | | | daily 06:00 UTC | FX rates | | | daily 03:00 UTC | retention | | | 30s | trace lifecycle | | | 15 min | S3 cleanup | | | hourly | only when ClickHouse is off | Failures on these tasks are for operations monitoring (logs/metrics), not org Alert history."
+    },
+    {
       "id": "products/alerting",
       "url": "/docs/products/alerting/",
       "title": "Alerting",
       "breadcrumbs": [
         "Products"
       ],
-      "content": "Alerting What is Alerting? Alerting lets you set up automatic notifications when something important happens with your voice AI agents. Instead of manually checking dashboards, you define rules — and EfficientAI will notify you via Slack , email , or both when those rules are triggered. Think of it as a smoke detector for your voice AI operations. You tell it what to watch (e.g., \"error rate is above 10%\"), and it will ring the alarm when something goes wrong. Quick Example \"If the average latency of my Customer Support Agent exceeds 3 seconds over the last 30 minutes , send a Slack notification to ops alerts.\" That's it — one alert rule, and you'll never miss a latency spike again. Key Concepts Alert An Alert is a monitoring rule. It defines: What to measure (metric + aggregation) When to fire (threshold + operator) How far back to look (time window) Who to notify (emails + webhooks) How often to notify (frequency / cooldown) Alert History Every time an alert's condition is met and fires, an Alert History record is created. This gives you a full audit trail of when alerts were triggered, what the value was, and whether notifications were sent. Setting Up an Alert Step 1: Navigate to Alerts From the sidebar, go to Alerting Alerts . You'll see a list of all configured alerts. Step 2: Create a New Alert Click Create Alert and fill in the following: Basic Information | Field | Required | Description | | | | | | Alert Name | Yes | A descriptive name, e.g., \"High Error Rate Production\" | | Description | No | Optional notes about what this alert monitors | Metric Condition This is the core of your alert — the rule that determines when it fires. | Field | Required | Description | | | | | | Metric | Yes | What to measure (see ) | | Aggregation | Yes | How to combine values over the time window (see ) | | Operator | Yes | The comparison operator ( , , , , , ) | | Threshold | Yes | The value to compare against | | Time Window | Yes | How many minutes of data to look back (e.g., = last 1 hour) | Example: over a window means: \"If the average latency across all calls in the last 30 minutes exceeds 3 seconds, fire the alert.\" Agent Selection Choose which agents this alert applies to: All Agents — monitors every agent in your organization (default) Specific Agents — select one or more agents to scope the alert Notification Settings | Field | Required | Description | | | | | | Notification Frequency | Yes | How often to re notify if the condition persists (see ) | | Email Recipients | No | One or more email addresses to receive alert emails | | Webhooks | No | One or more webhook URLs (e.g., Slack incoming webhooks) | You must configure at least one email or webhook for notifications to work. Step 3: Save Click Create Alert . Your alert is now Active and will be evaluated automatically. Available Metrics | Metric | Value | Description | | | | | | Number of Calls | | Total count of calls in the time window | | Call Duration | | Duration of calls (in seconds) | | Error Rate | | Percentage of calls that resulted in errors | | Success Rate | | Percentage of calls that completed successfully | | Latency | | Response latency of the voice AI agent | | Custom | | Custom metric (for advanced use cases) | Aggregations Aggregations determine how metric values are combined over the time window: | Aggregation | Value | Description | | | | | | Sum | | Total sum of all values | | Average | | Arithmetic mean of all values | | Count | | Number of data points | | Minimum | | Lowest value in the window | | Maximum | | Highest value in the window | Operators | Operator | Description | | | | | | Greater than | | | Less than | | | Greater than or equal to | | | Less than or equal to | | | Equal to | | | Not equal to | Notification Channels Slack Webhooks EfficientAI sends rich Slack messages using formatting. Each notification includes: Alert name and severity The triggered metric value vs. the threshold Timestamp and agent scope To set up a Slack webhook: 1. Go t"
+      "content": "Alerting What is Alerting? Alerting lets you set up automatic notifications when something important happens with your voice AI agents. Instead of manually checking dashboards, you define rules — and EfficientAI will notify you via Slack , email , or both when those rules are triggered. Think of it as a smoke detector for your voice AI operations. You tell it what to watch (e.g., \"error rate is above 10%\"), and it will ring the alarm when something goes wrong. Quick Example \"If the average latency of my Customer Support Agent exceeds 3 seconds over the last 30 minutes , send a Slack notification to ops alerts.\" That's it — one alert rule, and you'll never miss a latency spike again. Key Concepts Alert An Alert is a monitoring rule. It defines: What to measure (metric + aggregation) When to fire (threshold + operator) How far back to look (time window) Who to notify (emails + webhooks) How often to notify (frequency / cooldown) Alert History Each incident (one breach cycle) gets an Alert History record when the metric crosses from OK → ALARM. While the condition stays true, the same incident is updated (latest value) — you do not get a new row every five minutes. When the metric returns to OK, the incident is auto resolved after two consecutive OK evaluations (~10 minutes with the default 5 minute schedule), so a single borderline reading does not close and immediately re open the incident (which would send duplicate Slack/PagerDuty messages). A new breach after recovery opens a new incident. Setting Up an Alert Step 1: Navigate to Alerts From the sidebar, go to Alerting Alerts . You'll see a list of all configured alerts. Step 2: Create a New Alert Click Create Alert and fill in the following: Basic Information | Field | Required | Description | | | | | | Alert Name | Yes | A descriptive name, e.g., \"High Error Rate Production\" | | Description | No | Optional notes about what this alert monitors | Metric Condition This is the core of your alert — the rule that determines when it fires. | Field | Required | Description | | | | | | Metric | Yes | What to measure (see ) | | Aggregation | Yes | How to combine values over the time window (see ) | | Operator | Yes | The comparison operator ( , , , , , ) | | Threshold | Yes | The value to compare against | | Time Window | Yes | How many minutes of data to look back (e.g., = last 1 hour) | Example: over a window means: \"If the average latency across all calls in the last 30 minutes exceeds 3 seconds, fire the alert.\" Agent Selection Choose which agents this alert applies to: All Agents — monitors every agent in your organization (default) Specific Agents — select one or more agents to scope the alert Notification Settings | Field | Required | Description | | | | | | Notification Frequency | Yes | How often to re notify if the condition persists (see ) | | Email Recipients | No | One or more email addresses to receive alert emails | | Webhooks | No | One or more webhook URLs (e.g., Slack incoming webhooks) | You must configure at least one notification channel (email, Slack webhook, or PagerDuty routing key). Data source Choose where metrics are computed: | Source | Description | | | | | Synthetic evaluations | rows from playground / cron evaluator runs (default) | | Production calls | Webhook (telephony production feed) | | Production traces | ClickHouse excluding synthetic eval traces ( is null) | Step 3: Save Click Create Alert . Your alert is now Active and will be evaluated automatically. Available Metrics | Metric | Value | Description | | | | | | Number of Calls | | Total count of calls in the time window | | Call Duration | | Duration of calls (in seconds) | | Error Rate | | Percentage of calls that resulted in errors | | Success Rate | | Percentage of calls that completed successfully | | Latency | | Traces: response latency from ClickHouse. Evaluations: same as call duration (seconds), not turn latency. | | Custom | | Evaluations: count of results in the window. Production ca"
     },
     {
       "id": "products/call-imports",
@@ -2472,7 +3107,7 @@
       "breadcrumbs": [
         "Products"
       ],
-      "content": "Call Imports Call Imports lets you bulk import production call recordings via CSV and run batch evaluations on them. Enterprise feature — requires in your . At a glance Upload CSV datasets and optional audio files Map columns with reusable schemas Run metrics and insights across imported production calls Contact the EfficientAI team for a license. Sharded evaluation pipeline (ops) If evaluation runs stall after recordings import (rows show import but no diarization/scoring): 1. Restart API and after deploying fixes. 2. Retry evaluation from the UI (use Overwrite existing transcripts if diarization previously failed). 3. Or clear stale dispatch locks on shard DBs: Abort and force fail run on the queue (before on ) so they are not blocked behind large scoring backlogs. When running locally via or , the imports worker must consume . If is missing, Run Evaluation will enqueue materialize tasks that never run and recording imports will not start. Database sharding (enterprise scale) For large batches (10k+ rows), call import row data can be spread across multiple PostgreSQL data shards with a catalog database for metadata and routing. See for the full system design, configuration, and scaling guide."
+      "content": "Call Imports Call Imports lets you bulk import production call recordings via CSV and run batch evaluations on them. Enterprise feature — requires in your . At a glance Upload CSV datasets and optional audio files Map columns with reusable schemas Run metrics and insights across imported production calls Contact the EfficientAI team for a license. Sharded evaluation pipeline (ops) If evaluation runs stall after recordings import (rows show import but no diarization/scoring): 1. Restart API and after deploying fixes. 2. Retry evaluation from the UI (use Overwrite existing transcripts if diarization previously failed). 3. Or clear stale dispatch locks on shard DBs: Abort and force fail run on the queue (before on ) so they are not blocked behind large scoring backlogs. When running locally via or , the imports worker must consume . If is missing, Run Evaluation will enqueue materialize tasks that never run and recording imports will not start. Presigned uploads and S3 CORS CSV/XLSX staging and manual audio uploads PUT files from the browser straight to object storage (presigned URL). Your S3 bucket (or R2/MinIO equivalent) must allow CORS from the app origin ( , production URL, etc.). API alone does not fix this. Example AWS CLI: — see comments in under . Database sharding (enterprise scale) For large batches (10k+ rows), call import row data can be spread across multiple PostgreSQL data shards with a catalog database for metadata and routing. See for the full system design, configuration, and scaling guide."
     },
     {
       "id": "products/evaluators",
@@ -2490,7 +3125,7 @@
       "breadcrumbs": [
         "Products"
       ],
-      "content": "Metrics Studio Metrics Studio lets you experiment with metrics against ad hoc call sources. Metrics Studio is a sub tab under Metrics → Studio . Use it to: 1. Select enabled metrics for the active workspace, or draft metrics you are iterating on 2. Pick call sources from call imports, playground/observability recordings, or simulated evaluator results 3. Run ad hoc evaluations and inspect per metric scores 4. Promote draft metrics to production when satisfied The Active tab lists only metrics that are enabled in your current workspace. Disabled metrics stay on the Manage tab until you turn them on. Draft metrics stay hidden from Call Import evaluations and the Manage tab until promoted."
+      "content": "Metrics Studio Metrics Studio lets you experiment with metrics against ad hoc call sources. Metrics Studio is under Metrics → Studio . The Studio page has two areas: Setup — start a new evaluation with New evaluation (guided wizard). Results — browse past Studio runs and open run detail for scores, audio, and transcripts. New evaluation wizard The wizard walks through three steps in a full screen modal: 1. Calls — choose call import rows (search by conversation ID or row UUID), playground / observability recordings, or simulated evaluator results. Use Select all matching on import rows to include every row that matches your search. 2. Metrics — select Active (enabled) metrics or Draft metrics you are iterating on. You can create a draft metric inline and promote drafts when ready. 3. LLM & run — optional run name, transcript source (diarised or production CSV), and evaluation model. Leave the model blank to use your organization default; choose a credential to pin gateway routing. Then Run evaluation . After a run starts, you land on run detail. Back to Studio results returns to the Results tab. The Active metrics list includes only metrics enabled in your current workspace. Disabled metrics stay on the Manage tab until you turn them on. Draft metrics stay hidden from Call Import evaluations and the Manage tab until promoted."
     },
     {
       "id": "products/metrics",
@@ -2533,7 +3168,7 @@
       "breadcrumbs": [
         "Reference"
       ],
-      "content": "CLI Commands Start Application and Worker Together (Recommended) Note : This is the recommended way to run EfficientAI. It starts both the API server and Celery worker in a single command. Press to stop both services. Start Application Only Start Worker Only Note : The worker is required for processing background tasks (transcription, evaluation, etc.). If you use , the worker starts automatically. Only use this command if you need to run the worker separately. Development Mode Generate Config File Database Migrations Note : Migrations run automatically on application startup. You only need to run them manually if you want to apply migrations before starting the server. Usage pricing Manage model pricing rates and backfill stored usage costs on rollups. Requires , , and the default (or ). After migrations or catalog changes: Flush / Usage UI tuning — set in (see ): | Variable | Default | Purpose | | | | | | | | Buckets per DB transaction | | | | Batches per flush tick (≤ 15,000 buckets/run) | | | | Celery Beat flush interval (~2 min lag vs Redis) | | | | Per org flush lock TTL | | | | Redis cache TTL for usage summary/breakdown/filters | | | | Evaluator cron dispatcher tick (default worker) | The Usage UI reads Postgres only (summary/breakdown/filters). Redis counters flush on the Celery Beat schedule (~2 min eventual consistency). If Redis backlog grows, lower or raise . See for the end user guide."
+      "content": "CLI Commands Start Application and Worker Together (Recommended) Note : This is the recommended way to run EfficientAI. It starts both the API server and Celery worker in a single command. Press to stop both services. Start Application Only Start Worker Only Note : The worker is required for processing background tasks (transcription, evaluation, etc.). If you use , the worker starts automatically. Only use this command if you need to run the worker separately. Development Mode Generate Config File Database Migrations Note : Migrations run automatically on application startup. You only need to run them manually if you want to apply migrations before starting the server. Usage pricing Manage model pricing rates and backfill stored usage costs on rollups. Requires , , and the default (or ). After migrations or catalog changes: Flush / Usage UI tuning — set in (see ): | Variable | Default | Purpose | | | | | | | | Buckets per DB transaction | | | | Batches per flush tick (≤ 15,000 buckets/run) | | | | Celery Beat flush interval (~2 min lag vs Redis) | | | | Per org flush lock TTL | | | | Redis cache TTL for usage summary/breakdown/filters | | | | Evaluator cron dispatcher tick (default worker) | The Usage UI reads Postgres only (summary/breakdown/filters). Redis counters flush on the Celery Beat schedule (~2 min eventual consistency). If Redis backlog grows, lower or raise . See Usage in the product sidebar for consumption and cost views."
     },
     {
       "id": "reference/configuration",
@@ -2543,6 +3178,58 @@
         "Reference"
       ],
       "content": "Configuration EfficientAI reads configuration from (in order of precedence): 1. — primary source of truth for both CLI and Docker runs. 2. file / environment variables — good for secrets you don't want in version control. Anything defined here overrides the YAML defaults. 3. Process env set by your orchestrator ( , Kubernetes, etc.). Generate a starter file with: YAML configuration ( ) Tip Keep , database credentials, S3/GCS credentials, and the license JWT out of version control . Put them in or your secret manager of choice and reference them from there. Environment variables ( ) Anything in can also be set via environment variables — handy for Docker Compose, Kubernetes, and CI. A minimal : Reference — authentication fields | YAML path | Env var | Default | Description | | | | | | | | | | Ordered list of enabled providers. | | | | | Bearer token lifetime for password logins. | | | | | Whether is public. | | | | — | Your IdP's OIDC issuer URL. | | | | — | Expected claim on incoming tokens. | | | | — | SPA client id registered in your IdP. | | | | (derived) | Optional override; normally discovered automatically. | | | | — | Fallback org for first time SSO users. | | | | — | Dotted path into the JWT to locate the org name. | | | | — | Enterprise license JWT (unlocks and other gated features). | See the for the full deployment recipes and per IdP cookbook."
+    },
+    {
+      "id": "sdk/index",
+      "url": "/docs/sdk/",
+      "title": "Python SDK",
+      "breadcrumbs": [],
+      "content": "Python SDK Send traces from your agent to EfficientAI. Each call appears under Observability → Calls . Before you start | Step | Action | | | | | 1 | Open the workspace that should receive traces | | 2 | Settings → API keys — create a key | | 3 | Copy the workspace ID with the key | Install Python 3.9 or newer. The extra exports OpenTelemetry spans. Until the package is on PyPI: Configure Set , , and . Use a in the working directory or export in the shell—the client loads once and does not override existing variables. <MdxDetails title=\"Base URL, TLS, and OTLP\" defaults to when omitted. Use the URL your agent can reach: on the public internet or behind TLS termination; on a private VPC or LAN is fine when TLS ends at a load balancer or you run without TLS inside the network. Span ingest uses the same scheme as the base URL ( ). Override with if needed. If the base URL is but the platform handshake returns an OTLP hint, the client keeps HTTPS so the API key is not sent in plain HTTP. Send the API key only to the host in . Avoid HTTP client debug logging ( , , and similar) in production—it can print request headers. </MdxDetails Optional: download a filled in block from your deployment: Check the key Choose your path Matches the SDK sidebar: Guides first, then Frameworks . | Goal | Page | | | | | Custom voice or chat (you create spans) | | | Pipecat | | | LiveKit Agents worker | | | Trace on the same Call ID as a simulation | | | Fail CI when a suite score is low | | | Retell, Vapi, telephony, and other hosted stacks | | Environment variables | Variable | Purpose | | | | | | Origin your agent can reach (default ) | | | API key from Settings → API keys | | | Workspace that receives the traces | | | Override span ingest (default ) |"
+    },
+    {
+      "id": "sdk/ci",
+      "url": "/docs/sdk/ci/",
+      "title": "Run simulations in CI",
+      "breadcrumbs": [
+        "Sdk"
+      ],
+      "content": "Run simulations in CI Run a suite from code or GitHub Actions. The job fails when the pass rate is below your threshold. Install and env: . | API key type | Needs | | | | | Org admin or non user key | Can run suites and read results | | Member scoped key | Role grants and | From code polls each evaluator result until it is completed or failed. is the share of results that : status plus an explicit pass from , , or . is false while any result is still queued, any result failed, or the pass rate is under 0.8. To run one agent against chosen scenarios and personas instead of a suite: is true only when the run status is and is at least the run's . CLI | Exit code | Meaning | | | | | 0 | Pass rate is at least , and no result errored | | 1 | The suite finished below the threshold, or a result errored | | 2 | Bad arguments, or the API call failed | Optional flags: (omit it to use the suite's saved count), , , (default 1800 seconds), (default 2 seconds). GitHub Actions Copy into . Store these repository secrets: | Secret | Value | | | | | | Your EfficientAI deployment, with no trailing path | | | API key that can run suites in the workspace | | | Workspace id | | | Suite to run | The workflow installs the SDK and runs: The job fails when the command exits or ."
+    },
+    {
+      "id": "sdk/livekit",
+      "url": "/docs/sdk/livekit/",
+      "title": "LiveKit",
+      "breadcrumbs": [
+        "Sdk"
+      ],
+      "content": "LiveKit LiveKit Agents export conversation spans when tracing is on. The SDK opens one trace per job, tags spans with a Call ID , and sends them to Observability → Calls . Keys and env: . Set up the SDK | Item | Value | | | | | LiveKit | Your existing LiveKit Agents install | | | , , | Wire your worker | Step | Action | | | | | 1 | once per worker process | | 2 | before | | Option | When | | | | | | You already called at worker startup | | Handshake in metadata | Picked up automatically from | Do not set a Call ID in unless metadata supplies it for a test job. Verify | Step | Action | | | | | 1 | Run the worker and join a room | | 2 | Talk briefly, then end the session | | 3 | Observability → Calls → refresh → open the new row | Common issues | Problem | What to check | | | | | No rows in Calls | API key and workspace match the UI; refresh after the room ends | | Spans missing | LiveKit tracing off, or work outside | | Wrong Call ID on a test call | — metadata or / | No native LiveKit spans? Use and instrument turns manually."
+    },
+    {
+      "id": "sdk/pipecat",
+      "url": "/docs/sdk/pipecat/",
+      "title": "Pipecat",
+      "breadcrumbs": [
+        "Sdk"
+      ],
+      "content": "Pipecat Pipecat emits STT, LLM, and TTS spans when tracing is on. The SDK opens one trace per call, tags those spans with a Call ID , and exports to Observability → Calls . Keys and env: . Set up the SDK | Item | Value | | | | | Pipecat | Your existing install (e.g. ) | | | , , | Wire your | Step | Action | | | | | 1 | once at startup | | 2 | per call | | 3 | or | Do not set a Call ID in . is when tracing is off—the pipeline still runs. Verify | Step | Action | | | | | 1 | | | 2 | Short WebRTC call from the Pipecat client, then hang up | | 3 | Observability → Calls → refresh → open the new row | Common issues | Problem | What to check | | | | | No rows in Calls | API key and workspace match the UI; refresh after hang up | | Bot runs but no trace | installed; env vars set | | Wrong transport in UI | or explicit |"
+    },
+    {
+      "id": "sdk/simulations",
+      "url": "/docs/sdk/simulations/",
+      "title": "Link traces to a simulation",
+      "breadcrumbs": [
+        "Sdk"
+      ],
+      "content": "Link traces to a simulation Use this when EfficientAI places the test call, not when you self initiate a dev call. | Situation | What to do | | | | | EfficientAI simulation / eval | Use the Call ID EfficientAI sends (this page) | | You run the bot locally | , , or | A simulation already has a Call ID. Pass it into the trace session so spans land on the same row in Results and Observability → Calls . A bare mints a new ID and will not link. Instrument the call the same way as . Only the session opener changes. Correlation by transport | How EfficientAI reaches your agent | What you receive | SDK entry | | | | | | HTTP API | , | or | | WebSocket | on connect; optional first when enabled | or | | Web call (Retell, Vapi, ElevenLabs) | Handshake in web call metadata | | | Phone (Vobiz, Plivo) | SIP headers on the outbound leg | | | Self hosted Pipecat | Same as WebSocket / handshake | Open with or ; keep on the pipeline | | LiveKit job | Handshake in when present | or / on | HTTP API WebSocket or web call Optional handshake message: Omit for voice web calls. Phone Confirm linkage | Where | What to match | | | | | Your agent | Header, handshake, SIP field, or job metadata | | Results | Same Call ID on the simulation row | | Observability → Calls | Same Call ID (filter Chat vs Voice as needed) | Not linked automatically These still get transcripts in Results , but EfficientAI does not send a Call ID unless you already pass one in: | Case | | | | Chat on hosted platforms (Retell, Vapi, ElevenLabs, Smallest text APIs) | | WhatsApp or SMS | | Phone simulations via Exotel outbound | Spans need ClickHouse on the deployment; otherwise ingest fails and Calls stays empty even when the simulation transcript is fine."
+    },
+    {
+      "id": "sdk/tracing",
+      "url": "/docs/sdk/tracing/",
+      "title": "Trace a call",
+      "breadcrumbs": [
+        "Sdk"
+      ],
+      "content": "Trace a call Install and verify your key on the page. Use this guide when you emit spans (no Pipecat/LiveKit helper). For framework bots, start on the matching page instead: | Stack | Page | | | | | Pipecat | | | LiveKit Agents | | | Custom (this page) | Manual + turn helpers | Wrap each conversation in a trace session. It opens a trace, tags spans with a six digit Call ID , then flushes and closes when the block ends. Samples use ; synchronous code uses with a plain . Voice | Detail | Behavior | | | | | | Time to first byte/token (seconds); shown on Calls when set | | UI label | Voice + transport (WebSocket, Web call, or Phone) | Chat Record the sent reply with if the model output changes before send. UI label: Chat ( HTTP API or WebSocket ). OpenTelemetry already enabled | Step | Code | | | | | Once at startup | | | Other threads during a call | | When tracing cannot connect | Symptom | Behavior | | | | | EfficientAI unreachable | Call continues; is ; span helpers no op | | Fail fast (tests) | | One process can run many concurrent sessions; spans follow the current asyncio task."
     }
   ]
 }

@@ -33,7 +33,12 @@ export function CopyPageMarkdown({ mdPath, markdown }: Props) {
   if (!markdown && !mdPath) return null;
 
   return (
-    <button type="button" className="docs-action-link" onClick={handleCopy}>
+    <button
+      type="button"
+      className="docs-action-link cursor-pointer"
+      style={{ cursor: 'pointer' }}
+      onClick={handleCopy}
+    >
       {status === 'loading'
         ? 'Copying...'
         : status === 'copied'
