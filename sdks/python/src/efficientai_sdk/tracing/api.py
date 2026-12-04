@@ -584,8 +584,11 @@ class _TraceResourceBase:
         if not call.enabled:
             return
         config = self._client._config
+        otlp_path = config.api_path("observability/traces")
         ok = otel.ensure_export_pipeline(
-            endpoint=resolve_otlp_endpoint(endpoint_hint, api_base_url=config.base_url),
+            endpoint=resolve_otlp_endpoint(
+                endpoint_hint, api_base_url=config.base_url, otlp_path=otlp_path
+            ),
             api_key=config.api_key,
             workspace_id=call.workspace_id or config.workspace_id,
             service_name=self.service_name,
@@ -605,7 +608,10 @@ class _TraceResourceBase:
         """
         config = self._client._config
         return otel.ensure_export_pipeline(
-            endpoint=resolve_otlp_endpoint(api_base_url=config.base_url),
+            endpoint=resolve_otlp_endpoint(
+                api_base_url=config.base_url,
+                otlp_path=config.api_path("observability/traces"),
+            ),
             api_key=config.api_key,
             workspace_id=config.workspace_id,
             service_name=self.service_name,

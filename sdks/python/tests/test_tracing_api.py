@@ -352,6 +352,45 @@ async def test_activate_tags_work_in_other_threads(spans: InMemorySpanExporter) 
     assert attrs_of(span)["efficientai.call_short_id"] == "482931"
 
 
+def test_instrument_uses_client_api_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def _capture(**kwargs: Any) -> bool:
+        captured.update(kwargs)
+        return True
+
+    monkeypatch.setattr(otel, "ensure_export_pipeline", _capture)
+    monkeypatch.delenv("EFFICIENTAI_OTLP_ENDPOINT", raising=False)
+    client = EfficientAI(
+        api_key="key",
+        workspace_id="ws-1",
+        base_url="https://eai.example",
+        api_prefix="/api",
+    )
+    assert client.trace.instrument() is True
+    assert captured["endpoint"] == "https://eai.example/api/observability/traces"
+
+
+def test_resumed_session_exports_with_client_api_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def _capture(**kwargs: Any) -> bool:
+        captured.update(kwargs)
+        return True
+
+    monkeypatch.setattr(otel, "ensure_export_pipeline", _capture)
+    monkeypatch.delenv("EFFICIENTAI_OTLP_ENDPOINT", raising=False)
+    client = EfficientAI(
+        api_key="key",
+        workspace_id="ws-1",
+        base_url="https://eai.example",
+        api_prefix="/api",
+    )
+    with client.trace.session(call_short_id="123456"):
+        pass
+    assert captured["endpoint"] == "https://eai.example/api/observability/traces"
+
+
 # ---- pipecat ---------------------------------------------------------------
 
 
