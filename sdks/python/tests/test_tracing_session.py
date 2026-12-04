@@ -176,6 +176,32 @@ def test_otlp_endpoint_defaults_to_localhost() -> None:
     assert resolve_otlp_endpoint() == "http://localhost:8000/api/v1/observability/traces"
 
 
+def test_otlp_endpoint_uses_custom_api_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EFFICIENTAI_API_PREFIX", "/api")
+    monkeypatch.setenv("EFFICIENTAI_BASE_URL", "https://eai.example")
+    assert resolve_otlp_endpoint() == "https://eai.example/api/observability/traces"
+
+
+def test_otlp_endpoint_client_path_overrides_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EFFICIENTAI_API_PREFIX", "/api/v1")
+    assert (
+        resolve_otlp_endpoint(
+            api_base_url="https://eai.example",
+            otlp_path="/api/observability/traces",
+        )
+        == "https://eai.example/api/observability/traces"
+    )
+
+
+def test_otlp_endpoint_env_wins_over_custom_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("EFFICIENTAI_OTLP_ENDPOINT", "https://collector.test/v1/traces")
+    monkeypatch.setenv("EFFICIENTAI_API_PREFIX", "/api")
+    assert (
+        resolve_otlp_endpoint(otlp_path="/api/observability/traces")
+        == "https://collector.test/v1/traces"
+    )
+
+
 def test_otlp_endpoint_refuses_https_to_http_downgrade(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("EFFICIENTAI_BASE_URL", "https://eai.example")
     assert (

@@ -18,7 +18,14 @@ import os
 from typing import Any, Optional
 
 from efficientai_sdk._client import AsyncEfficientAI
-from efficientai_sdk._config import ENV_API_KEY, ENV_WORKSPACE_ID, resolve_config
+from efficientai_sdk._config import (
+    DEFAULT_API_PREFIX,
+    ENV_API_KEY,
+    ENV_API_PREFIX,
+    ENV_WORKSPACE_ID,
+    normalize_api_prefix,
+    resolve_config,
+)
 from efficientai_sdk._exceptions import (
     APIConnectionError,
     APIStatusError,
@@ -75,19 +82,31 @@ def _api_base_url(explicit: Optional[str] = None) -> str:
     return resolve_config(api_key="unused", base_url=explicit).base_url
 
 
+def _otlp_path(explicit: Optional[str] = None) -> str:
+    """Path appended to the API host. A client ``api_prefix`` overrides the default."""
+    if explicit and explicit.strip():
+        return "/" + explicit.strip().lstrip("/").rstrip("/")
+    prefix = normalize_api_prefix(_env(ENV_API_PREFIX) or DEFAULT_API_PREFIX)
+    return f"{prefix}/observability/traces"
+
+
 def resolve_otlp_endpoint(
-    server_hint: Optional[str] = None, *, api_base_url: Optional[str] = None
+    server_hint: Optional[str] = None,
+    *,
+    api_base_url: Optional[str] = None,
+    otlp_path: Optional[str] = None,
 ) -> str:
     """OTLP ingest URL to export to.
 
     ``EFFICIENTAI_OTLP_ENDPOINT`` wins. Otherwise the server's hint is used, unless it
     would downgrade an https deployment to http (common behind TLS-terminating proxies).
+    When neither is set, the path follows ``otlp_path`` or ``EFFICIENTAI_API_PREFIX``.
     """
     explicit = _env("EFFICIENTAI_OTLP_ENDPOINT")
     if explicit:
         return explicit.rstrip("/")
     base = _api_base_url(api_base_url)
-    canonical = f"{base}{DEFAULT_OTLP_PATH}"
+    canonical = f"{base}{_otlp_path(otlp_path)}"
     if not server_hint or not str(server_hint).strip():
         return canonical
     hint = str(server_hint).strip().rstrip("/")
