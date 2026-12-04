@@ -1623,13 +1623,16 @@ def compute_component_aggregates(
             "count": len(sut_values),
         }
     if turns:
+        inferred = infer_session_modality_from_turns(turns, transport=transport)
         stored = (existing_aggregates or {}).get("session_modality")
-        if stored in ("chat", "voice"):
-            agg["session_modality"] = stored
+        # A greeting LLM span on the SDK's default "custom" transport is stored as
+        # chat before STT or TTS arrives. Later voice stages must replace that.
+        # A call already proven to be voice is not downgraded by a later batch
+        # that no longer includes those stages.
+        if stored == "voice" and inferred == "chat":
+            agg["session_modality"] = "voice"
         else:
-            agg["session_modality"] = infer_session_modality_from_turns(
-                turns, transport=transport
-            )
+            agg["session_modality"] = inferred
     return agg
 
 

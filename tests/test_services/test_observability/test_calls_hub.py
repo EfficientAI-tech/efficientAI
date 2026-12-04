@@ -39,3 +39,27 @@ def test_infer_session_modality_from_turns():
     assert infer_session_modality_from_turns([{"llm_ttfb_ms": 120.0}], transport="webrtc") == "voice"
     assert infer_session_modality_from_turns([{"stt_ttfb_ms": 80.0}]) == "voice"
     assert infer_session_modality_from_turns([{"extra": {}}]) == "voice"
+
+
+def test_stored_chat_upgrades_when_voice_stages_arrive():
+    from app.services.synthetic_traces.otlp_mapper import compute_component_aggregates
+
+    greeting = compute_component_aggregates(
+        [{"llm_ttfb_ms": 120.0}],
+        transport="custom",
+    )
+    assert greeting["session_modality"] == "chat"
+
+    with_tts = compute_component_aggregates(
+        [{"llm_ttfb_ms": 120.0, "tts_ttfb_ms": 80.0}],
+        transport="custom",
+        existing_aggregates=greeting,
+    )
+    assert with_tts["session_modality"] == "voice"
+
+    kept = compute_component_aggregates(
+        [{"llm_ttfb_ms": 90.0}],
+        transport="custom",
+        existing_aggregates={"session_modality": "voice"},
+    )
+    assert kept["session_modality"] == "voice"
