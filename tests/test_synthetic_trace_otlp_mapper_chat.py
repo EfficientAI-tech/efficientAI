@@ -8,6 +8,7 @@ from app.services.synthetic_traces.otlp_mapper import (
     _is_chat_trace,
     annotate_spans_with_display_turn,
     derive_turns_from_spans,
+    merge_tier1_and_otel_turns,
 )
 
 MS = 1_000_000
@@ -152,6 +153,63 @@ def test_without_turn_spans_user_messages_split_turns_and_opener_is_kept():
         "User: Do you ship abroad?\nAssistant: Yes, to 40 countries.",
         "User: How long does it take?\nAssistant: Usually 5 to 7 days.",
     ]
+
+
+def test_tool_only_turn_is_kept():
+    turn = span("turn", 0, 800, **{"turn.number": 1, "efficientai.channel": "chat"})
+    tid = turn["span_id"]
+    spans = [
+        turn,
+        span(
+            "execute_tool lookup_order",
+            10,
+            400,
+            parent=tid,
+            op="execute_tool",
+            **{"gen_ai.tool.name": "lookup_order"},
+        ),
+    ]
+    turns = derive_turns_from_spans(spans)
+    assert len(turns) == 1
+    assert turns[0]["extra"]["tool_calls"][0]["name"] == "lookup_order"
+
+
+def test_span_derived_response_time_updates_when_more_spans_arrive():
+    stored = [
+        {
+            "turn_number": 1,
+            "sut_response_latency_ms": 400.0,
+            "extra": {"sut_derived_from_spans": True, "assistant_text": "partial"},
+        }
+    ]
+    fresh = [
+        {
+            "turn_number": 1,
+            "sut_response_latency_ms": 1500.0,
+            "extra": {"sut_derived_from_spans": True, "assistant_text": "final"},
+        }
+    ]
+    merged = merge_tier1_and_otel_turns(stored, fresh)
+    assert merged[0]["sut_response_latency_ms"] == 1500.0
+
+
+def test_measured_response_time_is_not_replaced():
+    stored = [
+        {
+            "turn_number": 1,
+            "sut_response_latency_ms": 900.0,
+            "extra": {"sut_measured_e2e": True},
+        }
+    ]
+    fresh = [
+        {
+            "turn_number": 1,
+            "sut_response_latency_ms": 1500.0,
+            "extra": {"sut_derived_from_spans": True},
+        }
+    ]
+    merged = merge_tier1_and_otel_turns(stored, fresh)
+    assert merged[0]["sut_response_latency_ms"] == 900.0
 
 
 def test_channel_attribute_marks_chat_even_without_user_message_spans():

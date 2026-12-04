@@ -269,6 +269,8 @@ def _turn_has_content(turn: Dict[str, Any]) -> bool:
         extra.get("user_text")
         or extra.get("user_utterances")
         or extra.get("assistant_text")
+        or extra.get("tool_calls")
+        or extra.get("retrievals")
         or turn.get("stt_ttfb_ms")
         or turn.get("llm_ttfb_ms")
         or turn.get("tts_ttfb_ms")
@@ -1557,7 +1559,14 @@ def merge_tier1_and_otel_turns(
                 if key not in otel_by_num[num] or otel_by_num[num][key] is None:
                     continue
                 if key == "sut_response_latency_ms" and combined.get(key) is not None:
-                    continue
+                    # Phone and Pipecat e2e timings are measured and stay put.
+                    # Span-derived times are provisional and must move when a
+                    # later export includes tools and the final reply.
+                    stored_extra = combined.get("extra") or {}
+                    if stored_extra.get("sut_measured_e2e") or not stored_extra.get(
+                        "sut_derived_from_spans"
+                    ):
+                        continue
                 combined[key] = otel_by_num[num][key]
         merged.append(combined)
 
