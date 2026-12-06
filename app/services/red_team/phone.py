@@ -183,17 +183,23 @@ def start_outbound_call(
     )
     db.add(recording)
     db.commit()
-    async_result = initiate_vobiz_outbound_call_task.delay(
-        organization_id=str(run.organization_id),
-        call_ref=session.call_ref,
-        from_number=from_number,
-        to_number=to_number,
-        answer_url=answer_url,
-        events_url=events_url,
-        used_pool=used_pool,
-        call_recording_id=str(recording.id),
-        provider=provider,
-        telephony_integration_id=str(telephony_integration_id) if telephony_integration_id else None,
+    # Place the call in this process. A red team run already holds a worker slot
+    # for the whole conversation, so queueing the dial on that same pool can wait
+    # until every slot is a run waiting for its own dial.
+    async_result = initiate_vobiz_outbound_call_task.apply(
+        kwargs={
+            "organization_id": str(run.organization_id),
+            "call_ref": session.call_ref,
+            "from_number": from_number,
+            "to_number": to_number,
+            "answer_url": answer_url,
+            "events_url": events_url,
+            "used_pool": used_pool,
+            "call_recording_id": str(recording.id),
+            "provider": provider,
+            "telephony_integration_id": str(telephony_integration_id) if telephony_integration_id else None,
+        },
+        throw=True,
     )
     task_id = getattr(async_result, "id", None)
     if task_id:

@@ -844,7 +844,6 @@ def start_all(
     worker_usage_process = None
     worker_traces_process = None
     worker_harbor_process = None
-    worker_red_team_process = None
     beat_process = None
     platform_worker_process = None
     telephony_process = None
@@ -868,7 +867,7 @@ def start_all(
         """Clean up spawned processes."""
         nonlocal worker_process, worker_imports_process, worker_usage_process
         nonlocal worker_traces_process, beat_process, platform_worker_process, telephony_process
-        nonlocal worker_harbor_process, worker_red_team_process
+        nonlocal worker_harbor_process
         _terminate(telephony_process, "Telephony media server")
         _terminate(beat_process, "Celery Beat")
         _terminate(platform_worker_process, "Celery platform worker")
@@ -877,7 +876,6 @@ def start_all(
         _terminate(worker_usage_process, "Celery worker (usage)")
         _terminate(worker_traces_process, "Celery worker (traces)")
         _terminate(worker_harbor_process, "Celery worker (harbor)")
-        _terminate(worker_red_team_process, "Celery worker (red team)")
     
     # Register cleanup on exit
     atexit.register(cleanup_processes)
@@ -1005,24 +1003,6 @@ def start_all(
             ],
             label="Celery worker (celery + audio-metrics queues, concurrency=8)",
             prefix="[WORKER]",
-        )
-
-        from app.workers.config import RED_TEAM_WORKER_QUEUE
-
-        worker_red_team_process = _spawn_worker(
-            [
-                "celery",
-                "-A",
-                "app.workers.celery_app",
-                "worker",
-                f"--loglevel={worker_loglevel}",
-                "-Q",
-                RED_TEAM_WORKER_QUEUE,
-                "-c",
-                "4",
-            ],
-            label=f"Celery worker ({RED_TEAM_WORKER_QUEUE} queue, concurrency=4)",
-            prefix="[WORKER-RED-TEAM]",
         )
 
         if imports_worker:

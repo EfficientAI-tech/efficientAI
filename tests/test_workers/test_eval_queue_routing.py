@@ -53,12 +53,12 @@ def test_diarization_queue_constant_distinct_from_imports():
     assert DIARIZATION_QUEUE != IMPORTS_QUEUE
 
 
-def test_outbound_dials_are_not_on_the_red_team_queue():
-    """Phone red-team runs wait on initiate_vobiz_outbound_call, so that task cannot share their pool."""
+def test_red_team_runs_use_the_default_worker_queue():
+    """start-all's default worker only consumes celery. A separate queue stays queued forever."""
     routes = celery_app.conf.task_routes
-    assert routes["run_red_team"]["queue"] == RED_TEAM_WORKER_QUEUE
+    assert RED_TEAM_WORKER_QUEUE == "celery"
+    assert routes["run_red_team"]["queue"] == "celery"
     assert routes["initiate_vobiz_outbound_call"]["queue"] == "celery"
-    assert RED_TEAM_WORKER_QUEUE != "celery"
 
 
 def test_manual_transcribe_bulk_enqueue_uses_diarization_queue(monkeypatch):
