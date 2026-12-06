@@ -217,6 +217,14 @@ body::before {
   margin-top: 0.7rem;
 }
 
+.sdk-python-command .text-sm.font-medium {
+  color: var(--color-fd-primary);
+}
+
+.sdk-python-command [data-state='active'] .text-sm.font-medium {
+  color: var(--color-fd-primary);
+}
+
 .docs-code-block {
   margin: 1rem 0 1.25rem;
   border: 1px solid color-mix(in oklab, var(--color-fd-border) 88%, transparent);
@@ -442,6 +450,12 @@ body::before {
 :where(button, [role='button'], a).docs-action-link:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-docs-warm) 45%, transparent);
+}
+
+#nd-page button.docs-action-link,
+#nd-page a.docs-action-link,
+#nd-toc a.docs-action-link {
+  cursor: pointer;
 }
 
 .docs-top-nav-tabs {

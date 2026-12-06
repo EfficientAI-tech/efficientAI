@@ -2,11 +2,12 @@
   "title": "Integrations",
   "pages": [
     "index",
+    "---Voice platforms---",
     "retell",
     "elevenlabs",
     "vapi",
     "smallest",
-    "pipecat",
+    "---Telephony---",
     "plivo",
     "twilio",
     "telnyx",

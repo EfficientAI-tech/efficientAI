@@ -1,9 +1,9 @@
 import httpx
 import pytest
 
-from efficientai.integrations.efficientai_traces.pipecat_upstream import (
+from efficientai_sdk.integrations.pipecat import setup_pipecat_worker_tracing
+from efficientai_sdk.tracing.session import (
     ensure_trace_session,
-    setup_pipecat_worker_tracing,
     trace_session_enabled,
 )
 

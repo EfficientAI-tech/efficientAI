@@ -14,8 +14,9 @@ function findRootFolder(tree: PageTree.Root, title: string): PageTree.Folder | u
   );
 }
 
-function routeMode(pathname: string): 'docs' | 'api' | 'enterprise' | 'changelog' | 'blog' {
+function routeMode(pathname: string): 'docs' | 'sdk' | 'api' | 'enterprise' | 'changelog' | 'blog' {
   if (pathname.startsWith('/docs/api-reference')) return 'api';
+  if (pathname.startsWith('/docs/sdk')) return 'sdk';
   if (pathname.startsWith('/docs/enterprise')) return 'enterprise';
   if (pathname.startsWith('/docs/changelog')) return 'changelog';
   if (pathname.startsWith('/docs/blog')) return 'blog';
@@ -24,12 +25,14 @@ function routeMode(pathname: string): 'docs' | 'api' | 'enterprise' | 'changelog
 
 function matchesModeUrl(url: string, mode: ReturnType<typeof routeMode>): boolean {
   if (mode === 'api') return url.startsWith('/docs/api-reference/');
+  if (mode === 'sdk') return url.startsWith('/docs/sdk/');
   if (mode === 'enterprise') return url.startsWith('/docs/enterprise/');
   if (mode === 'changelog') return url.startsWith('/docs/changelog/');
   if (mode === 'blog') return url.startsWith('/docs/blog/');
   return (
     url.startsWith('/docs/') &&
     !url.startsWith('/docs/api-reference/') &&
+    !url.startsWith('/docs/sdk/') &&
     !url.startsWith('/docs/enterprise/') &&
     !url.startsWith('/docs/changelog/') &&
     !url.startsWith('/docs/blog/')
@@ -61,11 +64,13 @@ function makeSidebarTree(tree: PageTree.Root, mode: ReturnType<typeof routeMode>
   const byName =
     mode === 'api'
       ? findRootFolder(tree, 'API Reference')
-      : mode === 'docs'
-        ? findRootFolder(tree, 'Docs')
-        : mode === 'changelog'
-          ? findRootFolder(tree, 'Changelog')
-          : findRootFolder(tree, 'Blogs');
+      : mode === 'sdk'
+        ? findRootFolder(tree, 'SDK')
+        : mode === 'docs'
+          ? findRootFolder(tree, 'Docs')
+          : mode === 'changelog'
+            ? findRootFolder(tree, 'Changelog')
+            : findRootFolder(tree, 'Blogs');
   if (byName) return { ...tree, children: byName.children };
 
   const filteredChildren = tree.children

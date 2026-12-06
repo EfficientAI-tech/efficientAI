@@ -1,0 +1,38 @@
+---
+title: v1.8.0
+description: Release notes for v1.8.0.
+---
+
+# v1.8.0
+
+Released Oct 23, 2026. [View on GitHub](https://github.com/EfficientAI-tech/efficientAI/releases/tag/v1.8.0).
+
+Primary pull request: [#142](https://github.com/EfficientAI-tech/efficientAI/pull/142) by [@TEJASNARAYANS](https://github.com/TEJASNARAYANS).
+
+## What changed
+
+Call-import evaluations no longer hammer the catalogue database while a run is in progress, and the call-import list shows progress from the latest evaluation.
+
+- The slice-to-shard map for an import is cached in each process. Redis stores only a counter for that import. After a rebalance commits, the counter is incremented before the old shard rows are deleted, so API and worker processes reload the new map instead of routing to rows that are gone.
+- Migration status is checked once per process while the schema is current. A pending migration still returns 503 and is rechecked.
+- Evaluation workers load only the small parent columns they need, and the hot-path counter update returns the new counts from the `UPDATE` instead of reloading the whole row.
+- Enabled metrics and active AI providers are reused for two minutes within a process.
+- Discovered labels and metrics are aggregated in Redis. Each completed row replaces its own contribution, a missed write marks the cache incomplete so the next read rebuilds it from the database, and the lock is renewed and released only by its owner. Retries copy the row ids and remaining scores before commit, then update Redis from those values.
+- The call-import list and evaluation detail page show the latest evaluation's status, transcript source, and completed, failed, and total rows.
+
+## Why
+
+On a 2 vCPU catalogue, an evaluation of about 13k calls was running `SELECT slice_id, shard_id FROM call_import_shard_slices` roughly 720,000 times, because each dispatch turn walked the same not-ready rows and looked up the slice map again for every one. Migration checks, wide evaluation-row reads, and per-call metric and discovery scans added further catalogue load. The slice map is a few dozen rows and does not change during a normal run, so those repeated reads were wasted. The cache has to stay correct across processes: a rebalance deletes the old shard copies, and a stale map would make the import look empty.
+
+## How to test
+
+- Run an evaluation of a few thousand calls across more than one workspace. The slice-registry query should run about once per import per process, not tens of times per call. Catalogue CPU should stay well below the previous saturation.
+- Rebalance one import's slices while API and worker processes are up. After the rebalance, row reads and new evaluation work should hit the destination shard. The source shard should no longer serve those rows.
+- With metric discovery on, score a row, then rescore it with a different discovered metric. Later prompts should show the new candidate and not the old one. Stop Redis during a completion and confirm the next discovery read rebuilds from the database.
+- Retry a large completed page, including a full retry. The retry should not issue one catalogue `SELECT` per row after commit.
+- Open the call-import list while an evaluation is running and confirm the progress counts match the latest evaluation.
+
+## Contributors
+
+- [@TEJASNARAYANS](https://github.com/TEJASNARAYANS)
+

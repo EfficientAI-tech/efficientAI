@@ -2,7 +2,7 @@
 
 Connect a **Pipecat voice agent on your computer** to EfficientAI. Traces show up under **Observability → Calls** (`/observability/calls`).
 
-Follow the quickstart below or the full guide: `docs/confluence-fumadocs-archive/monitoring/call-traces/04-pipecat-otlp-integration.md` · [public docs](https://docs.efficientai.cloud/docs/monitoring/call-traces/pipecat-integration/).
+Follow the quickstart below or the full guide: `docs/confluence-fumadocs-archive/monitoring/call-traces/04-pipecat-otlp-integration.md` · [public docs](https://docs.efficientai.cloud/docs/sdk/pipecat/).
 
 Pick **one** setup path below — **sandbox** (hosted) or **local** (you run the API). Do not point a sandbox workspace at `localhost` or vice versa.
 
@@ -26,10 +26,9 @@ Confluence copy: `docs/confluence-fumadocs-archive/monitoring/call-traces/04-pip
 | **`EFFICIENTAI_OTLP_ENDPOINT`** | Where spans are POSTed (`…/api/v1/observability/traces`) |
 | **`EFFICIENTAI_WORKSPACE_ID`** | UUID of the workspace shown in the UI header — traces are scoped here |
 | **`EFFICIENTAI_API_KEY`** | From **Settings → API keys** |
-| **`ensure_trace_session()`** | Opens a trace; EfficientAI assigns a six-digit **Call ID** |
-| **`setup_pipecat_worker_tracing()`** | Wires OTLP export + headers (`X-Workspace-Id`, Call ID) |
+| **`trace.session()`** | Opens a trace; EfficientAI assigns a six-digit **Call ID** |
+| **`task_kwargs(call)`** | Wires Pipecat tracing + EfficientAI span headers for that call |
 | **`enable_tracing=True`** | Pipecat emits STT / LLM / TTS spans |
-| **`close_trace_session()`** | Flushes spans and closes the trace on hang-up |
 
 Do **not** set `EFFICIENTAI_CALL_SHORT_ID` in `.env` — one Call ID per call, created at session start.
 
@@ -118,44 +117,30 @@ Same install and bot hooks as sandbox. UI: http://localhost:8000
 
 ---
 
-## Part 3 — Three hooks in `bot.py`
+## Part 3 — Wrap each call in `bot.py`
 
 **Imports (top of file):**
 
 ```python
 from dotenv import load_dotenv
-from efficientai.integrations.efficientai_traces import (
-    close_trace_session,
-    ensure_trace_session,
-    require_deployment_trace_env,
-    resolve_trace_transport,
-    setup_pipecat_worker_tracing,
-)
-load_dotenv(override=True)
-require_deployment_trace_env()
+from efficientai_sdk import AsyncEfficientAI
+from efficientai_sdk.integrations.pipecat import task_kwargs
+
+load_dotenv()
+efficientai = AsyncEfficientAI()
 ```
 
-**When a call starts / ends (inside `run_bot`):**
+**When a call runs (inside `run_bot`):**
 
 ```python
-trace_ctx = await ensure_trace_session(
-    transport=resolve_trace_transport(runner_args, transport),
-)
-tracing = setup_pipecat_worker_tracing(trace_ctx)
-
-worker = PipelineWorker(
-    pipeline,
-    enable_tracing=True,
-    additional_span_attributes=tracing["additional_span_attributes"],
-)
-
-@transport.event_handler("on_client_disconnected")
-async def on_client_disconnected(transport, client):
-    await worker.cancel()
-    await close_trace_session(trace_ctx)
+async with efficientai.trace.session(transport="webrtc") as call:
+    task = PipelineTask(pipeline, **task_kwargs(call))
+    await PipelineRunner().run(task)
 ```
 
-Full examples: `docs/examples/pipecat_multi_agent_webrtc_tracing.py`, `pipecat_multi_provider_webrtc_tracing.py`
+With **PipelineWorker**, pass the same kwargs from `task_kwargs(call)` to `enable_tracing` and `additional_span_attributes`. The trace session closes when the `async with` block ends (hang-up).
+
+See `sdks/python/examples/custom_agent_tracing.py` for a minimal custom agent, or [Pipecat](https://docs.efficientai.cloud/docs/sdk/pipecat/) in the docs.
 
 ---
 
@@ -175,4 +160,4 @@ Full examples: `docs/examples/pipecat_multi_agent_webrtc_tracing.py`, `pipecat_m
 
 ## Other transports
 
-WebSocket and phone use the same env vars and session API. See `docs/examples/pipecat_inbound_phone_tracing.py`.
+WebSocket and phone use the same env vars and session API. See the [Pipecat guide](/docs/sdk/pipecat/).

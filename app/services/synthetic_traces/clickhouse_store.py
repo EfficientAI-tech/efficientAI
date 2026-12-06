@@ -511,7 +511,7 @@ def list_traces(
             conditions.append("status = {status:String}")
             params["status"] = status
     if exclude_playground_websocket:
-        conditions.append("transport != 'websocket'")
+        conditions.append("(transport != 'websocket' OR evaluator_result_id IS NOT NULL)")
     where = " AND ".join(conditions)
     cols = ", ".join(_TRACE_COLUMNS)
 
@@ -673,8 +673,10 @@ def list_idle_open_traces(cutoff: datetime, limit: int = 200) -> List[TraceRecor
         SELECT {', '.join(_TRACE_COLUMNS)}
         FROM call_traces FINAL
         WHERE status = 'open'
-          AND last_span_at IS NOT NULL
-          AND last_span_at < {{cutoff:DateTime64(3)}}
+          AND (
+            (last_span_at IS NOT NULL AND last_span_at < {{cutoff:DateTime64(3)}})
+            OR (last_span_at IS NULL AND started_at < {{cutoff:DateTime64(3)}})
+          )
         ORDER BY last_span_at ASC
         LIMIT {limit}
         """,

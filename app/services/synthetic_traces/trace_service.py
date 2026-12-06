@@ -169,6 +169,26 @@ def enrich_trace_summaries(
                 turn_count = len(live_turns)
             elif trace.turns:
                 turn_count = len(trace.turns)
+        session_modality = None
+        transport = (trace.transport or "").lower()
+        if isinstance(trace.component_aggregates, dict):
+            stored = trace.component_aggregates.get("session_modality")
+            if stored in ("chat", "voice"):
+                session_modality = stored
+            elif any(
+                key in trace.component_aggregates
+                for key in ("stt_ttfb_ms", "tts_ttfb_ms", "s2s_ttfb_ms")
+            ):
+                session_modality = "voice"
+            elif trace.component_aggregates.get("llm_ttfb_ms"):
+                if transport in ("phone", "webrtc", "sip"):
+                    session_modality = "voice"
+                elif transport == "custom":
+                    session_modality = "chat"
+                elif transport == "websocket" and trace.component_aggregates.get("session_modality") == "chat":
+                    session_modality = "chat"
+        if session_modality is None and transport in ("phone", "webrtc", "sip"):
+            session_modality = "voice"
         base = {
             "id": trace.id,
             "evaluator_result_id": trace.evaluator_result_id,
@@ -176,6 +196,7 @@ def enrich_trace_summaries(
             "call_short_id": trace.call_short_id,
             "environment": trace.environment,
             "transport": trace.transport,
+            **({"session_modality": session_modality} if session_modality else {}),
             "tier": trace.tier,
             "status": trace.status,
             "started_at": trace.started_at,
@@ -344,6 +365,12 @@ def open_trace_for_call_recording(
         return None
 
 
+def _session_modality_for_transport(transport: str) -> Optional[str]:
+    if transport in ("phone", "webrtc", "sip"):
+        return "voice"
+    return None
+
+
 def open_trace_session(
     db: Session,
     *,
@@ -399,7 +426,7 @@ def open_trace_session(
             scenario_id = result.scenario_id
             evaluator_id = result.evaluator_id
 
-    return open_trace(
+    trace = open_trace(
         db,
         organization_id=organization_id,
         workspace_id=workspace_id,
@@ -413,6 +440,12 @@ def open_trace_session(
         provider_platform=provider_platform,
         tier="component",
     )
+    modality = _session_modality_for_transport(transport)
+    if modality and not (trace.component_aggregates or {}).get("session_modality"):
+        trace.component_aggregates = {**(trace.component_aggregates or {}), "session_modality": modality}
+        db.commit()
+        db.refresh(trace)
+    return trace
 
 
 def _sync_trace_from_otel_spans(db: Session, trace: SyntheticCallTrace) -> None:
@@ -461,10 +494,41 @@ def _sync_trace_from_otel_spans(db: Session, trace: SyntheticCallTrace) -> None:
         )
 
     trace.turn_count = len(merged)
-    trace.component_aggregates = compute_component_aggregates(merged)
+    trace.component_aggregates = compute_component_aggregates(
+        merged,
+        transport=trace.transport,
+        existing_aggregates=trace.component_aggregates,
+    )
     if otel_turns:
         trace.tier = "mixed" if tier1_turns else "component"
     _update_latency_aggregates(trace, merged)
+
+
+def close_simulation_trace_for_result(
+    db: Session,
+    *,
+    organization_id: UUID,
+    evaluator_result_id: UUID,
+    workspace_id: Optional[UUID] = None,
+) -> None:
+    """Close a platform-opened simulation trace when the evaluator run finishes."""
+    trace = get_trace_for_result(
+        db,
+        organization_id=organization_id,
+        evaluator_result_id=evaluator_result_id,
+        workspace_id=workspace_id,
+        auto_close=False,
+    )
+    if not trace or not trace.call_short_id:
+        return
+    if trace.status in ("closed", "finalized", "closing"):
+        return
+    close_trace_session(
+        db,
+        organization_id=organization_id,
+        call_short_id=str(trace.call_short_id),
+        workspace_id=workspace_id or trace.workspace_id,
+    )
 
 
 def close_trace_session(
@@ -599,20 +663,15 @@ def link_trace_to_evaluator_result(
         )
 
     _require_pg_trace_storage(db)
-    trace = (
-        db.query(SyntheticCallTrace)
-        .filter(
-            SyntheticCallTrace.organization_id == organization_id,
-            SyntheticCallTrace.call_short_id == call_short_id,
-        )
-        .order_by(SyntheticCallTrace.created_at.desc())
-        .first()
+    trace_query = db.query(SyntheticCallTrace).filter(
+        SyntheticCallTrace.organization_id == organization_id,
+        SyntheticCallTrace.call_short_id == call_short_id,
     )
+    if workspace_id is not None:
+        trace_query = trace_query.filter(SyntheticCallTrace.workspace_id == workspace_id)
+    trace = trace_query.order_by(SyntheticCallTrace.created_at.desc()).first()
     if not trace:
         return None
-    trace.evaluator_result_id = evaluator_result_id
-    if call_recording_id:
-        trace.call_recording_id = call_recording_id
     result = (
         db.query(EvaluatorResult)
         .filter(
@@ -621,6 +680,11 @@ def link_trace_to_evaluator_result(
         )
         .first()
     )
+    if result and trace.workspace_id and result.workspace_id != trace.workspace_id:
+        raise ValueError("Evaluator result workspace does not match trace workspace")
+    trace.evaluator_result_id = evaluator_result_id
+    if call_recording_id:
+        trace.call_recording_id = call_recording_id
     if result:
         result.synthetic_call_trace_id = trace.id
     db.commit()
@@ -983,7 +1047,12 @@ def list_traces(
         SyntheticCallTrace.workspace_id == workspace_id,
     )
     if exclude_playground_websocket:
-        query = query.filter(SyntheticCallTrace.transport != "websocket")
+        query = query.filter(
+            or_(
+                SyntheticCallTrace.transport != "websocket",
+                SyntheticCallTrace.evaluator_result_id.isnot(None),
+            )
+        )
     if since is not None:
         query = query.filter(SyntheticCallTrace.started_at >= since)
     if status:
@@ -1059,55 +1128,55 @@ def build_otlp_setup_info(
     otlp_endpoint = f"{api_base}{OBSERVABILITY_TRACES_API_PATH}"
     sessions_endpoint = f"{api_base}{OBSERVABILITY_TRACES_API_PATH}/sessions"
     workspace_value = str(workspace_id) if workspace_id else "<workspace-uuid>"
+    # The SDK is not on PyPI yet; install it from the repo subdirectory.
     install_command = (
-        'pip install "efficientai[otel] @ git+https://github.com/EfficientAI-tech/efficientAI.git"'
+        'pip install "efficientai-sdk[otel] @ '
+        'git+https://github.com/EfficientAI-tech/efficientAI.git#subdirectory=sdks/python"'
     )
-    docs_url = "https://docs.efficientai.cloud/docs/integrations/pipecat/"
+    docs_url = "https://docs.efficientai.cloud/docs/sdk/"
     env_block = "\n".join(
         [
-            "# Save as .env next to your voice agent (Pipecat, LiveKit worker, etc.).",
-            "# Do NOT set EFFICIENTAI_CALL_SHORT_ID — a new Call ID is created per call.",
+            "# Save as .env next to your voice agent (Pipecat, LiveKit worker, custom, etc.).",
+            "# Do NOT set EFFICIENTAI_CALL_SHORT_ID: a new Call ID is created per call.",
             "",
-            f"EFFICIENTAI_API_BASE={api_base}",
+            f"EFFICIENTAI_BASE_URL={api_base}",
             f"EFFICIENTAI_WORKSPACE_ID={workspace_value}",
             "EFFICIENTAI_API_KEY=",
-            f"EFFICIENTAI_OTLP_ENDPOINT={otlp_endpoint}",
             "",
-            "# Optional: webrtc | websocket | phone | custom",
-            "# EFFICIENTAI_TRACE_TRANSPORT=websocket",
+            f"# Optional: override where spans are sent (default {otlp_endpoint})",
+            f"# EFFICIENTAI_OTLP_ENDPOINT={otlp_endpoint}",
         ]
     )
     bot_imports_snippet = '''from dotenv import load_dotenv
 
-from efficientai.integrations.efficientai_traces import (
-    close_trace_session,
-    ensure_trace_session,
-    setup_efficientai_tracing,
-    warn_deployment_trace_env,
-)
+from efficientai_sdk import AsyncEfficientAI
 
 load_dotenv(override=True)
-warn_deployment_trace_env()
+efficientai = AsyncEfficientAI()  # reads EFFICIENTAI_* from the environment
 '''
-    pipecat_example = '''# Framework-agnostic session + OTLP (works for any stack that exports spans)
+    pipecat_example = '''# One trace session per call (safe with many concurrent calls per process).
 
-async def on_call_start(transport: str = "websocket"):
-    trace_ctx = await ensure_trace_session(transport=transport)
-    setup_efficientai_tracing(
-        service_name="voice-agent",
-        call_short_id=trace_ctx["call_short_id"],
-        workspace_id=trace_ctx.get("workspace_id"),
-        otlp_endpoint=trace_ctx["otlp_endpoint"],
-        api_key=os.environ["EFFICIENTAI_API_KEY"],
-    )
-    return trace_ctx
+async def handle_call(first_message=None):
+    # On test calls from EfficientAI, pass the platform's handshake message so the
+    # trace links to the simulation result. Otherwise a new session is opened.
+    async with efficientai.trace.session(transport="websocket", handshake=first_message) as call:
+        with call.turn():
+            with call.stt(model="nova-3", provider="deepgram") as stt:
+                stt.set_transcript(user_text)
+            with call.llm(model="gpt-4o", provider="openai") as llm:
+                llm.set_output(reply).set_ttfb(first_token_seconds)
+            with call.tts(model="sonic", provider="cartesia") as tts:
+                tts.set_text(reply)
 
-async def on_call_end(trace_ctx):
-    await close_trace_session(trace_ctx)
+# Pipecat: let Pipecat create the spans and attach them to the call
+from efficientai_sdk.integrations.pipecat import task_kwargs
 
-# Pipecat: use setup_pipecat_worker_tracing(trace_ctx) + PipelineWorker(enable_tracing=True)
-# LiveKit / custom: point your OTLP HTTP exporter at trace_ctx["otlp_endpoint"] with X-API-Key
-# and span attributes efficientai.call_short_id / efficientai.workspace_id
+async with efficientai.trace.session(transport="webrtc", handshake=first_message) as call:
+    task = PipelineTask(pipeline, **task_kwargs(call))
+    await PipelineRunner().run(task)
+
+# Any other OpenTelemetry stack: export its spans, tagged with the active call
+efficientai.trace.instrument()
 '''
     setup_sections = [
         {
@@ -1148,8 +1217,8 @@ async def on_call_end(trace_ctx):
                 {
                     "title": "Install packages (once)",
                     "detail": (
-                        "Install efficientai[otel] in your agent project. "
-                        "You do not need to clone or run EfficientAI locally."
+                        "Install efficientai-sdk[otel] in your agent project "
+                        "(see the install command below)."
                     ),
                 },
             ],
@@ -1169,15 +1238,17 @@ async def on_call_end(trace_ctx):
                 {
                     "title": "Wire tracing when a call starts and ends",
                     "detail": (
-                        "on_call_start: ensure_trace_session + setup_efficientai_tracing (or your "
-                        "framework's OTLP exporter). on_call_end: close_trace_session."
+                        "Wrap each call in `async with efficientai.trace.session(...) as call:`. "
+                        "It opens the trace, tags every span with the Call ID, and closes the "
+                        "trace when the block ends."
                     ),
                 },
                 {
                     "title": "Framework examples (optional)",
                     "detail": (
-                        "Pipecat: docs/examples/pipecat_*_tracing.py in the EfficientAI repo. "
-                        "Other stacks: send OTLP HTTP to the endpoint below with API key headers."
+                        "Pipecat: pass task_kwargs(call) to PipelineTask. Custom stacks: use "
+                        "call.turn() / call.stt() / call.llm() / call.tts(). Existing "
+                        "OpenTelemetry setups: call efficientai.trace.instrument()."
                     ),
                 },
             ],
@@ -1215,23 +1286,29 @@ async def on_call_end(trace_ctx):
     ]
     setup_checklist = [
         "API key created in Settings → API keys",
-        ".env in agent project: EFFICIENTAI_API_KEY, EFFICIENTAI_WORKSPACE_ID, EFFICIENTAI_API_BASE",
-        "efficientai[otel] installed (plus your voice framework)",
-        "Per call: ensure_trace_session → OTLP spans → close_trace_session",
+        (
+            ".env in agent project: EFFICIENTAI_API_KEY, EFFICIENTAI_WORKSPACE_ID, "
+            "EFFICIENTAI_BASE_URL"
+        ),
+        "efficientai-sdk[otel] installed (plus your voice framework)",
+        "Per call: async with efficientai.trace.session(...) as call",
         "Test call → Refresh on Calls tab",
     ]
     integration_pieces = [
         {"piece": ".env", "role": "API key, workspace, and where to send traces"},
-        {"piece": "ensure_trace_session()", "role": "Opens a trace and receives a six-digit Call ID"},
         {
-            "piece": "setup_efficientai_tracing() or OTLP exporter",
-            "role": "Sends OpenTelemetry spans with Call ID + workspace correlation",
+            "piece": "efficientai.trace.session()",
+            "role": "Opens a trace, receives a six-digit Call ID, and closes it at the end",
+        },
+        {
+            "piece": "OTLP export (automatic)",
+            "role": "Sends OpenTelemetry spans tagged with the Call ID and workspace",
         },
         {
             "piece": "STT / LLM / TTS spans",
             "role": "From your framework (e.g. Pipecat enable_tracing) or your own instrumentation",
         },
-        {"piece": "close_trace_session()", "role": "Flushes spans and marks the trace closed"},
+        {"piece": "End of the session block", "role": "Flushes spans and marks the trace closed"},
     ]
     troubleshooting = [
         {
@@ -1240,7 +1317,10 @@ async def on_call_end(trace_ctx):
         },
         {
             "symptom": "UI empty after a test call",
-            "fix": "Confirm EFFICIENTAI_API_BASE matches this environment (not localhost unless you run EfficientAI locally)",
+            "fix": (
+                "Confirm EFFICIENTAI_BASE_URL points at this EfficientAI deployment "
+                "(the SDK defaults to http://localhost:8000)"
+            ),
         },
         {
             "symptom": "Call ID in logs but empty trace",
@@ -1248,7 +1328,7 @@ async def on_call_end(trace_ctx):
         },
         {
             "symptom": "Trace stays open",
-            "fix": "Call close_trace_session() when the call ends",
+            "fix": "Run the call inside the trace.session() block so it closes at the end",
         },
     ]
     return {
@@ -1256,8 +1336,8 @@ async def on_call_end(trace_ctx):
         "api_key_header": "X-API-Key",
         "setup_intro": (
             "Connect any self-hosted voice agent (Pipecat, LiveKit, custom) via OpenTelemetry. "
-            "Add a .env file, install efficientai[otel], open a trace session per call, "
-            "export spans to EfficientAI, and close the session when the call ends."
+            "Add a .env file, install efficientai-sdk[otel], and wrap each call in a trace "
+            "session. Spans are exported to EfficientAI and the session closes when the call ends."
         ),
         "install_command": install_command,
         "env_block": env_block,
@@ -1267,7 +1347,7 @@ async def on_call_end(trace_ctx):
         "test_client_url": "",
         "example_bot_path": "docs/examples/",
         "one_time_env_vars": {
-            "EFFICIENTAI_API_BASE": api_base,
+            "EFFICIENTAI_BASE_URL": api_base,
             "EFFICIENTAI_WORKSPACE_ID": workspace_value,
             "EFFICIENTAI_API_KEY": "<paste-from-settings-api-keys>",
             "EFFICIENTAI_OTLP_ENDPOINT": otlp_endpoint,
@@ -1538,7 +1618,11 @@ def _ingest_otlp_span_group(
         )
 
     trace.turn_count = len(merged)
-    trace.component_aggregates = compute_component_aggregates(merged)
+    trace.component_aggregates = compute_component_aggregates(
+        merged,
+        transport=trace.transport,
+        existing_aggregates=trace.component_aggregates,
+    )
     transport = correlation.get("transport")
     if transport in VALID_TRACE_TRANSPORTS:
         trace.transport = transport
@@ -1781,7 +1865,11 @@ def _apply_derived_turns(
         )
 
     trace.turn_count = len(merged)
-    trace.component_aggregates = compute_component_aggregates(merged)
+    trace.component_aggregates = compute_component_aggregates(
+        merged,
+        transport=trace.transport,
+        existing_aggregates=trace.component_aggregates,
+    )
     if otel_turns:
         trace.tier = "mixed" if tier1_turns else "component"
     _update_latency_aggregates(trace, merged)
@@ -1848,8 +1936,16 @@ def sweep_idle_traces(db: Session) -> int:
         db.query(SyntheticCallTrace)
         .filter(
             SyntheticCallTrace.status == "open",
-            SyntheticCallTrace.last_span_at.isnot(None),
-            SyntheticCallTrace.last_span_at < cutoff,
+            or_(
+                and_(
+                    SyntheticCallTrace.last_span_at.isnot(None),
+                    SyntheticCallTrace.last_span_at < cutoff,
+                ),
+                and_(
+                    SyntheticCallTrace.last_span_at.is_(None),
+                    SyntheticCallTrace.started_at < cutoff,
+                ),
+            ),
         )
         .limit(200)
         .all()

@@ -1,0 +1,68 @@
+---
+title: LiveKit
+icon: Mic
+description: Send LiveKit Agents spans to EfficientAI with trace_session per job.
+---
+
+# LiveKit
+
+LiveKit Agents export conversation spans when tracing is on. The SDK opens one trace per job, tags spans with a **Call ID**, and sends them to **Observability → Calls**.
+
+Keys and env: [Python SDK](/docs/sdk/).
+
+## Set up the SDK
+
+```bash
+pip install "efficientai-sdk[otel]"
+```
+
+| Item | Value |
+|---|---|
+| LiveKit | Your existing LiveKit Agents install |
+| `.env` | `EFFICIENTAI_BASE_URL`, `EFFICIENTAI_API_KEY`, `EFFICIENTAI_WORKSPACE_ID` |
+
+## Wire your worker
+
+| Step | Action |
+|---|---|
+| 1 | `AsyncEfficientAI()` once per worker process |
+| 2 | `async with livekit.trace_session(efficientai, ctx)` before `session.start` |
+
+```python
+from dotenv import load_dotenv
+from efficientai_sdk import AsyncEfficientAI
+from efficientai_sdk.integrations import livekit
+
+load_dotenv()
+efficientai = AsyncEfficientAI()
+
+
+async def entrypoint(ctx, session):
+    async with livekit.trace_session(efficientai, ctx) as call:
+        await session.start(room=ctx.room, agent=MyAgent())
+```
+
+| Option | When |
+|---|---|
+| `instrument=False` | You already called `efficientai.trace.instrument()` at worker startup |
+| Handshake in metadata | Picked up automatically from `ctx.job.metadata` |
+
+Do not set a Call ID in `.env` unless metadata supplies it for a test job.
+
+## Verify
+
+| Step | Action |
+|---|---|
+| 1 | Run the worker and join a room |
+| 2 | Talk briefly, then end the session |
+| 3 | **Observability → Calls** → refresh → open the new row |
+
+## Common issues
+
+| Problem | What to check |
+|---|---|
+| No rows in Calls | API key and workspace match the UI; refresh after the room ends |
+| Spans missing | LiveKit tracing off, or work outside `trace_session` |
+| Wrong Call ID on a test call | [Link traces to a simulation](/docs/sdk/simulations/) — metadata or `handshake=` / `headers=` |
+
+No native LiveKit spans? Use [Trace a call](/docs/sdk/tracing/) and instrument turns manually.

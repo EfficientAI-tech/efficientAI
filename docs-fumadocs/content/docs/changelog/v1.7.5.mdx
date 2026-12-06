@@ -1,0 +1,36 @@
+---
+title: v1.7.5
+description: Release notes for v1.7.5.
+---
+
+# v1.7.5
+
+Released Oct 20, 2026. [View on GitHub](https://github.com/EfficientAI-tech/efficientAI/releases/tag/v1.7.5).
+
+Primary pull request: [#140](https://github.com/EfficientAI-tech/efficientAI/pull/140) by [@MSami625](https://github.com/MSami625).
+
+## What changed
+
+Plain HTTP installs no longer crash or drop the login session when the browser withholds secure-context APIs. HTTPS behavior is unchanged.
+
+- IDs use `crypto.randomUUID()` when it exists, otherwise a v4 id from `crypto.getRandomValues()`.
+- Copy buttons fall back when `navigator.clipboard` is unavailable, including the docs site.
+- Session cookies are not marked `Secure` when `frontend_base_url` is `http://` and `cookie_session.secure` is unset. An explicit `secure: true` or an `https://` frontend still sets `Secure`.
+- SSO and the microphone still require HTTPS. Those failures now say so.
+
+## Why
+
+In-house customers on `http://` (not localhost) hit `crypto.randomUUID is not a function` during render, and production defaults set `Secure` cookies that the browser drops, so every follow-up request is 401. The fallbacks run only when the secure API is missing, so HTTPS deploys keep the same path.
+
+## How to test
+
+1. Serve the app at an `http://` host that is not localhost, with `frontend_base_url` set to that URL and `cookie_session.secure` unset.
+2. Log in with email and password. Confirm the session sticks and later API calls are not 401.
+3. Open Call Imports. Confirm the page renders and does not throw `crypto.randomUUID is not a function`.
+4. Copy an API key, invite link, or docs snippet. Confirm the copy succeeds.
+5. Repeat on `https://` (or `http://localhost`). Confirm cookies are still `Secure` when the frontend URL is `https://` or `secure: true` is set, and that `crypto.randomUUID()` is still used.
+
+## Contributors
+
+- [@MSami625](https://github.com/MSami625)
+

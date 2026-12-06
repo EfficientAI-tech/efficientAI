@@ -1,0 +1,86 @@
+---
+title: Python SDK
+icon: Code
+description: Install the Python SDK, point it at your workspace, and confirm the key works.
+---
+
+# Python SDK
+
+Send traces from your agent to EfficientAI. Each call appears under **Observability → Calls**.
+
+## Before you start
+
+| Step | Action |
+|---|---|
+| 1 | Open the **workspace** that should receive traces |
+| 2 | **Settings → API keys** — create a key |
+| 3 | Copy the workspace **ID** with the key |
+
+## Install
+
+```bash
+pip install "efficientai-sdk[otel]"
+```
+
+Python 3.9 or newer. The `otel` extra exports OpenTelemetry spans. Until the package is on PyPI:
+
+```bash
+pip install "efficientai-sdk[otel] @ git+https://github.com/EfficientAI-tech/efficientAI.git#subdirectory=sdks/python"
+```
+
+## Configure
+
+Set **`EFFICIENTAI_BASE_URL`**, **`EFFICIENTAI_API_KEY`**, and **`EFFICIENTAI_WORKSPACE_ID`**. Use a `.env` in the working directory or export in the shell—the client loads `.env` once and does not override existing variables.
+
+```bash
+EFFICIENTAI_BASE_URL=https://efficientai.your-company.com
+EFFICIENTAI_API_KEY=...
+EFFICIENTAI_WORKSPACE_ID=...
+```
+
+<MdxDetails title="Base URL, TLS, and OTLP">
+
+- **`EFFICIENTAI_BASE_URL`** defaults to `http://localhost:8000` when omitted. Use the URL your agent can reach: **`https://`** on the public internet or behind TLS termination; **`http://`** on a private VPC or LAN is fine when TLS ends at a load balancer or you run without TLS inside the network.
+- Span ingest uses the same scheme as the base URL (`<base>/api/v1/observability/traces`). Override with `EFFICIENTAI_OTLP_ENDPOINT` if needed.
+- If the base URL is **`https://`** but the platform handshake returns an **`http://`** OTLP hint, the client keeps HTTPS so the API key is not sent in plain HTTP.
+- Send the API key only to the host in `EFFICIENTAI_BASE_URL`. Avoid HTTP client debug logging (`httpx`, `httpcore`, and similar) in production—it can print request headers.
+
+</MdxDetails>
+
+Optional: download a filled-in block from your deployment:
+
+```bash
+curl -s "$EFFICIENTAI_BASE_URL/api/v1/observability/traces/setup" \
+  -H "X-API-Key: $EFFICIENTAI_API_KEY" \
+  -H "X-Workspace-Id: $EFFICIENTAI_WORKSPACE_ID" | jq -r .env_block
+```
+
+## Check the key
+
+```python
+from efficientai_sdk import EfficientAI
+
+EfficientAI().verify()  # True, or raises AuthenticationError
+```
+
+## Choose your path
+
+Matches the SDK sidebar: **Guides** first, then **Frameworks**.
+
+| Goal | Page |
+|---|---|
+| Custom voice or chat (you create spans) | [Trace a call](/docs/sdk/tracing/) |
+| Pipecat `bot.py` | [Pipecat](/docs/sdk/pipecat/) |
+| LiveKit Agents worker | [LiveKit](/docs/sdk/livekit/) |
+| Trace on the same Call ID as a simulation | [Link traces to a simulation](/docs/sdk/simulations/) |
+| Fail CI when a suite score is low | [Run simulations in CI](/docs/sdk/ci/) |
+| Retell, Vapi, telephony, and other hosted stacks | [Integrations](/docs/integrations/) |
+
+## Environment variables
+
+| Variable | Purpose |
+|---|---|
+| `EFFICIENTAI_BASE_URL` | Origin your agent can reach (default `http://localhost:8000`) |
+| `EFFICIENTAI_API_KEY` | API key from Settings → API keys |
+| `EFFICIENTAI_WORKSPACE_ID` | Workspace that receives the traces |
+| `EFFICIENTAI_OTLP_ENDPOINT` | Override span ingest (default `<base>/api/v1/observability/traces`) |

@@ -1,0 +1,43 @@
+---
+title: v1.7.3
+description: Release notes for v1.7.3.
+---
+
+# v1.7.3
+
+Released Oct 12, 2026. [View on GitHub](https://github.com/EfficientAI-tech/efficientAI/releases/tag/v1.7.3).
+
+Primary pull request: [#137](https://github.com/EfficientAI-tech/efficientAI/pull/137) by [@MSami625](https://github.com/MSami625).
+
+## What changed
+
+**Alerting**
+- Alert rules on **evaluations**, **production calls**, **production traces**, and **scheduled cron jobs** (failed dispatch/run).
+- **PagerDuty** (routing keys, dedup/resolve) and optional org **notification sync** (outbound ack/resolve + inbound webhook with required signing secret).
+- **Silence / no traffic:** `alert_on_missing_data` treats missing call volume as zero.
+- Incident history UX (timeline, channel activity, lifecycle).
+- **Local email:** Mailpit in Docker Compose + `smtp` in config; clearer SMTP error when unset.
+- **Fix:** PagerDuty acknowledge/resolve includes `payload.severity` (avoids 400 from Events API).
+- Docs: alerting setup, coverage map, cron vs Beat.
+
+**Messaging (single commit)**
+- WhatsApp / agent messaging: main LLM payload when test LLM is set; production-mode handling tweaks (`caf5cbfd`).
+
+## Why
+
+Teams need production-grade alerts (multi-source metrics, PD lifecycle, cron failures, silence) without guessing SMTP/PD setup. Mailpit keeps local email testable without sending real mail. WhatsApp change fixes agent config behavior in prod vs test LLM paths.
+
+## How to test
+
+1. Run migration **099** (and **098** if not applied); set `security.public_base_url` if using PD inbound webhook.
+2. **Alerts:** create rules per data source; use **Test Notification** (Slack / email / PD).
+3. **Email (dev):** `docker compose up mailpit -d`, `smtp` in `config.yml`, restart API → test email → see message at http://localhost:8025 (not real Gmail).
+4. **PD sync:** IAM → enable sync → PD webhook URL → save signing secret → ack/resolve in UI and confirm PD + channels.
+5. **Silence:** production/eval call count, `alert_on_missing_data`, threshold e.g. `< 1`.
+6. **Cron failure:** fail a cron job → alert with source **Scheduled cron jobs**, metric **Failed cron jobs**, `> 0`.
+7. **WhatsApp:** agent with test LLM + messaging channel; confirm prod mode uses expected LLM payload (`caf5cbfd`).
+
+## Contributors
+
+- [@MSami625](https://github.com/MSami625)
+
