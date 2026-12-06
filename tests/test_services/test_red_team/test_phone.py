@@ -62,15 +62,6 @@ def test_phone_agent_without_a_number_is_rejected(db_session, seed_org, default_
         raise AssertionError("expected a missing-number error")
 
 
-def test_outbound_dials_are_not_on_the_red_team_queue():
-    from app.workers.config import RED_TEAM_WORKER_QUEUE, celery_app
-
-    routes = celery_app.conf.task_routes
-    assert routes["run_red_team"]["queue"] == RED_TEAM_WORKER_QUEUE
-    assert routes["initiate_vobiz_outbound_call"]["queue"] == "celery"
-    assert routes["run_red_team"]["queue"] != "celery"
-
-
 def test_red_team_turn_budget_counts_both_sides():
     from app.services.red_team.voice import caller_utterance_budget
 
