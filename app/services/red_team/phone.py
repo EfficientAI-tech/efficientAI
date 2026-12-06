@@ -182,6 +182,8 @@ def start_outbound_call(
         evaluator_result_id=result.id,
     )
     db.add(recording)
+    db.flush()
+    recording_id = recording.id
     db.commit()
     # Place the call in this process. A red team run already holds a worker slot
     # for the whole conversation, so queueing the dial on that same pool can wait
@@ -195,7 +197,7 @@ def start_outbound_call(
             "answer_url": answer_url,
             "events_url": events_url,
             "used_pool": used_pool,
-            "call_recording_id": str(recording.id),
+            "call_recording_id": str(recording_id),
             "provider": provider,
             "telephony_integration_id": str(telephony_integration_id) if telephony_integration_id else None,
         },
@@ -203,11 +205,19 @@ def start_outbound_call(
     )
     task_id = getattr(async_result, "id", None)
     if task_id:
-        data = dict(recording.call_data or {})
-        data["outbound_celery_task_id"] = str(task_id)
-        recording.call_data = data
-        db.commit()
+        # The dial and the answer webhook commit on other sessions. Reload before
+        # writing so call_uuid, started_at, and early transcript turns stay.
+        _remember_outbound_task_id(db, recording, str(task_id))
     return call_short_id
+
+
+def _remember_outbound_task_id(db: Session, recording: CallRecording, task_id: str) -> None:
+    """Store the dial task id without replacing call_data written during the dial."""
+    db.refresh(recording)
+    data = dict(recording.call_data or {})
+    data["outbound_celery_task_id"] = task_id
+    recording.call_data = data
+    db.commit()
 
 
 def caller_llm_api_key(

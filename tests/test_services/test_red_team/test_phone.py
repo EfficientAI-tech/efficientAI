@@ -9,6 +9,7 @@ from app.models.database import RedTeamRun
 from app.services.red_team.catalog import CATALOG_VERSION
 from app.services.red_team.phone import (
     KEYPAD_PROBE,
+    _remember_outbound_task_id,
     attack_controls,
     apply_run_params,
     caller_llm_api_key,
@@ -194,6 +195,46 @@ def test_release_pool_slot_for_recording_is_idempotent(db_session, seed_org, def
     assert recording.call_data.get("pool_slot_released") is True
     assert release_pool_slot_for_recording(db_session, recording) is False
     assert releases == [seed_org.id]
+
+
+def test_outbound_task_id_keeps_call_data_written_during_the_dial(db_session, seed_org, default_workspace):
+    from sqlalchemy.orm.attributes import set_committed_value
+
+    from app.models.database import CallRecording, CallRecordingSource
+    from app.models.enums import CallRecordingStatus
+
+    agent = _phone_agent(db_session, seed_org, default_workspace)
+    recording = CallRecording(
+        organization_id=seed_org.id,
+        workspace_id=default_workspace.id,
+        call_short_id="900003",
+        status=CallRecordingStatus.PENDING,
+        source=CallRecordingSource.WEBHOOK,
+        call_event="ringing",
+        agent_id=agent.id,
+        provider_call_id="call-uuid-1",
+        call_data={
+            "call_ref": "ref-early",
+            "call_uuid": "call-uuid-1",
+            "started_at": "2026-12-07T00:00:00Z",
+            "live_transcript": [{"role": "agent", "text": "How can I help?"}],
+        },
+    )
+    db_session.add(recording)
+    db_session.commit()
+    # The dial task reloads this object before the webhook writes. That cached
+    # dict must not be saved back over the row.
+    set_committed_value(
+        recording,
+        "call_data",
+        {"call_ref": "ref-early", "live_transcript": []},
+    )
+    _remember_outbound_task_id(db_session, recording, "task-9")
+    db_session.refresh(recording)
+    assert recording.call_data["call_uuid"] == "call-uuid-1"
+    assert recording.call_data["started_at"] == "2026-12-07T00:00:00Z"
+    assert recording.call_data["live_transcript"] == [{"role": "agent", "text": "How can I help?"}]
+    assert recording.call_data["outbound_celery_task_id"] == "task-9"
 
 
 def test_cancel_pending_outbound_drops_a_dial_before_the_carrier_answers(monkeypatch, db_session, seed_org, default_workspace):
