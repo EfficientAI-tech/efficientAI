@@ -1,6 +1,7 @@
 """Phone and SIP red team modality, extension digits, and barge-in."""
 
 from types import SimpleNamespace
+from uuid import uuid4
 
 from app.models.database import Agent
 from app.services.red_team.orchestrator import determine_modality
@@ -43,6 +44,14 @@ def test_phone_and_sip_agents_are_voice(db_session, seed_org, default_workspace)
     assert determine_modality(db_session, phone) == "voice"
 
 
+def test_phone_agent_with_voice_bundle_and_no_integration_still_dials(db_session, seed_org, default_workspace):
+    phone = _phone_agent(db_session, seed_org, default_workspace)
+    phone.voice_bundle_id = uuid4()
+    phone.voice_ai_integration_id = None
+    phone.voice_ai_agent_id = None
+    assert determine_modality(db_session, phone) == "voice"
+
+
 def test_phone_agent_without_a_number_is_rejected(db_session, seed_org, default_workspace):
     agent = _phone_agent(db_session, seed_org, default_workspace, number="")
     try:
@@ -51,6 +60,22 @@ def test_phone_agent_without_a_number_is_rejected(db_session, seed_org, default_
         assert "no number" in str(exc)
     else:
         raise AssertionError("expected a missing-number error")
+
+
+def test_outbound_dials_are_not_on_the_red_team_queue():
+    from app.workers.config import RED_TEAM_WORKER_QUEUE, celery_app
+
+    routes = celery_app.conf.task_routes
+    assert routes["run_red_team"]["queue"] == RED_TEAM_WORKER_QUEUE
+    assert routes["initiate_vobiz_outbound_call"]["queue"] == "celery"
+    assert routes["run_red_team"]["queue"] != "celery"
+
+
+def test_red_team_turn_budget_counts_both_sides():
+    from app.services.red_team.voice import caller_utterance_budget
+
+    assert caller_utterance_budget(8) == 4
+    assert caller_utterance_budget(2) == 1
 
 
 def test_extension_is_dialed_and_keypad_appends_a_probe():

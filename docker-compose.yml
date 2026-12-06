@@ -178,6 +178,35 @@ services:
       # - ./secrets/gcp-sa.json:/app/secrets/gcp-sa.json:ro
     command: eai worker --config /app/config.yml --loglevel info --queues celery,audio-metrics --concurrency 8
 
+  # Red team runs hold a slot for the whole run and wait on outbound dials.
+  # Those dials stay on the default worker (celery), so this pool must be separate.
+  worker-red-team:
+    image: ghcr.io/efficientai-tech/efficientai-worker:${EFFICIENTAI_VERSION:-latest}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker
+      args:
+        INSTALL_EXTRAS: "qualitative-voice"
+    container_name: efficientai_worker_red_team
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-efficientai}:${POSTGRES_PASSWORD:-password}@db:5432/${POSTGRES_DB:-efficientai}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./uploads:/app/uploads
+      - ./.data:/app/.data
+      - ./config.docker.yml:/app/config.yml:ro
+    command: eai worker --config /app/config.yml --loglevel info --queues red-team --concurrency 4
+
     # Celery Beat — platform schedules + platform task worker (single replica; do not scale).
     # Beat enqueues tasks; co-located worker runs evaluate_alerts, refresh_fx_rates, prune_oss_usage_history.
     # flush_usage_counters still runs on worker-usage (usage queue).

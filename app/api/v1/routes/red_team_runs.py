@@ -8,6 +8,7 @@ from typing import List, Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from loguru import logger
 from fastapi.responses import JSONResponse
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Query as SqlQuery, Session
@@ -340,7 +341,19 @@ def launch_red_team_run(
 
     from app.workers.celery_app import run_red_team_task
 
-    task = run_red_team_task.delay(str(run.id))
+    try:
+        task = run_red_team_task.delay(str(run.id))
+    except Exception as exc:
+        # A queued row with no worker blocks the next launch for this agent.
+        logger.exception("[RedTeam] Failed to enqueue run {}", run.run_id)
+        run.status = RedTeamRunStatus.FAILED.value
+        run.error_message = f"Failed to queue the red team worker: {exc}"[:2000]
+        run.finished_at = datetime.now(timezone.utc)
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="The red team run could not be queued. It was marked failed so you can launch again.",
+        ) from exc
     run.celery_task_id = task.id
     db.commit()
     response.status_code = status.HTTP_201_CREATED

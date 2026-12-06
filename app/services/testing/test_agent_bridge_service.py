@@ -842,7 +842,13 @@ class TestAgentBridgeService:
                     first_message = caller_override["first_message"]
 
                 persona_description = build_persona_description_for_bridge(persona)
-                effective_max_turns = resolve_persona_max_turns(persona)
+                run_turns = (caller_override or {}).get("max_turns")
+                if run_turns:
+                    from app.services.red_team.voice import caller_utterance_budget
+
+                    effective_max_turns = caller_utterance_budget(int(run_turns))
+                else:
+                    effective_max_turns = resolve_persona_max_turns(persona)
                 simulation_prompt = compose_test_agent_simulation_prompt(agent, scenario)
                 caller_system_prompt = build_test_agent_system_prompt(
                     agent,

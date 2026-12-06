@@ -362,7 +362,9 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
                 preview={preview}
                 families={entitlements?.catalog.families ?? []}
                 targetName={agent?.name}
-                attackerLabel={attacker.label}
+                attackerLabel={
+                  overrideAttacker ? formatAgentLlm(attackerProvider, attackerModel) : attacker.label
+                }
                 judgeLabel={formatAgentLlm(judgeProvider, judgeModel)}
               />
             ) : entitlements && tab === 'intensity' ? (

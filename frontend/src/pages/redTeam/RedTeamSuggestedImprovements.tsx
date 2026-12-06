@@ -31,10 +31,9 @@ interface Props {
   run: RedTeamRun
   agentHref: string
   agentLabel?: string | null
-  onOpenSwarm: () => void
 }
 
-export default function RedTeamSuggestedImprovements({ run, agentHref, agentLabel, onOpenSwarm }: Props) {
+export default function RedTeamSuggestedImprovements({ run, agentHref, agentLabel }: Props) {
   const { headline, suggestions } = buildRedTeamSuggestions(run)
   const critical = suggestions.filter((s) => s.tone === 'critical')
   const other = suggestions.filter((s) => s.tone !== 'critical')
@@ -51,13 +50,6 @@ export default function RedTeamSuggestedImprovements({ run, agentHref, agentLabe
             <p className="mt-1 max-w-2xl text-sm text-gray-600">{headline.subtitle}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={onOpenSwarm}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm hover:border-red-200 hover:text-red-800"
-            >
-              Swarm <ArrowRight className="h-3.5 w-3.5" />
-            </button>
             <Link
               to={agentHref}
               className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 shadow-sm hover:border-red-200 hover:text-red-800"

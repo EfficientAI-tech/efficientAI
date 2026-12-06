@@ -261,7 +261,6 @@ export default function RedTeamRunDetail() {
           run={run}
           agentHref={agentHref}
           agentLabel={agent?.name}
-          onOpenSwarm={() => selectRunTab('swarm')}
         />
       ) : (
         <div className="min-h-0 flex-1 pt-3">

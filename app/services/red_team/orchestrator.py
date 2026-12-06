@@ -79,15 +79,17 @@ def determine_modality(db: Session, agent: Agent) -> str:
     call_medium = (agent.call_medium or "phone_call").lower()
     has_voice_bundle = agent.voice_bundle_id is not None
     has_integration = bool(agent.voice_ai_integration_id and agent.voice_ai_agent_id)
-    use_text = should_use_llm_text_simulation(
-        agent, has_voice_bundle=has_voice_bundle, has_voice_ai_integration=has_integration
-    )
-    if call_medium in {"phone_call", "sip_call"} and not use_text:
+    # Phone and SIP always dial. A voice bundle without Retell/Vapi/ElevenLabs would
+    # otherwise look like a text simulation and never place the call.
+    if call_medium in {"phone_call", "sip_call"}:
         if not (getattr(agent, "phone_number", None) or "").strip():
             raise ValueError(
                 "This phone or SIP agent has no number to dial. Add a phone number before launching a red team."
             )
         return "voice"
+    use_text = should_use_llm_text_simulation(
+        agent, has_voice_bundle=has_voice_bundle, has_voice_ai_integration=has_integration
+    )
     if call_medium != "chat" and voice_supported(agent) and not use_text:
         return "voice"
     if call_medium == "chat" or use_text:

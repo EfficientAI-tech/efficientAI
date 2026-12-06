@@ -25,6 +25,15 @@ class VoiceAttackError(RuntimeError):
     pass
 
 
+def caller_utterance_budget(max_turns: int) -> int:
+    """Caller utterances for a budget that counts messages from both sides.
+
+    Chat stops when the transcript reaches ``max_turns`` messages. The web-call
+    test agent counts caller utterances, so a matching cap is half that budget.
+    """
+    return max(1, int(max_turns) // 2)
+
+
 def voice_supported(agent: Agent) -> bool:
     """Red team voice needs the web-call bridge: a voice bundle and a Retell/Vapi/ElevenLabs agent."""
     return bool(agent.voice_bundle_id and agent.voice_ai_integration_id and agent.voice_ai_agent_id)
@@ -142,6 +151,8 @@ def run_voice_conversation(
         "caller_system_prompt": system_prompt,
         "first_message": first_message,
         "max_call_seconds": max_minutes * 60,
+        # Chat counts messages from both sides. The bridge turns this into caller utterances.
+        "max_turns": int((run.config or {}).get("max_turns") or 10),
         "skip_metric_evaluation": True,
         "usage_context": usage_context(run, leg="attacker"),
         **voice_attacker_fields(db, run, agent),

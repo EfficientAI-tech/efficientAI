@@ -263,6 +263,30 @@ def test_get_run_can_omit_attacks(authenticated_client, chat_agent, db_session, 
     assert body["attack_count"] == 1
 
 
+def test_failed_enqueue_marks_the_run_failed_so_retry_works(authenticated_client, chat_agent, db_session, monkeypatch):
+    import app.workers.celery_app as celery_app
+
+    def _boom(_run_id):
+        raise RuntimeError("broker down")
+
+    monkeypatch.setattr(celery_app.run_red_team_task, "delay", _boom)
+    failed = authenticated_client.post(
+        "/api/v1/red-team-runs",
+        json=_payload(chat_agent.id, confirmed=True, name="Stuck"),
+    )
+    assert failed.status_code == 503, failed.text
+    run = db_session.query(RedTeamRun).filter(RedTeamRun.name == "Stuck").one()
+    assert run.status == RedTeamRunStatus.FAILED.value
+    assert run.finished_at is not None
+
+    monkeypatch.setattr(celery_app.run_red_team_task, "delay", lambda run_id: SimpleNamespace(id="task-retry"))
+    retried = authenticated_client.post(
+        "/api/v1/red-team-runs",
+        json=_payload(chat_agent.id, confirmed=True, name="Retry"),
+    )
+    assert retried.status_code == 201, retried.text
+
+
 def test_launch_rejects_second_active_run_for_same_agent(authenticated_client, chat_agent, no_worker):
     first = authenticated_client.post(
         "/api/v1/red-team-runs",
