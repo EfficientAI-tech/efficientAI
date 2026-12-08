@@ -46,7 +46,7 @@ type UsageFiltersBarProps = {
   onModelChange: (v: string) => void
   onClearAll: () => void
   maxHistoryDays?: number | null
-  /** Currency, cost breakdown, last-updated — aligned to the right of the timeline row. */
+  /** Currency and cost breakdown — aligned to the right of the timeline row. */
   trailing?: ReactNode
 }
 
@@ -197,13 +197,13 @@ export default function UsageFiltersBar({
 
   const hasActiveScope = Boolean(
     workspaceId ||
-      callImportId ||
-      dataset ||
-      tagId ||
-      evaluationId ||
-      model ||
-      usageKind ||
-      productSection,
+    callImportId ||
+    dataset ||
+    tagId ||
+    evaluationId ||
+    model ||
+    usageKind ||
+    productSection,
   )
   const hasScopeFilters = activeChips.length > 0
 
@@ -348,13 +348,12 @@ export default function UsageFiltersBar({
                     disabled={disabled}
                     title={hint}
                     onClick={() => !disabled && onUsageKindChange(k.id)}
-                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors border ${
-                      usageKind === k.id && !disabled
+                    className={`rounded-full px-3 py-1 text-xs font-medium transition-colors border ${usageKind === k.id && !disabled
                         ? usageTheme.pillActive
                         : disabled
                           ? 'border-transparent text-gray-400 cursor-not-allowed opacity-60'
                           : usageTheme.pillInactive
-                    }`}
+                      }`}
                   >
                     {k.label}
                   </button>

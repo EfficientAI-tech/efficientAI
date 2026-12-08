@@ -563,7 +563,11 @@ function mergeDrillRows(
   return sortRows(rawRows)
 }
 
-export default function Usage() {
+export default function Usage({
+  onLastUpdated,
+}: {
+  onLastUpdated?: (value: string | null) => void
+} = {}) {
   const [searchParams, setSearchParams] = useSearchParams()
   const defaultRange = useMemo(() => defaultUsageDateRange(), [])
   const usageTimezone = useMemo(() => getUsageTimezone(), [])
@@ -1226,6 +1230,10 @@ export default function Usage() {
     return false
   }
 
+  useEffect(() => {
+    onLastUpdated?.(summary?.last_updated_at ?? null)
+  }, [onLastUpdated, summary?.last_updated_at])
+
   const filterTrailing = (
     <>
       <div
@@ -1261,11 +1269,6 @@ export default function Usage() {
           <CircleDollarSign className="h-4 w-4 shrink-0 text-gray-500" />
           <span className="whitespace-nowrap">Cost breakdown</span>
         </button>
-      ) : null}
-      {summary?.last_updated_at ? (
-        <p className="text-[11px] text-gray-400 whitespace-nowrap">
-          Updated {new Date(summary.last_updated_at).toLocaleString()}
-        </p>
       ) : null}
     </>
   )
