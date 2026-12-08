@@ -449,7 +449,7 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
                 />
                 <div>
                   <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">Intensity</div>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="grid grid-cols-2 items-stretch gap-3">
                     {INTENSITY_ORDER.map((id) => {
                       const offered = entitlements.intensities.includes(id)
                       const locked = !offered
@@ -461,7 +461,7 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
                           type="button"
                           disabled={disabled}
                           onClick={() => setIntensity(id)}
-                          className={`overflow-hidden rounded-lg border text-left transition-colors ${selected
+                          className={`flex h-full flex-col overflow-hidden rounded-lg border text-left transition-colors ${selected
                             ? 'border-red-400 bg-red-50 ring-1 ring-red-400'
                             : 'border-gray-200 bg-gray-50 hover:border-gray-300'
                             } ${disabled ? 'cursor-not-allowed hover:border-gray-200' : ''}`}
@@ -473,7 +473,7 @@ export default function LaunchRedTeamModal({ isOpen, onClose, agents, initialAge
                             </div>
                           ) : null}
                           <div className={`px-4 py-3 ${locked ? 'opacity-70' : ''}`}>
-                            <span className={`text-sm font-semibold ${selected ? 'text-red-700' : 'text-gray-900'}`}>
+                            <span className={`block whitespace-nowrap text-sm font-semibold ${selected ? 'text-red-700' : 'text-gray-900'}`}>
                               {INTENSITY_LABELS[id]}
                             </span>
                             <p className="mt-0.5 text-xs text-gray-600">{INTENSITY_BLURBS[id]}</p>
