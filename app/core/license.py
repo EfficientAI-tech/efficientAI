@@ -18,15 +18,27 @@ JWT payload:
 Behaviour:
     - org_id omitted/null  → license applies to the entire deployment (self-hosted)
     - org_id set            → license only applies to that organization (multi-tenant)
+    - the signature is verified once per process; exp is compared to the clock on every read
+    - a signature-valid expired key closes access and does not delete stored usage rows
 """
 
 import os
+import threading
+import time
 from typing import Dict, Any, List, Optional
 from uuid import UUID
 from loguru import logger
 
+# Clock skew allowed after the JWT exp before entitlement closes.
+_LICENSE_EXP_LEEWAY_SECONDS = 60
+
+_license_lock = threading.Lock()
 _license_cache: Dict[str, Any] | None = None
 _license_token_cached: str | None = None
+# Set when the configured token verifies but exp is past. Distinct from "no license".
+_license_expired_exp: float | None = None
+_license_expiry_logged = False
+_license_missing_exp_logged = False
 
 FEATURE_CATALOG: Dict[str, Dict[str, str]] = {
     "voice_playground": {
@@ -164,47 +176,118 @@ def _get_license_token() -> str | None:
     return os.getenv("EFFICIENTAI_LICENSE")
 
 
+def _exp_value(payload: Dict[str, Any]) -> Optional[float]:
+    """Return a numeric exp claim, or None when the claim is absent or not a number."""
+    exp = payload.get("exp")
+    if isinstance(exp, bool) or not isinstance(exp, (int, float)):
+        return None
+    return float(exp)
+
+
+def _exp_is_past(exp: float, now: float) -> bool:
+    return now > exp + _LICENSE_EXP_LEEWAY_SECONDS
+
+
 def _decode_license() -> Dict[str, Any]:
-    """Decode and validate the license JWT using RS256. Returns the payload or empty dict."""
+    """Verify the license JWT signature once. Returns the payload or an empty dict.
+
+    Expiry is not decided here. Callers compare the cached exp to the clock so a
+    long-running process stops entitling features when exp passes, without
+    another signature check.
+    """
     token = _get_license_token()
     if not token:
         return {}
 
     try:
-        from jose import jwt as jose_jwt, JWTError, ExpiredSignatureError
+        from jose import jwt as jose_jwt, JWTError
 
         payload = jose_jwt.decode(
             token,
             EFFICIENTAI_LICENSE_PUBLIC_KEY,
             algorithms=["RS256"],
-            options={"verify_exp": True},
+            options={"verify_exp": False},
         )
-        logger.info(
-            "EfficientAI Enterprise license validated — "
-            f"org={payload.get('org', 'unknown')}, "
-            f"org_id={payload.get('org_id', 'all')}, "
-            f"features={payload.get('features', [])}"
-        )
+        exp = _exp_value(payload)
+        if exp is None or not _exp_is_past(exp, time.time()):
+            logger.info(
+                "EfficientAI Enterprise license validated — "
+                f"org={payload.get('org', 'unknown')}, "
+                f"org_id={payload.get('org_id', 'all')}, "
+                f"features={payload.get('features', [])}"
+            )
         return payload
 
-    except ExpiredSignatureError:
-        logger.warning("EfficientAI Enterprise license has expired")
-        return {}
     except (JWTError, Exception) as e:
         logger.warning(f"Invalid EfficientAI Enterprise license: {e}")
         return {}
 
 
+def _entitlement_from_cached_claims() -> Dict[str, Any]:
+    """Apply exp to the already-verified payload. Empty dict means not entitled."""
+    global _license_expired_exp, _license_expiry_logged, _license_missing_exp_logged
+
+    payload = _license_cache or {}
+    if not payload:
+        _license_expired_exp = None
+        return {}
+
+    exp = _exp_value(payload)
+    if exp is None:
+        _license_expired_exp = None
+        if not _license_missing_exp_logged:
+            logger.warning(
+                "EfficientAI Enterprise license has no exp claim and will not expire"
+            )
+            _license_missing_exp_logged = True
+        return payload
+
+    if _exp_is_past(exp, time.time()):
+        _license_expired_exp = exp
+        if not _license_expiry_logged:
+            logger.warning(
+                "EfficientAI Enterprise license has expired. "
+                "Install a renewed key and restart the API and worker processes."
+            )
+            _license_expiry_logged = True
+        return {}
+
+    _license_expired_exp = None
+    return payload
+
+
 def get_license_info() -> Dict[str, Any]:
-    """Return cached license payload, decoding on first call."""
+    """Return the verified license payload, or an empty dict when it is not entitled.
+
+    The RS256 signature is verified once per token per process. Later calls only
+    compare the cached exp to the clock.
+    """
     global _license_cache, _license_token_cached
+    global _license_expired_exp, _license_expiry_logged, _license_missing_exp_logged
+
     current_token = _get_license_token()
-    if current_token != _license_token_cached:
-        _license_cache = None
-        _license_token_cached = current_token
-    if _license_cache is None:
-        _license_cache = _decode_license()
-    return _license_cache
+    if current_token != _license_token_cached or _license_cache is None:
+        with _license_lock:
+            current_token = _get_license_token()
+            if current_token != _license_token_cached:
+                _license_token_cached = current_token
+                _license_cache = None
+                _license_expired_exp = None
+                _license_expiry_logged = False
+                _license_missing_exp_logged = False
+            if _license_cache is None:
+                _license_cache = _decode_license()
+    return _entitlement_from_cached_claims()
+
+
+def signed_license_is_expired() -> bool:
+    """True when the configured token verifies and its exp is past.
+
+    A missing or invalid token is not expired-but-signed. Usage retention uses
+    this so a lapsed customer keeps stored rows until a new key is installed.
+    """
+    get_license_info()
+    return _license_expired_exp is not None
 
 
 def get_enabled_features() -> List[str]:
@@ -301,5 +384,9 @@ def has_auth_feature(feature: str) -> bool:
 def reset_license_cache() -> None:
     """Force re-evaluation of the license (useful after env change in tests)."""
     global _license_cache, _license_token_cached
+    global _license_expired_exp, _license_expiry_logged, _license_missing_exp_logged
     _license_cache = None
     _license_token_cached = None
+    _license_expired_exp = None
+    _license_expiry_logged = False
+    _license_missing_exp_logged = False

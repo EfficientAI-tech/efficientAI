@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from loguru import logger
 
-from app.core.license import get_enabled_features, get_license_info
+from app.core.license import get_enabled_features, get_license_info, signed_license_is_expired
 from app.core.usage_entitlement import OSS_USAGE_HISTORY_DAYS
 from app.models.database import LLMUsageDaily
 
@@ -21,7 +21,12 @@ def prune_oss_usage_history(db: Session) -> dict:
     """
     Delete rollup rows older than OSS window for non-entitled orgs.
     Deployment-wide license → no deletes. Org-scoped license → skip licensed org.
+    A signature-valid expired key deletes nothing: stored usage stays until a
+    new key is installed. Access is already limited to the open-source window.
     """
+    if signed_license_is_expired():
+        return {"deleted": 0}
+
     if get_enabled_features() and get_license_info().get("org_id") is None:
         return {"deleted": 0}
 
