@@ -186,6 +186,44 @@ def test_expired_signed_license_does_not_delete_usage_rows(monkeypatch):
         license_module.reset_license_cache()
 
 
+def test_prune_keeps_rows_when_clock_crosses_exp_during_cleanup(monkeypatch):
+    """A later clock reading must not turn one valid snapshot into a delete."""
+    private_pem, public_pem = _rsa_pem_pair()
+    issued_at = 1_700_000_000
+    exp = issued_at + 3600
+    _install_license(
+        monkeypatch,
+        claims={
+            "org": "Crossing Expiry",
+            "org_id": None,
+            "features": ["call_imports"],
+            "iat": issued_at,
+            "exp": exp,
+        },
+        private_pem=private_pem,
+        public_pem=public_pem,
+    )
+    still_valid = exp + license_module._LICENSE_EXP_LEEWAY_SECONDS
+    expired = still_valid + 1
+    reads = {"n": 0}
+
+    def clock() -> float:
+        reads["n"] += 1
+        if reads["n"] <= 2:
+            return float(still_valid)
+        return float(expired)
+
+    monkeypatch.setattr(license_module.time, "time", clock)
+    mock_db = MagicMock()
+    try:
+        result = prune_oss_usage_history(mock_db)
+        assert result == {"deleted": 0}
+        mock_db.query.assert_not_called()
+        assert reads["n"] == 2
+    finally:
+        license_module.reset_license_cache()
+
+
 def test_valid_deployment_license_does_not_delete_usage_rows(monkeypatch):
     private_pem, public_pem = _rsa_pem_pair()
     issued_at = 1_700_000_000

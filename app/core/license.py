@@ -25,6 +25,7 @@ Behaviour:
 import os
 import threading
 import time
+from dataclasses import dataclass
 from typing import Dict, Any, List, Optional
 from uuid import UUID
 from loguru import logger
@@ -288,6 +289,36 @@ def signed_license_is_expired() -> bool:
     """
     get_license_info()
     return _license_expired_exp is not None
+
+
+@dataclass(frozen=True)
+class LicenseRetentionSnapshot:
+    """One clock reading of the license, for a cleanup that must not re-read it."""
+
+    signed_expired: bool
+    features: tuple[str, ...]
+    org_id: Optional[str]
+
+
+def license_retention_snapshot() -> LicenseRetentionSnapshot:
+    """Decide entitlement once. A later clock change must not alter this result."""
+    payload = get_license_info()
+    signed_expired = _license_expired_exp is not None
+    raw_features = payload.get("features", []) if payload else []
+    if not isinstance(raw_features, list):
+        features: tuple[str, ...] = ()
+    else:
+        features = tuple(
+            feature for feature in raw_features if feature in FEATURE_CATALOG
+        )
+    org_id = payload.get("org_id") if payload else None
+    if org_id is not None:
+        org_id = str(org_id)
+    return LicenseRetentionSnapshot(
+        signed_expired=signed_expired,
+        features=features,
+        org_id=org_id,
+    )
 
 
 def get_enabled_features() -> List[str]:

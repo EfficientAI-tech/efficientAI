@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from loguru import logger
 
-from app.core.license import get_enabled_features, get_license_info, signed_license_is_expired
+from app.core.license import license_retention_snapshot
 from app.core.usage_entitlement import OSS_USAGE_HISTORY_DAYS
 from app.models.database import LLMUsageDaily
 
@@ -23,19 +23,22 @@ def prune_oss_usage_history(db: Session) -> dict:
     Deployment-wide license → no deletes. Org-scoped license → skip licensed org.
     A signature-valid expired key deletes nothing: stored usage stays until a
     new key is installed. Access is already limited to the open-source window.
+
+    The license is read once. A clock change later in this function must not
+    turn a licensed install into an unlicensed delete.
     """
-    if signed_license_is_expired():
+    snapshot = license_retention_snapshot()
+    if snapshot.signed_expired:
         return {"deleted": 0}
 
-    if get_enabled_features() and get_license_info().get("org_id") is None:
+    if snapshot.features and snapshot.org_id is None:
         return {"deleted": 0}
 
     cutoff = oss_usage_cutoff_date()
-    licensed_org = get_license_info().get("org_id")
 
     query = db.query(LLMUsageDaily).filter(LLMUsageDaily.usage_date < cutoff)
-    if get_enabled_features() and licensed_org is not None:
-        query = query.filter(LLMUsageDaily.organization_id != licensed_org)
+    if snapshot.features and snapshot.org_id is not None:
+        query = query.filter(LLMUsageDaily.organization_id != snapshot.org_id)
 
     deleted = query.delete(synchronize_session=False)
     db.commit()
