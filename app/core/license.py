@@ -257,38 +257,53 @@ def _entitlement_from_cached_claims() -> Dict[str, Any]:
     return payload
 
 
+def _ensure_license_decoded() -> None:
+    """Verify the current token once. Does not decide expiry."""
+    global _license_cache, _license_token_cached
+    global _license_expired_exp, _license_expiry_logged, _license_missing_exp_logged
+
+    current_token = _get_license_token()
+    if current_token == _license_token_cached and _license_cache is not None:
+        return
+    with _license_lock:
+        current_token = _get_license_token()
+        if current_token != _license_token_cached:
+            _license_token_cached = current_token
+            _license_cache = None
+            _license_expired_exp = None
+            _license_expiry_logged = False
+            _license_missing_exp_logged = False
+        if _license_cache is None:
+            _license_cache = _decode_license()
+
+
 def get_license_info() -> Dict[str, Any]:
     """Return the verified license payload, or an empty dict when it is not entitled.
 
     The RS256 signature is verified once per token per process. Later calls only
     compare the cached exp to the clock.
     """
-    global _license_cache, _license_token_cached
-    global _license_expired_exp, _license_expiry_logged, _license_missing_exp_logged
-
-    current_token = _get_license_token()
-    if current_token != _license_token_cached or _license_cache is None:
-        with _license_lock:
-            current_token = _get_license_token()
-            if current_token != _license_token_cached:
-                _license_token_cached = current_token
-                _license_cache = None
-                _license_expired_exp = None
-                _license_expiry_logged = False
-                _license_missing_exp_logged = False
-            if _license_cache is None:
-                _license_cache = _decode_license()
+    _ensure_license_decoded()
     return _entitlement_from_cached_claims()
+
+
+def _verified_payload() -> Dict[str, Any]:
+    """Cached signature-valid claims, including a past exp. Empty when invalid."""
+    _ensure_license_decoded()
+    payload = _license_cache or {}
+    return payload
 
 
 def signed_license_is_expired() -> bool:
     """True when the configured token verifies and its exp is past.
 
-    A missing or invalid token is not expired-but-signed. Usage retention uses
-    this so a lapsed customer keeps stored rows until a new key is installed.
+    A missing or invalid token is not expired-but-signed.
     """
-    get_license_info()
-    return _license_expired_exp is not None
+    payload = _verified_payload()
+    exp = _exp_value(payload)
+    if not payload or exp is None:
+        return False
+    return _exp_is_past(exp, time.time())
 
 
 @dataclass(frozen=True)
@@ -301,21 +316,31 @@ class LicenseRetentionSnapshot:
 
 
 def license_retention_snapshot() -> LicenseRetentionSnapshot:
-    """Decide entitlement once. A later clock change must not alter this result."""
-    payload = get_license_info()
-    signed_expired = _license_expired_exp is not None
-    raw_features = payload.get("features", []) if payload else []
+    """One clock reading of the verified claims.
+
+    Expired keys still have claims in the cache. This does not use the empty
+    entitlement dict, and it does not read the license a second time.
+    """
+    payload = _verified_payload()
+    exp = _exp_value(payload)
+    now = time.time()
+    if not payload:
+        return LicenseRetentionSnapshot(False, (), None)
+    if exp is not None and _exp_is_past(exp, now):
+        return LicenseRetentionSnapshot(True, (), None)
+
+    raw_features = payload.get("features", [])
     if not isinstance(raw_features, list):
         features: tuple[str, ...] = ()
     else:
         features = tuple(
             feature for feature in raw_features if feature in FEATURE_CATALOG
         )
-    org_id = payload.get("org_id") if payload else None
+    org_id = payload.get("org_id")
     if org_id is not None:
         org_id = str(org_id)
     return LicenseRetentionSnapshot(
-        signed_expired=signed_expired,
+        signed_expired=False,
         features=features,
         org_id=org_id,
     )
