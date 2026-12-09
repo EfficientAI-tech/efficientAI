@@ -74,7 +74,7 @@ FEATURE_CATALOG: Dict[str, Dict[str, str]] = {
     },
     "db_sharding": {
         "title": "Call Import DB Sharding",
-        "description": "Horizontally shard call-import row storage across multiple database nodes.",
+        "description": "Horizontally shard call-import row storage across multiple database nodes. Controlled by deployment config, not by the license.",
         "category": "operations",
     },
     "llm_gateway": {
@@ -148,7 +148,6 @@ DEFAULT_ENTERPRISE_OFFERINGS: List[str] = [
     "alerts",
     "metric_studio",
     "scenario_metrics",
-    "db_sharding",
     "llm_gateway",
 ]
 
