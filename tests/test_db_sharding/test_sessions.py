@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app.db_sharding.pool_manager import DatabasePoolManager
-from app.db_sharding.sessions import ShardingEntitlementError, is_sharding_enabled
+from app.db_sharding.sessions import is_sharding_enabled
 
 
 @pytest.fixture
@@ -38,7 +38,7 @@ def test_is_sharding_enabled_false_when_pools_not_configured(manager, monkeypatc
     assert is_sharding_enabled() is False
 
 
-def test_is_sharding_enabled_raises_without_deployment_entitlement(manager, monkeypatch):
+def test_is_sharding_enabled_true_when_pools_configured_without_license(manager, monkeypatch):
     url = "sqlite:///:memory:"
     monkeypatch.setattr(
         "app.config.settings",
@@ -61,9 +61,12 @@ def test_is_sharding_enabled_raises_without_deployment_entitlement(manager, monk
         "app.core.usage_entitlement.deployment_has_entitlement",
         lambda: False,
     )
+    monkeypatch.setattr(
+        "app.core.license.is_feature_enabled",
+        lambda _feature: False,
+    )
 
-    with pytest.raises(ShardingEntitlementError, match="Refusing catalog fallback"):
-        is_sharding_enabled()
+    assert is_sharding_enabled() is True
 
 
 def test_is_sharding_enabled_true_with_entitlement_and_feature(manager, monkeypatch):
