@@ -285,21 +285,39 @@ def _resolve_registered_from_number(
     return None
 
 
+def _e164_or_raw(number: str) -> str:
+    try:
+        return normalize_e164(number)
+    except ValueError:
+        return (number or "").strip()
+
+
+def _excluded_e164(numbers: Optional[list[str]]) -> set[str]:
+    return {_e164_or_raw(number) for number in (numbers or []) if (number or "").strip()}
+
+
 def resolve_outbound_from_number(
     db: Session,
     org_id: UUID,
     *,
     explicit_from_number: Optional[str] = None,
     preferred_from_number: Optional[str] = None,
+    exclude_numbers: Optional[list[str]] = None,
 ) -> tuple[str, bool, str]:
     """Choose caller-ID: explicit -> agent preferred -> org imported -> platform pool.
+
+    ``exclude_numbers`` are never selected. Red team dials the agent's own number, so
+    that destination must not also be the caller ID.
 
     Returns ``(from_number, used_pool, provider)``.
     """
     pool_entries = configured_outbound_pool()
+    excluded = _excluded_e164(exclude_numbers)
 
     if explicit_from_number:
         e164 = normalize_e164(explicit_from_number)
+        if e164 in excluded:
+            raise ValueError("from_number is the same as the number being dialed")
         resolved = _resolve_registered_from_number(db, org_id, e164)
         if resolved:
             return resolved
@@ -310,12 +328,12 @@ def resolve_outbound_from_number(
             preferred_e164 = normalize_e164(preferred_from_number)
         except ValueError:
             preferred_e164 = None
-        if preferred_e164:
+        if preferred_e164 and preferred_e164 not in excluded:
             resolved = _resolve_registered_from_number(db, org_id, preferred_e164)
             if resolved:
                 return resolved
 
-    org_number = (
+    org_numbers = (
         db.query(TelephonyPhoneNumber)
         .filter(
             TelephonyPhoneNumber.organization_id == org_id,
@@ -324,12 +342,20 @@ def resolve_outbound_from_number(
             TelephonyPhoneNumber.source != "platform_pool",
         )
         .order_by(TelephonyPhoneNumber.created_at.asc())
-        .first()
+        .all()
     )
-    if org_number:
+    for org_number in org_numbers:
+        if _e164_or_raw(org_number.phone_number) in excluded:
+            continue
         return org_number.phone_number, False, _provider_for_owned_number(db, org_number)
 
-    if not pool_entries:
+    usable_pool = [entry for entry in pool_entries if _e164_or_raw(entry.phone_number) not in excluded]
+    if not usable_pool:
+        if excluded and (org_numbers or pool_entries):
+            raise ValueError(
+                "No outbound caller ID is different from the number being dialed. "
+                "Import another number or add one to telephony.outbound_pool."
+            )
         raise ValueError(
             "No outbound caller ID available. Import an org number or configure "
             "telephony.outbound_pool in platform config."
@@ -337,8 +363,8 @@ def resolve_outbound_from_number(
     if not acquire_pool_slot(org_id):
         raise ValueError("Outbound pool concurrency limit reached for this organization")
 
-    first = pool_entries[0]
-    return first.phone_number, True, first.provider
+    chosen = usable_pool[0]
+    return chosen.phone_number, True, chosen.provider
 
 
 def outbound_telephony_integration_id(

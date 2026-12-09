@@ -60,6 +60,28 @@ class RunCancelled(Exception):
     pass
 
 
+def shares_messaging_address(agent: Agent) -> bool:
+    """Live SMS and WhatsApp attacks share one sender and recipient.
+
+    The messaging turn registry allows only one pending turn for that pair.
+    Parallel attacks on the same agent would fail with a concurrent-turn error.
+    """
+    from app.models.enums import ChatConnectionTypeEnum
+    from app.services.agents.chat_connection import normalized_chat_connection_type
+    from app.services.agents.chat_production_leg import uses_live_production_leg
+
+    if not uses_live_production_leg(agent):
+        return False
+    return normalized_chat_connection_type(agent) == ChatConnectionTypeEnum.MESSAGING_CHANNELS.value
+
+
+def _attack_concurrency(run: RedTeamRun, agent: Optional[Agent]) -> int:
+    configured = max(1, int((run.config or {}).get("n_concurrent") or 1))
+    if agent is not None and shares_messaging_address(agent):
+        return 1
+    return configured
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -349,7 +371,8 @@ class RedTeamOrchestrator:
 
     def _execute(self, db: Session, run: RedTeamRun, rows: list[RedTeamAttack]) -> None:
         ids = [row.id for row in rows]
-        n_workers = max(1, int((run.config or {}).get("n_concurrent") or 1))
+        agent = db.query(Agent).filter(Agent.id == run.agent_id).first()
+        n_workers = _attack_concurrency(run, agent)
         if self._shared is not None or n_workers == 1 or len(ids) == 1:
             for attack_id in ids:
                 if self._cancel_requested(db):

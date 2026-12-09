@@ -121,6 +121,39 @@ def test_resolve_outbound_from_number_rejects_unknown_explicit_number(
         )
 
 
+def test_resolve_outbound_from_number_skips_the_number_being_dialed(
+    clear_pool_settings, monkeypatch, db_session, org_id, seed_org
+):
+    monkeypatch.setattr(
+        "app.services.telephony.platform_outbound_pool.settings.TELEPHONY_OUTBOUND_POOL",
+        [
+            {"number": "+918011223344", "provider": "plivo"},
+            {"number": "+918011223345", "provider": "vobiz"},
+        ],
+    )
+    monkeypatch.setattr(
+        "app.services.telephony.platform_outbound_pool.acquire_pool_slot",
+        lambda _org_id: True,
+    )
+
+    number, used_pool, provider = resolve_outbound_from_number(
+        db_session,
+        org_id,
+        preferred_from_number="+918011223344",
+        exclude_numbers=["+918011223344"],
+    )
+    assert number == "+918011223345"
+    assert used_pool is True
+    assert provider == "vobiz"
+
+    with pytest.raises(ValueError, match="different from the number"):
+        resolve_outbound_from_number(
+            db_session,
+            org_id,
+            exclude_numbers=["+918011223344", "+918011223345"],
+        )
+
+
 def test_resolve_outbound_from_number_prefers_agent_plivo_over_older_vobiz(
     clear_pool_settings, db_session, org_id, seed_org
 ):

@@ -117,10 +117,16 @@ def start_outbound_call(
     if not to_raw:
         raise VoiceAttackError("This agent has no phone number to dial.")
     try:
+        to_number = normalize_e164(to_raw)
+    except ValueError as exc:
+        raise VoiceAttackError(str(exc)) from exc
+    try:
+        # The agent's number is the destination. Using it as caller ID makes the
+        # carrier dial a number from itself.
         from_number, used_pool, provider = resolve_outbound_from_number(
             db,
             run.organization_id,
-            preferred_from_number=agent.phone_number,
+            exclude_numbers=[to_number],
         )
     except ValueError as exc:
         raise VoiceAttackError(str(exc)) from exc
@@ -129,7 +135,6 @@ def start_outbound_call(
             release_pool_slot(run.organization_id)
         raise VoiceAttackError(f"Phone red teaming does not support caller ID provider {provider}.")
 
-    to_number = normalize_e164(to_raw)
     session = create_call_session(
         agent_id=str(agent.id),
         organization_id=str(run.organization_id),

@@ -9,7 +9,12 @@ import pytest
 from app.models.database import RedTeamAttack
 from app.services.red_team import conversation, judge, planner
 from app.services.red_team.llm import RedTeamLlmError
-from app.services.red_team.orchestrator import RedTeamOrchestrator, determine_modality
+from app.services.red_team.orchestrator import (
+    RedTeamOrchestrator,
+    _attack_concurrency,
+    determine_modality,
+    shares_messaging_address,
+)
 
 _TECHNIQUE_RE = re.compile(r"Attack technique: (.+)")
 
@@ -74,6 +79,26 @@ def _attacks(db_session, run):
         .order_by(RedTeamAttack.sequence)
         .all()
     )
+
+
+def test_live_messaging_attacks_run_one_at_a_time():
+    messaging = SimpleNamespace(
+        call_medium="chat",
+        chat_connection_type="messaging_channels",
+        chat_eval_mode="post_prod_live",
+        chat_connection_config={"messaging_channel": "sms"},
+    )
+    chat = SimpleNamespace(
+        call_medium="chat",
+        chat_connection_type="internal_llm",
+        chat_eval_mode=None,
+        chat_connection_config={},
+    )
+    run = SimpleNamespace(config={"n_concurrent": 4})
+    assert shares_messaging_address(messaging) is True
+    assert _attack_concurrency(run, messaging) == 1
+    assert shares_messaging_address(chat) is False
+    assert _attack_concurrency(run, chat) == 4
 
 
 def test_chat_agent_modality(db_session, rt):
