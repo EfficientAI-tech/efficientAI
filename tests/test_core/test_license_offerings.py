@@ -39,7 +39,7 @@ def test_license_cache_invalidates_when_token_changes(monkeypatch):
 
     def fake_decode():
         if state["token"] == "valid-token":
-            return {"features": ["call_imports"], "org_id": None}
+            return {"features": ["call_imports"], "org_id": None, "exp": 4_000_000_000}
         return {}
 
     monkeypatch.setattr(license_module, "_get_license_token", lambda: state["token"])

@@ -19,6 +19,7 @@ Behaviour:
     - org_id omitted/null  → license applies to the entire deployment (self-hosted)
     - org_id set            → license only applies to that organization (multi-tenant)
     - the signature is verified once per process; exp is compared to the clock on every read
+    - exp is required; a key with no exp is rejected
     - a signature-valid expired key closes access and does not delete stored usage rows
 """
 
@@ -209,7 +210,7 @@ def _decode_license() -> Dict[str, Any]:
             options={"verify_exp": False},
         )
         exp = _exp_value(payload)
-        if exp is None or not _exp_is_past(exp, time.time()):
+        if exp is not None and not _exp_is_past(exp, time.time()):
             logger.info(
                 "EfficientAI Enterprise license validated — "
                 f"org={payload.get('org', 'unknown')}, "
@@ -237,10 +238,11 @@ def _entitlement_from_cached_claims() -> Dict[str, Any]:
         _license_expired_exp = None
         if not _license_missing_exp_logged:
             logger.warning(
-                "EfficientAI Enterprise license has no exp claim and will not expire"
+                "EfficientAI Enterprise license has no exp claim and is not accepted. "
+                "Issue a new key with an expiry and restart the API and worker processes."
             )
             _license_missing_exp_logged = True
-        return payload
+        return {}
 
     if _exp_is_past(exp, time.time()):
         _license_expired_exp = exp
@@ -325,7 +327,8 @@ def license_retention_snapshot() -> LicenseRetentionSnapshot:
     now = time.time()
     if not payload:
         return LicenseRetentionSnapshot(False, (), None)
-    if exp is not None and _exp_is_past(exp, now):
+    # Signed but unusable: expired, or no exp at all. Keep stored usage rows.
+    if exp is None or _exp_is_past(exp, now):
         return LicenseRetentionSnapshot(True, (), None)
 
     raw_features = payload.get("features", [])

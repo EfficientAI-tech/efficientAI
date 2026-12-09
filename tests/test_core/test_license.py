@@ -122,7 +122,7 @@ def test_cached_license_stops_at_exp_without_another_signature_check(monkeypatch
         license_module.reset_license_cache()
 
 
-def test_license_without_exp_stays_entitled_and_warns_once(monkeypatch):
+def test_license_without_exp_is_rejected_and_warns_once(monkeypatch):
     private_pem, public_pem = _rsa_pem_pair()
     clock = _install_license(
         monkeypatch,
@@ -144,14 +144,19 @@ def test_license_without_exp_stays_entitled_and_warns_once(monkeypatch):
 
     handle = logger.add(sink, level="WARNING")
     try:
-        assert license_module.has_valid_license() is True
-        assert license_module.is_feature_enabled("call_imports") is True
+        assert license_module.has_valid_license() is False
+        assert license_module.is_feature_enabled("call_imports") is False
+        assert license_module.has_auth_feature("oidc_sso") is False
         assert license_module.signed_license_is_expired() is False
         license_module.get_license_info()
         expiry_warnings = [line for line in warnings if "no exp claim" in line]
-        assert expiry_warnings == [
-            "EfficientAI Enterprise license has no exp claim and will not expire"
-        ]
+        assert len(expiry_warnings) == 1
+        assert "is not accepted" in expiry_warnings[0]
+
+        mock_db = MagicMock()
+        result = prune_oss_usage_history(mock_db)
+        assert result == {"deleted": 0}
+        mock_db.query.assert_not_called()
     finally:
         logger.remove(handle)
         license_module.reset_license_cache()
