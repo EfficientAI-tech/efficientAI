@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from unittest.mock import MagicMock
 from uuid import uuid4
 
+from app.core.license import LicenseRetentionSnapshot
 from app.core.usage_entitlement import OSS_USAGE_HISTORY_DAYS
 from app.services.usage.retention import oss_usage_cutoff_date, prune_oss_usage_history
 
@@ -15,12 +16,8 @@ def test_oss_usage_cutoff_inclusive_window():
 
 def test_prune_skips_deployment_wide_license(monkeypatch):
     monkeypatch.setattr(
-        "app.services.usage.retention.get_enabled_features",
-        lambda: ["voice_playground"],
-    )
-    monkeypatch.setattr(
-        "app.services.usage.retention.get_license_info",
-        lambda: {"features": ["voice_playground"], "org_id": None},
+        "app.services.usage.retention.license_retention_snapshot",
+        lambda: LicenseRetentionSnapshot(False, ("voice_playground",), None),
     )
     mock_db = MagicMock()
     result = prune_oss_usage_history(mock_db)
@@ -29,8 +26,10 @@ def test_prune_skips_deployment_wide_license(monkeypatch):
 
 
 def test_prune_deletes_old_rows_without_license(monkeypatch):
-    monkeypatch.setattr("app.services.usage.retention.get_enabled_features", lambda: [])
-    monkeypatch.setattr("app.services.usage.retention.get_license_info", lambda: {})
+    monkeypatch.setattr(
+        "app.services.usage.retention.license_retention_snapshot",
+        lambda: LicenseRetentionSnapshot(False, (), None),
+    )
 
     mock_query = MagicMock()
     mock_query.filter.return_value = mock_query
@@ -46,15 +45,8 @@ def test_prune_deletes_old_rows_without_license(monkeypatch):
 def test_prune_skips_entitled_org_when_license_org_scoped(monkeypatch):
     org_id = uuid4()
     monkeypatch.setattr(
-        "app.services.usage.retention.get_enabled_features",
-        lambda: ["call_imports"],
-    )
-    monkeypatch.setattr(
-        "app.services.usage.retention.get_license_info",
-        lambda: {
-            "features": ["call_imports"],
-            "org_id": str(org_id),
-        },
+        "app.services.usage.retention.license_retention_snapshot",
+        lambda: LicenseRetentionSnapshot(False, ("call_imports",), str(org_id)),
     )
 
     mock_query = MagicMock()

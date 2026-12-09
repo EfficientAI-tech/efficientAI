@@ -21,7 +21,7 @@ def test_default_offerings_enabled_with_any_entitlement(monkeypatch):
     assert license_module.is_feature_enabled("alerts", org_id) is True
     assert license_module.is_feature_enabled("metric_studio", org_id) is True
     assert license_module.is_feature_enabled("scenario_metrics", org_id) is True
-    assert license_module.is_feature_enabled("db_sharding", org_id) is True
+    assert license_module.is_feature_enabled("db_sharding", org_id) is False
     assert license_module.is_feature_enabled("llm_gateway", org_id) is True
 
 
@@ -39,7 +39,7 @@ def test_license_cache_invalidates_when_token_changes(monkeypatch):
 
     def fake_decode():
         if state["token"] == "valid-token":
-            return {"features": ["call_imports"], "org_id": None}
+            return {"features": ["call_imports"], "org_id": None, "exp": 4_000_000_000}
         return {}
 
     monkeypatch.setattr(license_module, "_get_license_token", lambda: state["token"])
