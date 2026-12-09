@@ -10,6 +10,7 @@ from app.services.telephony.platform_outbound_pool import (
     outbound_telephony_integration_id,
     pool_max_concurrent_per_org,
     release_pool_slot,
+    release_pool_slot_for_recording,
     resolve_outbound_from_number,
 )
 
@@ -23,5 +24,6 @@ __all__ = [
     "outbound_telephony_integration_id",
     "pool_max_concurrent_per_org",
     "release_pool_slot",
+    "release_pool_slot_for_recording",
     "resolve_outbound_from_number",
 ]

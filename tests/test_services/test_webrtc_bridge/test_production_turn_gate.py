@@ -248,6 +248,32 @@ async def _wait_for(predicate, timeout: float = 1.0) -> None:
 
 
 @pytest.mark.asyncio
+async def test_transcript_after_empty_provider_stop_is_flushed_without_vad_quiet():
+    """Vapi sends speech-stopped before the final transcript, and keeps PCM flowing."""
+    completed: list[str] = []
+
+    async def on_flush(text: str) -> None:
+        completed.append(text)
+
+    vad = FakeVAD([VADState.SPEAKING])
+    gate = ProductionTurnGate(
+        on_flush=on_flush,
+        stop_secs=0.02,
+        flush_on_vad_quiet=True,
+        vad_analyzer=vad,
+    )
+    await gate.start()
+
+    await gate.on_provider_stop_talking()
+    await asyncio.sleep(0.05)
+    await gate.hold_transcript("If you cancel with less than 24 hours notice there is a fee.")
+    await _wait_for(lambda: completed)
+
+    assert completed == ["If you cancel with less than 24 hours notice there is a fee."]
+    await gate.stop()
+
+
+@pytest.mark.asyncio
 async def test_provider_stop_flush_survives_awaiting_on_flush():
     """Regression: the flush must not cancel its own provider-stop task."""
     completed: list[str] = []

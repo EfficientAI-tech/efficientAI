@@ -70,6 +70,34 @@ body::before {
   color: var(--color-fd-foreground);
 }
 
+/* Numbered walkthrough: circle sits on the line, title and body stay clear of it. */
+#nd-page .fd-steps {
+  margin-inline-start: 1.15rem;
+  padding-inline-start: 1.85rem;
+}
+
+#nd-page .fd-step {
+  position: relative;
+}
+
+#nd-page .fd-step::before {
+  top: 0.2rem;
+  /* 2rem circle, centered on the border to the left of the text. */
+  inset-inline-start: calc(-1.85rem - 1rem);
+  z-index: 1;
+}
+
+#nd-page .prose .fd-step > :first-child {
+  margin-top: 0.15rem;
+}
+
+#nd-page .prose .fd-step :where(h3) {
+  margin-top: 0.2rem;
+  margin-bottom: 0.55rem;
+  font-size: 1rem;
+  line-height: 2rem;
+}
+
 #nd-page .prose img {
   width: 100%;
   max-width: min(100%, 56rem);

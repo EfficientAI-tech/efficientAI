@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -117,8 +118,8 @@ export default function TrialTranscriptDrawer({ runId, trialId, fallbackLlms, on
   if (!trialId) return null
   const toolCalls = trial ? toolCallsByTurn(trial) : new Map<number, SimulationToolCall[]>()
 
-  return (
-    <div className="fixed inset-y-0 right-0 z-[9000] flex w-full max-w-xl flex-col border-l border-gray-200 bg-gray-50 shadow-2xl">
+  return createPortal(
+    <div className="fixed inset-y-0 right-0 z-[9000] flex h-[100dvh] w-full max-w-xl flex-col border-l border-gray-200 bg-gray-50 shadow-2xl">
       <div className="shrink-0 border-b border-gray-200 bg-white px-5 py-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -241,6 +242,7 @@ export default function TrialTranscriptDrawer({ runId, trialId, fallbackLlms, on
           </section>
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   )
 }

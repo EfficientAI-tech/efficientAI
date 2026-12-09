@@ -12,6 +12,7 @@ import { EnterpriseComparison, EnterpriseLicensedCapabilities } from './enterpri
 import { EnterpriseFaq } from './enterprise-faq';
 import { EnterpriseContactCta, EnterpriseQuickstart } from './enterprise-hero';
 import { MdxDetails } from './mdx-details';
+import { Step, Steps } from 'fumadocs-ui/components/steps';
 import { WirePatternTab, WirePatternTabList, WirePatternPanel, WirePatternTabs } from './wire-pattern-tabs';
 
 function DocsBodyLink({ className, ...props }: ComponentPropsWithoutRef<'a'>) {
@@ -46,6 +47,8 @@ export function getMDXComponents(components?: MDXComponents) {
     EnterpriseQuickstart,
     EnterpriseContactCta,
     MdxDetails,
+    Steps,
+    Step,
     WirePatternTabs,
     WirePatternTabList,
     WirePatternTab,

@@ -118,6 +118,13 @@ class _FakeScenario:
         self.name = name
 
 
+class _FakeRedTeamRun:
+    def __init__(self, id, run_id="522039", name=None):
+        self.id = id
+        self.run_id = run_id
+        self.name = name
+
+
 class _FakeQuery:
     def __init__(self, rows):
         self._rows = rows
@@ -145,6 +152,7 @@ class _FakeDb:
         call_recordings=(),
         personas=(),
         scenarios=(),
+        red_team_runs=(),
     ):
         self._evaluations = evaluations
         self._imports = imports
@@ -156,6 +164,7 @@ class _FakeDb:
         self._call_recordings = call_recordings
         self._personas = personas
         self._scenarios = scenarios
+        self._red_team_runs = red_team_runs
 
     def query(self, *entities):
         if len(entities) == 1:
@@ -180,6 +189,8 @@ class _FakeDb:
                 return _FakeQuery(self._personas)
             if model.__name__ == "Scenario":
                 return _FakeQuery(self._scenarios)
+            if model.__name__ == "RedTeamRun":
+                return _FakeQuery(self._red_team_runs)
             raise AssertionError(f"unexpected model {model}")
         return _FakeQuery(())
 
@@ -189,6 +200,7 @@ IMPORT_ID = UUID("3111d376-e5f6-7890-abcd-ef1234567890")
 ROW_ID = UUID("fedcba98-7654-3210-fedc-ba9876543210")
 COMP_ID = UUID("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
 AGENT_ID = UUID("bbbbbbbb-cccc-dddd-eeee-ffffffffffff")
+RED_TEAM_RUN_ID = UUID("12121212-3434-5656-7878-909090909090")
 ORG_ID = UUID("11111111-2222-3333-4444-555555555555")
 
 
@@ -386,6 +398,60 @@ def test_usage_kind_label():
     assert usage_kind_label("stt") == "STT"
     assert usage_kind_label("llm") == "LLM"
     assert usage_kind_label("tts") == "TTS"
+
+
+def test_build_usage_resource_label_red_team_run_prefers_run_name_over_agent():
+    db = _FakeDb(
+        agents=[_FakeAgent(AGENT_ID, name="Customer BOT Test", agent_id="567356")],
+        red_team_runs=[_FakeRedTeamRun(RED_TEAM_RUN_ID, run_id="522039", name="OWASP sweep")],
+    )
+    resolver = UsageNameResolver(db, ORG_ID)
+    resolver.preload(
+        [
+            {
+                "resource_type": "red_team_run",
+                "resource_id": str(RED_TEAM_RUN_ID),
+                "agent_id": str(AGENT_ID),
+            }
+        ]
+    )
+    label = build_usage_resource_label(
+        {
+            "resource_type": "red_team_run",
+            "resource_id": str(RED_TEAM_RUN_ID),
+            "agent_id": str(AGENT_ID),
+        },
+        "red_team_run",
+        resolver,
+    )
+    assert label == "OWASP sweep"
+
+
+def test_build_usage_resource_label_red_team_run_falls_back_to_run_id():
+    db = _FakeDb(
+        agents=[_FakeAgent(AGENT_ID, name="Customer BOT Test", agent_id="567356")],
+        red_team_runs=[_FakeRedTeamRun(RED_TEAM_RUN_ID, run_id="522039")],
+    )
+    resolver = UsageNameResolver(db, ORG_ID)
+    resolver.preload(
+        [
+            {
+                "resource_type": "red_team_run",
+                "resource_id": str(RED_TEAM_RUN_ID),
+                "agent_id": str(AGENT_ID),
+            }
+        ]
+    )
+    label = build_usage_resource_label(
+        {
+            "resource_type": "red_team_run",
+            "resource_id": str(RED_TEAM_RUN_ID),
+            "agent_id": str(AGENT_ID),
+        },
+        "red_team_run",
+        resolver,
+    )
+    assert label == "Run 522039"
 
 
 def test_build_usage_resource_label_evaluator_result_prefers_run_over_agent_only():

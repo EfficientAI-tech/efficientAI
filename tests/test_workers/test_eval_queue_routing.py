@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 from uuid import uuid4
 
-from app.workers.config import celery_app
+from app.workers.config import RED_TEAM_WORKER_QUEUE, celery_app
 from app.workers.concurrency import DIARIZATION_QUEUE, EVALUATIONS_QUEUE, IMPORTS_QUEUE
 
 
@@ -51,6 +51,14 @@ def test_manual_transcribe_default_route_routes_to_diarization_queue():
 def test_diarization_queue_constant_distinct_from_imports():
     assert DIARIZATION_QUEUE == "diarization"
     assert DIARIZATION_QUEUE != IMPORTS_QUEUE
+
+
+def test_red_team_runs_use_the_default_worker_queue():
+    """start-all's default worker only consumes celery. A separate queue stays queued forever."""
+    routes = celery_app.conf.task_routes
+    assert RED_TEAM_WORKER_QUEUE == "celery"
+    assert routes["run_red_team"]["queue"] == "celery"
+    assert routes["initiate_vobiz_outbound_call"]["queue"] == "celery"
 
 
 def test_manual_transcribe_bulk_enqueue_uses_diarization_queue(monkeypatch):
