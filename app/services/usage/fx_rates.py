@@ -1,4 +1,4 @@
-"""USD/INR display FX rate (Frankfurter v2, cached in Redis)."""
+"""USD/INR display FX rate (Frankfurter v2 with an ECB fallback, cached in Redis)."""
 
 from __future__ import annotations
 
@@ -14,6 +14,9 @@ from app.config import settings
 
 _REDIS_KEY = "usage:fx:USD_INR"
 _FRANKFURTER_URL = "https://api.frankfurter.dev/v2/rate/USD/INR"
+# Second host for the ECB reference rate, only asked when Frankfurter gives no usable rate.
+_ECB_FALLBACK_URL = "https://allratestoday.com/api/compat/frankfurter/latest?base=USD&symbols=INR"
+_LIVE_SOURCES = frozenset({"frankfurter", "ecb-fallback"})
 _DEFAULT_RATE = 95.0
 _CACHE_TTL_SECONDS = 25 * 3600
 _redis: redis.Redis | None = None
@@ -42,7 +45,7 @@ def _read_cached() -> Optional[dict[str, Any]]:
         if not raw:
             return None
         payload = json.loads(raw)
-        if payload.get("source") != "frankfurter":
+        if payload.get("source") not in _LIVE_SOURCES:
             return None
         if not isinstance(payload.get("rate"), (int, float)):
             return None
@@ -84,6 +87,20 @@ def _parse_frankfurter_payload(data: Any) -> tuple[float, datetime]:
     return rate, as_of
 
 
+def _parse_ecb_fallback_payload(data: Any) -> tuple[float, datetime]:
+    """Map the ``{base, date, rates: {INR: x}}`` shape onto the Frankfurter v2 parser."""
+    if not isinstance(data, dict) or not isinstance(data.get("rates"), dict):
+        raise ValueError("ECB fallback response has no rates object")
+    return _parse_frankfurter_payload(
+        {
+            "base": data.get("base"),
+            "quote": "INR",
+            "rate": data["rates"].get("INR"),
+            "date": data.get("date"),
+        }
+    )
+
+
 def _fallback_payload(reason: str, *, response_body: Any = None) -> dict[str, Any]:
     logger.error(
         "USD/INR FX using hardcoded fallback rate {:.2f} — INR costs may be wrong. reason={} response={}",
@@ -101,25 +118,37 @@ def get_usd_inr_rate() -> dict[str, Any]:
     return refresh_usd_inr_rate()
 
 
+def _fetch_json(url: str) -> Any:
+    with httpx.Client(timeout=15.0) as client:
+        response = client.get(url)
+        response.raise_for_status()
+        return response.json()
+
+
 def refresh_usd_inr_rate() -> dict[str, Any]:
-    try:
-        with httpx.Client(timeout=15.0) as client:
-            response = client.get(_FRANKFURTER_URL)
-            response.raise_for_status()
-            data = response.json()
-    except Exception as exc:
-        return _fallback_payload(f"Frankfurter request failed: {exc}")
+    reasons: list[str] = []
+    data: Any = None
+    for source, url, parse in (
+        ("frankfurter", _FRANKFURTER_URL, _parse_frankfurter_payload),
+        ("ecb-fallback", _ECB_FALLBACK_URL, _parse_ecb_fallback_payload),
+    ):
+        data = None
+        try:
+            data = _fetch_json(url)
+            rate, as_of = parse(data)
+        except Exception as exc:
+            reasons.append(f"{source} failed: {exc}")
+            logger.warning("USD/INR FX source {} failed: {}", source, exc)
+            continue
 
-    try:
-        rate, as_of = _parse_frankfurter_payload(data)
-    except Exception as exc:
-        return _fallback_payload(f"Frankfurter response parse failed: {exc}", response_body=data)
+        payload = _cache_payload(rate, as_of, source)
+        _write_cached(payload)
+        logger.info(
+            "USD/INR FX refreshed from {}: rate={} as_of={}",
+            source,
+            rate,
+            as_of.date().isoformat(),
+        )
+        return payload
 
-    payload = _cache_payload(rate, as_of, "frankfurter")
-    _write_cached(payload)
-    logger.info(
-        "USD/INR FX refreshed from Frankfurter: rate={} as_of={}",
-        rate,
-        as_of.date().isoformat(),
-    )
-    return payload
+    return _fallback_payload("; ".join(reasons), response_body=data)
