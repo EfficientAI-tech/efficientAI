@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import httpx
+import pytest
 
 from app.services.usage import fx_rates
 
@@ -34,7 +35,19 @@ def test_refresh_caches_live_rate():
     write_cached.assert_called_once()
 
 
-def test_refresh_uses_ecb_fallback_when_frankfurter_is_down():
+def _bad_body_response():
+    response = MagicMock()
+    response.raise_for_status = MagicMock()
+    response.json.return_value = {"date": "2026-08-15", "base": "USD", "quote": "INR"}
+    return response
+
+
+@pytest.mark.parametrize(
+    "frankfurter_result",
+    [httpx.ConnectError("network down"), _bad_body_response()],
+    ids=["unreachable", "bad-body"],
+)
+def test_refresh_uses_ecb_fallback_when_frankfurter_fails(frankfurter_result):
     response = MagicMock()
     response.raise_for_status = MagicMock()
     response.json.return_value = {
@@ -46,7 +59,7 @@ def test_refresh_uses_ecb_fallback_when_frankfurter_is_down():
 
     with patch("httpx.Client") as client_cls:
         get = client_cls.return_value.__enter__.return_value.get
-        get.side_effect = [httpx.ConnectError("network down"), response]
+        get.side_effect = [frankfurter_result, response]
         with patch.object(fx_rates, "_write_cached") as write_cached:
             payload = fx_rates.refresh_usd_inr_rate()
 
@@ -57,7 +70,7 @@ def test_refresh_uses_ecb_fallback_when_frankfurter_is_down():
     assert payload["rate"] == 95.32
     assert payload["source"] == "ecb-fallback"
     assert payload["as_of"].startswith("2026-08-14")
-    write_cached.assert_called_once()
+    write_cached.assert_called_once_with(payload)
 
 
 def test_read_cached_accepts_ecb_fallback_source():
