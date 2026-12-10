@@ -96,6 +96,11 @@ export function useEvalRetryMutations({
   const [retryDiarisationPrompt, setRetryDiarisationPrompt] = useState('')
   const [retryTranscribeOverwrite, setRetryTranscribeOverwrite] =
     useState(false)
+  const [retryUseBatchInference, setRetryUseBatchInference] = useState(false)
+  useEffect(() => {
+    if (!retryConfirmOpen) return
+    setRetryUseBatchInference(evaluation?.inference_mode === 'batch')
+  }, [retryConfirmOpen, evaluation?.inference_mode])
   const [retryTelephonyProvider, setRetryTelephonyProvider] = useState('')
   const [retryTelephonyIntegrationId, setRetryTelephonyIntegrationId] =
     useState('')
@@ -260,6 +265,7 @@ export function useEvalRetryMutations({
         telephonyIntegrationId: telephonyChanged
           ? telephonySelection.telephonyIntegrationId
           : undefined,
+        inferenceMode: retryUseBatchInference ? 'batch' : 'sync',
       })
     },
     onMutate: () => {
@@ -506,6 +512,8 @@ export function useEvalRetryMutations({
     setRetryDiarisationPrompt,
     retryTranscribeOverwrite,
     setRetryTranscribeOverwrite,
+    retryUseBatchInference,
+    setRetryUseBatchInference,
     retryTelephonyProvider,
     setRetryTelephonyProvider,
     retryTelephonyIntegrationId,

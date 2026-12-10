@@ -807,6 +807,8 @@ _EVALUATION_WORKER_COLUMNS = (
     CallImportEvaluation.llm_credential_id,
     CallImportEvaluation.llm_config,
     CallImportEvaluation.transcript_source,
+    CallImportEvaluation.inference_mode,
+    CallImportEvaluation.batch_collecting,
 )
 
 _COUNTER_REFRESH_ATTRS = (
@@ -1468,12 +1470,21 @@ def categorize_row_metrics(
     )
 
 
+def _metrics_without_scores(metrics: list[Metric], eval_row) -> list[Metric]:
+    """Metrics that do not already have a stored result on this row."""
+    scores = getattr(eval_row, "metric_scores", None) if eval_row is not None else None
+    if not isinstance(scores, dict):
+        return list(metrics)
+    return [metric for metric in metrics if str(metric.id) not in scores]
+
+
 def row_needs_audio_phase(
     db: Session,
     evaluation: CallImportEvaluation,
     source_row: CallImportRow,
     *,
     restricted_metric_ids: Optional[List[str]] = None,
+    eval_row: Optional[CallImportEvaluationRow] = None,
 ) -> bool:
     metrics = load_enabled_metrics(
         db, evaluation, restricted_metric_ids=restricted_metric_ids
@@ -1483,7 +1494,25 @@ def row_needs_audio_phase(
     categorized = categorize_row_metrics(
         db, evaluation, source_row, metrics
     )
-    return bool(categorized.audio_metrics)
+    return bool(_metrics_without_scores(categorized.audio_metrics, eval_row))
+
+
+def row_needs_computed_phase(
+    db: Session,
+    evaluation: CallImportEvaluation,
+    source_row: CallImportRow,
+    *,
+    restricted_metric_ids: Optional[List[str]] = None,
+    eval_row: Optional[CallImportEvaluationRow] = None,
+) -> bool:
+    """True when this row still has WER/CER-style metrics for the row worker."""
+    metrics = load_enabled_metrics(
+        db, evaluation, restricted_metric_ids=restricted_metric_ids
+    )
+    if not metrics:
+        return False
+    categorized = categorize_row_metrics(db, evaluation, source_row, metrics)
+    return bool(_metrics_without_scores(categorized.computed_metrics, eval_row))
 
 
 def row_needs_llm_phase(

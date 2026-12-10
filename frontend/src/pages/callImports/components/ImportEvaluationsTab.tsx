@@ -288,6 +288,11 @@ export default function ImportEvaluationsTab({
                 </td>
                 <td className="px-4 py-4 align-top whitespace-nowrap">
                   <StatusBadge status={evaluation.status} size="sm" />
+                  {evaluation.inference_mode === 'batch' && (
+                    <span className="ml-1.5 inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-800">
+                      Batch
+                    </span>
+                  )}
                   {isDeleting && (
                     <p className="text-[11px] text-gray-500 mt-1 italic">
                       Removing…

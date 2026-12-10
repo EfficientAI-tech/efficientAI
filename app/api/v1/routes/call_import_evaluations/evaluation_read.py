@@ -211,7 +211,7 @@ async def get_call_import_evaluation(
     )
     if not row:
         raise HTTPException(status_code=404, detail="Call import evaluation not found")
-    return _serialize_eval(db, row)
+    return _serialize_eval(db, row, include_batch_queue=True)
 
 
 @router.patch(

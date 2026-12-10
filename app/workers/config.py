@@ -162,6 +162,10 @@ def _platform_beat_schedule() -> dict:
             "schedule": 30.0,
             "kwargs": {"max_workspace_turns": 4},
         },
+        "poll-eval-batch-jobs": {
+            "task": "poll_eval_batch_jobs",
+            "schedule": 120.0,
+        },
     }
     if not getattr(settings, "CLICKHOUSE_URL", None):
         schedule["sweep-staging-ingest"] = {
@@ -264,6 +268,8 @@ celery_app.conf.task_routes = {
     "auto_abort_stale_evaluation": {"queue": EVAL_CONTROL_QUEUE},
     "finalize_call_import_evaluation": {"queue": EVAL_CONTROL_QUEUE},
     "flush_eval_progress_counters": {"queue": EVAL_CONTROL_QUEUE},
+    "submit_eval_batch": {"queue": EVAL_CONTROL_QUEUE},
+    "poll_eval_batch_jobs": {"queue": EVAL_CONTROL_QUEUE},
     "prune_oss_usage_history": {"queue": PLATFORM_WORKER_QUEUE},
     "dispatch_cron_jobs": {"queue": USAGE_WORKER_QUEUE},
     "run_cron_evaluator_job": {"queue": "celery"},

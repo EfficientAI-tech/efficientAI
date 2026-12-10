@@ -1548,6 +1548,25 @@ export interface CallImportEvaluation {
    * evaluation detail Flow tab.
    */
   discover_new_metrics?: boolean
+  /** ``sync`` (default) or opt-in provider batch inference. */
+  inference_mode?: 'sync' | 'batch'
+  /** Rows parked for the provider batch and not yet submitted. */
+  batch_queued_rows?: number | null
+  batch_jobs?: {
+    id: string
+    chunk_index: number
+    attempt: number
+    provider: string
+    model: string
+    bucket_key?: string
+    status: string
+    total_rows: number
+    succeeded_rows: number
+    failed_rows: number
+    error_message?: string | null
+    submitted_at?: string | null
+    completed_at?: string | null
+  }[]
   /**
    * Set while a bulk background operation (abort, force-fail, retry) is
    * still running. The UI disables other mutating actions until cleared.

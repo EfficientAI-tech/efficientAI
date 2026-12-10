@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, X } from 'lucide-react'
 import Button from '../../../../components/Button'
@@ -32,6 +32,7 @@ import {
   isTranscriptAgreementMetric,
 } from '../../callImportMetricList'
 import type { ImportRunEvaluationModalProps } from './importRunEvaluationModalProps'
+import { batchInferenceBlockReason } from '../../batchInferenceEligibility'
 
 export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
   const {
@@ -82,6 +83,10 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
     setPartialsImportTarget,
     openSavePartialModal,
   } = props
+  const [useBatchInference, setUseBatchInference] = useState(false)
+  useEffect(() => {
+    if (open) setUseBatchInference(false)
+  }, [open])
 
   const { data: agents = [] } = useQuery({
     queryKey: ['agents', 'call-import-metric-scope'],
@@ -631,6 +636,59 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                       </span>
                                     </p>
                                   )}
+
+                                  {(() => {
+                                    const selectedOverrides = Object.fromEntries(
+                                      Object.entries(metricLLMOverrides).filter(
+                                        ([metricId, value]) =>
+                                          overrideTargetIds.has(metricId) &&
+                                          isLLMSelectionComplete(value, aiProviders),
+                                      ),
+                                    )
+                                    const blockReason = batchInferenceBlockReason({
+                                      runProvider: runLLM.provider,
+                                      runModel: runLLM.model,
+                                      runCredentialId: runLLM.credential_id,
+                                      overrides: selectedOverrides,
+                                      classification:
+                                        hasClassificationSelected && hasStandardSelected
+                                          ? null
+                                          : hasClassificationSelected
+                                            ? classificationLLM
+                                            : null,
+                                      aiProviders,
+                                      hasLlmMetrics: llmEnabledMetrics.length > 0,
+                                    })
+                                    const batchDisabled = Boolean(blockReason)
+                                    return (
+                                      <label className="flex items-start gap-2 pt-1 text-[11px] text-gray-600">
+                                        <input
+                                          type="checkbox"
+                                          className="mt-0.5"
+                                          checked={!batchDisabled && useBatchInference}
+                                          disabled={batchDisabled}
+                                          onChange={(event) =>
+                                            setUseBatchInference(event.target.checked)
+                                          }
+                                        />
+                                        <span>
+                                          <span className="font-medium text-gray-800">
+                                            Use provider batch inference
+                                          </span>
+                                          {' '}
+                                          About half the token price. Results usually
+                                          return within a few hours and can take up to
+                                          24 hours. Leave this off for live row-by-row
+                                          scoring.
+                                          {blockReason ? (
+                                            <span className="block mt-1 text-amber-800">
+                                              {blockReason}
+                                            </span>
+                                          ) : null}
+                                        </span>
+                                      </label>
+                                    )
+                                  })()}
 
                                   {overrideTargets.length > 0 && (
                                     <div className="pt-2 border-t border-gray-200">
@@ -1214,6 +1272,24 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                   runLevelLLM,
                                   aiProviders,
                                 )
+                                const batchBlockReason = batchInferenceBlockReason({
+                                  runProvider: runLLMComplete
+                                    ? runLevelLLM.provider
+                                    : null,
+                                  runModel: runLLMComplete ? runLevelLLM.model : null,
+                                  runCredentialId: runLLMComplete
+                                    ? runLevelLLM.credential_id
+                                    : null,
+                                  overrides,
+                                  classification:
+                                    hasClassificationSelected && hasStandardSelected
+                                      ? null
+                                      : hasClassificationSelected
+                                        ? classificationLLM
+                                        : null,
+                                  aiProviders,
+                                  hasLlmMetrics: llmEnabledMetrics.length > 0,
+                                })
                                 runEvaluationMutation.mutate({
                                   metric_ids: selectedMetricIds,
                                   name: runDraftName.trim() || null,
@@ -1270,6 +1346,10 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                     }
                                     : {}),
                                   discover_new_metrics: false,
+                                  inference_mode:
+                                    useBatchInference && !batchBlockReason
+                                      ? 'batch'
+                                      : 'sync',
                                   ...(data.status === 'mapped'
                                     ? (() => {
                                       const cred = credentialSelectionFromState(

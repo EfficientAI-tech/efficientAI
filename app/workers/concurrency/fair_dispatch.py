@@ -418,6 +418,7 @@ def _dispatch_batch_for_workspace(
 
     cursor = _get_workspace_eval_rr_cursor(workspace_id) % len(evaluations)
     dispatched = 0
+    parked = 0
     skips = 0
     hit_capacity = False
     backoff_seconds = 0
@@ -432,12 +433,12 @@ def _dispatch_batch_for_workspace(
             slice_registries[call_import_id] = cached
         return cached
 
-    while dispatched < batch_size and skips < len(evaluations):
+    while dispatched + parked < batch_size and skips < len(evaluations):
         evaluation_id = evaluations[cursor]
         pending = _pending_rows_for_evaluation(
             db,
             evaluation_id,
-            limit=max(1, batch_size - dispatched),
+            limit=max(1, batch_size - dispatched - parked),
             shard_cache=shard_cache,
         )
         if not pending:
@@ -474,6 +475,11 @@ def _dispatch_batch_for_workspace(
                 shard_cache=shard_cache,
                 slice_registry=_slice_registry_for(evaluation.call_import_id),
             )
+            if outcome.result == "parked":
+                parked += 1
+                evaluation_dispatched = True
+                skips = 0
+                continue
             if outcome.result == "dispatched":
                 clear_row_restricted_metrics(eval_row.id)
                 dispatched += 1
@@ -502,7 +508,17 @@ def _dispatch_batch_for_workspace(
         cursor = (cursor + 1) % len(evaluations)
 
     _set_workspace_eval_rr_cursor(workspace_id, cursor)
-    return dispatched, hit_capacity, backoff_seconds
+    if parked > 0 and dispatched + parked >= batch_size:
+        for evaluation_id in evaluations:
+            if _pending_rows_for_evaluation(
+                db,
+                evaluation_id,
+                limit=1,
+                shard_cache=shard_cache,
+            ):
+                _schedule_dispatch_deduped(max_workspace_turns=20, countdown=1)
+                break
+    return dispatched + parked, hit_capacity, backoff_seconds
 
 
 def _schedule_dispatch_deduped(

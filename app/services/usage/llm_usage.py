@@ -312,6 +312,12 @@ def _deltas_from_tts(characters: int) -> Dict[str, int]:
     }
 
 
+def _batch_rate_multiplier(bucket: Dict[str, Any]) -> float:
+    from app.services.usage.pricing import rate_multiplier_for_context
+
+    return rate_multiplier_for_context(bucket.get("context"))
+
+
 def _cost_fields_for_pending_deltas(
     organization_id: UUID,
     bucket: Dict[str, Any],
@@ -332,6 +338,7 @@ def _cost_fields_for_pending_deltas(
         usage_date = date.fromisoformat(usage_date)
     usage_kind = bucket.get("usage_kind") or USAGE_KIND_LLM
 
+    multiplier = _batch_rate_multiplier(bucket)
     if db is not None:
         try:
             return cost_fields_from_deltas(
@@ -341,6 +348,7 @@ def _cost_fields_for_pending_deltas(
                 usage_kind=usage_kind,
                 usage_date=usage_date,
                 db=db,
+                rate_multiplier=multiplier,
             )
         except Exception as exc:
             logger.debug("usage pending cost stamp failed: {}", exc)
@@ -361,6 +369,7 @@ def _cost_fields_for_pending_deltas(
             usage_kind=usage_kind,
             usage_date=usage_date,
             db=session,
+            rate_multiplier=multiplier,
         )
     except Exception as exc:
         logger.debug("usage pending cost stamp failed: {}", exc)
@@ -926,6 +935,7 @@ def _stamp_cost_params(
         usage_date=usage_date,
         db=db,
         resolver=resolver,
+        rate_multiplier=_batch_rate_multiplier(bucket),
     )
 
 

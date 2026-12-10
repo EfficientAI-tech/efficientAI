@@ -2935,6 +2935,189 @@ def _parse_llm_response(response_text: str, result_id: str) -> dict:
         )
 
 
+@dataclass
+class StandardJudgeRequest:
+    """Messages and token budget shared by the live judge and batch JSONL."""
+
+    messages: list[dict[str, Any]]
+    max_tokens: int
+    temperature: float
+    llm_provider: Any
+    llm_model: str
+    llm_config: dict | None
+    credential_id: UUID | None
+    non_class_metrics: list
+    filtered_groups: list[MetricPromptGroup] | None
+    classification_scores: dict[str, dict[str, Any]]
+
+
+def _resolve_judge_model(evaluator) -> tuple[Any, str]:
+    evaluator_llm_provider = getattr(evaluator, "llm_provider", None) if evaluator else None
+    evaluator_llm_model = getattr(evaluator, "llm_model", None) if evaluator else None
+    if evaluator_llm_provider and evaluator_llm_model:
+        if isinstance(evaluator_llm_provider, str):
+            llm_provider = ModelProvider(evaluator_llm_provider.lower())
+        else:
+            llm_provider = evaluator_llm_provider
+        llm_model = evaluator_llm_model
+        from app.services.ai.together_models import normalize_together_model_name
+
+        if llm_provider.value in ("together", "meta"):
+            llm_model = normalize_together_model_name(llm_model)
+        return llm_provider, llm_model
+    return ModelProvider.OPENAI, "gpt-4o"
+
+
+def judge_max_tokens(non_class_metrics: list, filtered_groups, llm_model: str) -> int:
+    """Output budget used by the live judge, including the Gemini floor."""
+    metric_count = max(1, len(non_class_metrics))
+    rationale_count = sum(1 for metric in non_class_metrics if _wants_rationale(metric))
+    text_count = sum(
+        1 for metric in non_class_metrics if get_metric_type_value(metric) == "text"
+    )
+    hierarchical_extra = 0
+    if filtered_groups is not None:
+        for group in filtered_groups:
+            if group.parent_metric is None:
+                continue
+            parent = group.parent_metric
+            hierarchical_extra += 2
+            hierarchical_extra += len(group.metrics)
+            if _wants_rationale(parent):
+                hierarchical_extra += 1
+            if _discovery_enabled(parent):
+                hierarchical_extra += 1
+    dynamic_max_tokens = min(
+        8192,
+        max(
+            2000,
+            300 * metric_count
+            + 200 * rationale_count
+            + 450 * text_count
+            + 150 * hierarchical_extra,
+        ),
+    )
+    from app.services.ai.llm_service import _gemini_family
+
+    if _gemini_family(llm_model) and dynamic_max_tokens < 4096:
+        dynamic_max_tokens = 4096
+    return dynamic_max_tokens
+
+
+def build_standard_judge_request(
+    *,
+    transcription: str,
+    llm_metrics: list,
+    evaluator=None,
+    agent=None,
+    persona=None,
+    scenario=None,
+    parent_metric=None,
+    running_discovered: list | None = None,
+    extra_context: str | None = None,
+    all_columns_block: str | None = None,
+    comparison_pair: tuple[str, str] | None = None,
+    discover_new_metrics: bool = False,
+    running_discovered_metrics: list | None = None,
+    metric_groups: list[MetricPromptGroup] | None = None,
+    llm_provider=None,
+    llm_model: str | None = None,
+) -> StandardJudgeRequest:
+    """Build the same system/user messages the live judge sends."""
+    metrics_for_call = (
+        flatten_metric_groups(metric_groups) if metric_groups is not None else llm_metrics
+    )
+    _class_metrics, filtered_groups = _partition_classification_metrics(
+        metrics_for_call,
+        metric_groups,
+    )
+    non_class_metrics = [
+        metric for metric in metrics_for_call if not _is_classification_metric(metric)
+    ]
+    if llm_provider is None or not llm_model:
+        llm_provider, llm_model = _resolve_judge_model(evaluator)
+    classification_scores = {
+        str(metric.id): _classification_metric_error_entry(metric)
+        for metric in metrics_for_call
+        if _is_classification_metric(metric)
+    }
+    evaluator_llm_config = getattr(evaluator, "llm_config", None) if evaluator else None
+    if not isinstance(evaluator_llm_config, dict):
+        evaluator_llm_config = None
+    evaluator_credential_id = getattr(evaluator, "llm_credential_id", None) if evaluator else None
+    parsed_credential_id = None
+    if evaluator_credential_id:
+        try:
+            parsed_credential_id = UUID(str(evaluator_credential_id))
+        except (TypeError, ValueError):
+            parsed_credential_id = None
+    temperature = 0.3
+    if evaluator_llm_config and evaluator_llm_config.get("temperature") is not None:
+        try:
+            temperature = float(evaluator_llm_config["temperature"])
+        except (TypeError, ValueError):
+            temperature = 0.3
+    if not non_class_metrics:
+        return StandardJudgeRequest(
+            messages=[],
+            max_tokens=0,
+            temperature=temperature,
+            llm_provider=llm_provider,
+            llm_model=llm_model or "",
+            llm_config=evaluator_llm_config,
+            credential_id=parsed_credential_id,
+            non_class_metrics=[],
+            filtered_groups=filtered_groups,
+            classification_scores=classification_scores,
+        )
+    evaluation_prompt = build_evaluation_prompt(
+        transcription=transcription,
+        llm_metrics=non_class_metrics,
+        evaluator=evaluator,
+        agent=agent,
+        persona=persona,
+        scenario=scenario,
+        parent_metric=parent_metric,
+        running_discovered=running_discovered,
+        extra_context=extra_context,
+        all_columns_block=all_columns_block,
+        comparison_pair=comparison_pair,
+        discover_new_metrics=discover_new_metrics,
+        running_discovered_metrics=running_discovered_metrics,
+        metric_groups=filtered_groups,
+    )
+    messages = [
+        {
+            "role": "system",
+            "content": _build_system_message(
+                non_class_metrics,
+                parent_metric=parent_metric,
+                discover_new_metrics=discover_new_metrics,
+                metric_groups=filtered_groups,
+            ),
+        },
+        {"role": "user", "content": evaluation_prompt},
+    ]
+    max_tokens = judge_max_tokens(non_class_metrics, filtered_groups, llm_model or "")
+    if evaluator_llm_config and evaluator_llm_config.get("max_tokens"):
+        try:
+            max_tokens = int(evaluator_llm_config["max_tokens"])
+        except (TypeError, ValueError):
+            pass
+    return StandardJudgeRequest(
+        messages=messages,
+        max_tokens=max_tokens,
+        temperature=temperature,
+        llm_provider=llm_provider,
+        llm_model=llm_model or "",
+        llm_config=evaluator_llm_config,
+        credential_id=parsed_credential_id,
+        non_class_metrics=non_class_metrics,
+        filtered_groups=filtered_groups,
+        classification_scores=classification_scores,
+    )
+
+
 def evaluate_with_llm(
     transcription: str,
     llm_metrics: list,
@@ -2989,28 +3172,7 @@ def evaluate_with_llm(
     metrics_for_call = (
         flatten_metric_groups(metric_groups) if metric_groups is not None else llm_metrics
     )
-    class_metrics, filtered_groups = _partition_classification_metrics(
-        metrics_for_call,
-        metric_groups,
-    )
-    non_class_metrics = [m for m in metrics_for_call if not _is_classification_metric(m)]
-
-    evaluator_llm_provider = getattr(evaluator, "llm_provider", None) if evaluator else None
-    evaluator_llm_model = getattr(evaluator, "llm_model", None) if evaluator else None
-
-    if evaluator_llm_provider and evaluator_llm_model:
-        if isinstance(evaluator_llm_provider, str):
-            llm_provider = ModelProvider(evaluator_llm_provider.lower())
-        else:
-            llm_provider = evaluator_llm_provider
-        llm_model = evaluator_llm_model
-        from app.services.ai.together_models import normalize_together_model_name
-
-        if llm_provider.value in ("together", "meta"):
-            llm_model = normalize_together_model_name(llm_model)
-    else:
-        llm_provider = ModelProvider.OPENAI
-        llm_model = "gpt-4o"
+    llm_provider, llm_model = _resolve_judge_model(evaluator)
 
     if _is_jev_model(llm_model):
         logger.info(
@@ -3034,19 +3196,9 @@ def evaluate_with_llm(
             llm_model=llm_model,
         )
 
-    classification_scores: dict[str, dict[str, Any]] = {}
-    classification_time = 0.0
-    if class_metrics:
-        classification_scores = {
-            str(m.id): _classification_metric_error_entry(m) for m in class_metrics
-        }
-
-    if not non_class_metrics:
-        return classification_scores, classification_time or None
-
-    evaluation_prompt = build_evaluation_prompt(
+    prepared = build_standard_judge_request(
         transcription=transcription,
-        llm_metrics=non_class_metrics,
+        llm_metrics=metrics_for_call,
         evaluator=evaluator,
         agent=agent,
         persona=persona,
@@ -3058,8 +3210,16 @@ def evaluate_with_llm(
         comparison_pair=comparison_pair,
         discover_new_metrics=discover_new_metrics,
         running_discovered_metrics=running_discovered_metrics,
-        metric_groups=filtered_groups,
+        metric_groups=metric_groups,
+        llm_provider=llm_provider,
+        llm_model=llm_model,
     )
+    classification_scores = prepared.classification_scores
+    classification_time = 0.0
+    non_class_metrics = prepared.non_class_metrics
+    filtered_groups = prepared.filtered_groups
+    if not non_class_metrics:
+        return classification_scores, classification_time or None
 
     chosen_provider = next(
         (p for p in ai_providers if provider_matches(p.provider, llm_provider)),
@@ -3070,70 +3230,18 @@ def evaluate_with_llm(
             f"[EvaluatorResult {result_id}] Provider {llm_provider.value} not configured, evaluation may fail"
         )
 
-    messages = [
-        {
-            "role": "system",
-            "content": _build_system_message(
-                non_class_metrics,
-                parent_metric=parent_metric,
-                discover_new_metrics=discover_new_metrics,
-                metric_groups=filtered_groups,
-            ),
-        },
-        {"role": "user", "content": evaluation_prompt},
-    ]
-
-    # Size the output budget to the prompt: more metrics + rationales
-    # means more JSON. 2000 tokens was too tight on Gemini 2.5 Flash where
-    # internal "thinking" tokens are deducted from max_output_tokens and
-    # truncated responses surfaced as JSONDecodeError. Scale to roughly
-    # 300 tokens per metric (covers value + rationale + comma/quotes),
-    # clamped to a reasonable ceiling. ``llm_service`` will additionally
-    # disable thinking and enforce a floor for Gemini 2.5.
-    metric_count = max(1, len(non_class_metrics))
-    rationale_count = sum(1 for m in non_class_metrics if _wants_rationale(m))
-    text_count = sum(1 for m in non_class_metrics if get_metric_type_value(m) == "text")
-    hierarchical_extra = 0
-    if filtered_groups is not None:
-        for group in filtered_groups:
-            if group.parent_metric is None:
-                continue
-            parent = group.parent_metric
-            hierarchical_extra += 2  # parent_key + sequence
-            hierarchical_extra += len(group.metrics)  # namespaced child booleans
-            if _wants_rationale(parent):
-                hierarchical_extra += 1
-            if _discovery_enabled(parent):
-                hierarchical_extra += 1
-    dynamic_max_tokens = min(
-        8192,
-        max(
-            2000,
-            300 * metric_count
-            + 200 * rationale_count
-            + 450 * text_count
-            + 150 * hierarchical_extra,
-        ),
-    )
-
+    messages = prepared.messages
+    dynamic_max_tokens = prepared.max_tokens
     evaluation_start_time = time.time()
-    evaluator_llm_config = getattr(evaluator, "llm_config", None) if evaluator else None
-    evaluator_credential_id = getattr(evaluator, "llm_credential_id", None) if evaluator else None
-    parsed_credential_id = None
-    if evaluator_credential_id:
-        try:
-            parsed_credential_id = UUID(str(evaluator_credential_id))
-        except (TypeError, ValueError):
-            parsed_credential_id = None
     llm_result = llm_service.generate_response(
         messages=messages,
         llm_provider=llm_provider,
         llm_model=llm_model,
         organization_id=organization_id,
         db=db,
-        llm_config=evaluator_llm_config,
-        task_defaults={"temperature": 0.3, "max_tokens": dynamic_max_tokens},
-        credential_id=parsed_credential_id,
+        llm_config=prepared.llm_config,
+        task_defaults={"temperature": prepared.temperature, "max_tokens": dynamic_max_tokens},
+        credential_id=prepared.credential_id,
     )
     evaluation_time = time.time() - evaluation_start_time
 

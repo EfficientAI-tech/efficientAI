@@ -400,6 +400,27 @@ def create_call_import_evaluations(
             else None
         ) or None
 
+    inference_mode = (getattr(payload, "inference_mode", None) or "sync").strip().lower()
+    if inference_mode not in {"sync", "batch"}:
+        inference_mode = "sync"
+    if inference_mode == "batch":
+        from app.services.evaluation.batch_runs import assert_batch_mode_allowed
+
+        # Reject an unsupported judge before a mapped import is moved to
+        # processing. Otherwise a 400 leaves the import looking busy.
+        assert_batch_mode_allowed(
+            db,
+            metric_rows,
+            organization_id=organization_id,
+            overrides=metric_overrides_payload,
+            run_provider=llm_provider_norm,
+            run_model=llm_model_norm,
+            run_llm_config=payload.llm_config,
+            run_credential_id=(
+                str(payload.llm_credential_id) if payload.llm_credential_id else None
+            ),
+        )
+
     from app.models.enums import CallImportParameterType, CallImportStatus
     from app.services.call_imports.bulk_ops import (
         count_all_source_rows,
@@ -621,6 +642,8 @@ def create_call_import_evaluations(
             discover_new_metrics=bool(
                 getattr(payload, "discover_new_metrics", False)
             ),
+            inference_mode=inference_mode,
+            batch_collecting=inference_mode == "batch",
         )
         stamp_evaluation_actor(evaluation, principal, creating=True)
         db.add(evaluation)

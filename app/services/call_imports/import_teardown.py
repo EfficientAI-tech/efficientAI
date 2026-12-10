@@ -69,6 +69,29 @@ def import_delete_resumable(call_import: CallImport) -> bool:
     return False
 
 
+def _cancel_provider_batches_for_import(catalog_db: Session, call_import_id: UUID) -> None:
+    """Stop provider billing before import rows are deleted."""
+    from app.services.evaluation.batch_runs import cancel_evaluation_batches
+
+    eval_ids = [
+        eid
+        for (eid,) in (
+            catalog_db.query(CallImportEvaluation.id)
+            .filter(CallImportEvaluation.call_import_id == call_import_id)
+            .all()
+        )
+    ]
+    for eval_id in eval_ids:
+        try:
+            cancel_evaluation_batches(catalog_db, eval_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Provider batch cancel failed while deleting import {}: {}",
+                call_import_id,
+                exc,
+            )
+
+
 def _touch_import_deleting(catalog_db: Session, call_import: CallImport) -> None:
     if call_import.status != CallImportStatus.DELETING:
         call_import.status = CallImportStatus.DELETING
@@ -282,8 +305,18 @@ def _delete_one_page_catalog_children(catalog_db: Session, call_import_id: UUID)
             delete as delete_eval_counters,
         )
 
+        from app.services.evaluation.batch_runs import cancel_evaluation_batches
+
         for eval_id in eval_ids:
             delete_eval_counters(eval_id)
+            try:
+                cancel_evaluation_batches(catalog_db, eval_id)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "Provider batch cancel failed while deleting evaluation {}: {}",
+                    eval_id,
+                    exc,
+                )
         total += (
             catalog_db.query(CallImportEvaluation)
             .filter(CallImportEvaluation.id.in_(eval_ids))
@@ -434,6 +467,7 @@ def execute_call_import_delete_chunk(
 
     try:
         _release_platform_once(catalog_db, call_import)
+        _cancel_provider_batches_for_import(catalog_db, call_import_id)
 
         progress = 0
         row_sessions = _catalog_row_sessions(catalog_db)

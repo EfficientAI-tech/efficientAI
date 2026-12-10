@@ -17,6 +17,7 @@ import TelephonyCredentialPicker, {
   isCredentialSelectionValid,
 } from '../TelephonyCredentialPicker'
 import { STT_PROVIDER_ALLOWLIST, type useEvalRetryMutations } from '../../hooks/useEvalRetryMutations'
+import { batchInferenceBlockReason } from '../../batchInferenceEligibility'
 
 type RetryApi = ReturnType<typeof useEvalRetryMutations>
 
@@ -75,6 +76,8 @@ export function EvaluationRetryRerunModals({
     retryClassificationLLM,
     setRetryClassificationLLM,
     retryAllFailedMutation,
+    retryUseBatchInference,
+    setRetryUseBatchInference,
     rerunMetricsOpen,
     setRerunMetricsOpen,
     rerunMetricIds,
@@ -313,6 +316,44 @@ export function EvaluationRetryRerunModals({
                     </div>
                   </div>
                 )}
+
+                {(() => {
+                  const retryBatchReason = batchInferenceBlockReason({
+                    runProvider: retryLLM.provider ?? evaluation.llm_provider,
+                    runModel: retryLLM.model ?? evaluation.llm_model,
+                    runCredentialId:
+                      retryLLM.credential_id ?? evaluation.llm_credential_id,
+                    overrides: evaluation.metric_llm_overrides ?? {},
+                    aiProviders,
+                  })
+                  const retryBatchDisabled = Boolean(retryBatchReason)
+                  return (
+                    <label className="flex items-start gap-2 text-[11px] text-gray-600">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={!retryBatchDisabled && retryUseBatchInference}
+                        disabled={retryBatchDisabled}
+                        onChange={(event) =>
+                          setRetryUseBatchInference(event.target.checked)
+                        }
+                      />
+                      <span>
+                        <span className="font-medium text-gray-800">
+                          Use provider batch inference
+                        </span>
+                        {' '}
+                        About half the token price; results can take up to 24
+                        hours. Uncheck for live row-by-row scoring.
+                        {retryBatchReason ? (
+                          <span className="block mt-1 text-amber-800">
+                            {retryBatchReason}
+                          </span>
+                        ) : null}
+                      </span>
+                    </label>
+                  )
+                })()}
 
                 <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
                   Completed rows and rows currently in progress are

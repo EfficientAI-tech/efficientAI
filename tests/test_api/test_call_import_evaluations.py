@@ -341,6 +341,54 @@ def test_create_evaluation_happy_path(authenticated_client, db_session, org_id, 
     assert body["selected_metric_ids"] == [str(metric.id)]
     # Diarised is the only supported transcript source now.
     assert body["transcript_source"] == "diarised"
+    assert body["inference_mode"] == "sync"
+    assert body["batch_jobs"] == []
+
+
+def test_create_evaluation_rejects_non_batch_providers(
+    authenticated_client, db_session, org_id, seed_org
+):
+    metric = _make_metric(db_session, org_id)
+    call_import, _rows = _make_call_import(db_session, org_id, rows=1)
+
+    together = authenticated_client.post(
+        f"/api/v1/call-imports/{call_import.id}/evaluations",
+        json=_eval_body(
+            [metric.id],
+            inference_mode="batch",
+            llm_provider="together",
+            llm_model="llama-3",
+        ),
+    )
+    assert together.status_code == 400, together.text
+    assert "together" in together.text
+
+    jev = authenticated_client.post(
+        f"/api/v1/call-imports/{call_import.id}/evaluations",
+        json=_eval_body(
+            [metric.id],
+            inference_mode="batch",
+            llm_provider="openai",
+            llm_model="tev1-judge",
+        ),
+    )
+    assert jev.status_code == 400, jev.text
+    assert "JEV/TEV" in jev.text
+
+    override = authenticated_client.post(
+        f"/api/v1/call-imports/{call_import.id}/evaluations",
+        json=_eval_body(
+            [metric.id],
+            inference_mode="batch",
+            llm_provider="openai",
+            llm_model="gpt-4o",
+            metric_llm_overrides={
+                str(metric.id): {"provider": "azure", "model": "gpt-4o"}
+            },
+        ),
+    )
+    assert override.status_code == 400, override.text
+    assert "azure" in override.text
 
 
 def test_create_evaluation_rejects_foreign_metric(

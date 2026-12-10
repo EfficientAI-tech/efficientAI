@@ -477,6 +477,7 @@ def _apply_filters(
     evaluation_row_id: Optional[UUID] = None,
     dataset: Optional[str] = None,
     tag_id: Optional[UUID] = None,
+    billing_tier: Optional[str] = None,
     db: Optional[Session] = None,
 ):
     effective_start = start
@@ -538,6 +539,15 @@ def _apply_filters(
         )
     if usage_kind:
         query = query.filter(LLMUsageDaily.usage_kind == usage_kind)
+    if billing_tier == "batch":
+        query = query.filter(LLMUsageDaily.context["billing_tier"].astext == "batch")
+    elif billing_tier == "sync":
+        query = query.filter(
+            or_(
+                LLMUsageDaily.context["billing_tier"].astext.is_(None),
+                LLMUsageDaily.context["billing_tier"].astext != "batch",
+            )
+        )
     if dataset or tag_id is not None:
         if db is None:
             raise ValueError("db required for dataset/tag filters")
@@ -571,6 +581,7 @@ def _filtered_query(
     evaluation_row_id: Optional[UUID] = None,
     dataset: Optional[str] = None,
     tag_id: Optional[UUID] = None,
+    billing_tier: Optional[str] = None,
 ):
     return _apply_filters(
         db.query(LLMUsageDaily),
@@ -588,6 +599,7 @@ def _filtered_query(
         evaluation_row_id=evaluation_row_id,
         dataset=dataset,
         tag_id=tag_id,
+        billing_tier=billing_tier,
         db=db,
     )
 
@@ -1276,6 +1288,10 @@ def get_usage_breakdown(
     evaluation_row_id: Optional[UUID] = Query(None),
     dataset: Optional[str] = Query(None),
     tag_id: Optional[UUID] = Query(None),
+    billing_tier: Optional[Literal["batch", "sync"]] = Query(
+        None,
+        description="Filter by batch (50% discounted) vs synchronous LLM usage.",
+    ),
     omit_call_import_sources: bool = Query(
         False,
         description=(
@@ -1307,6 +1323,7 @@ def get_usage_breakdown(
         evaluation_row_id=evaluation_row_id,
         dataset=dataset,
         tag_id=tag_id,
+        billing_tier=billing_tier,
         omit_call_import_sources=omit_call_import_sources,
         limit=limit,
         offset=offset,
@@ -1397,6 +1414,7 @@ def get_usage_breakdown(
             evaluation_row_id=evaluation_row_id,
             dataset=dataset,
             tag_id=tag_id,
+            billing_tier=billing_tier,
             db=db,
         ).group_by(*group_cols)
         if omit_call_import_sources and group_by == "resource":

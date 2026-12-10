@@ -26,6 +26,7 @@ KNOWN_CONTEXT_KEYS = frozenset(
         "job_id",
         "user_id",
         "trace_id",
+        "billing_tier",
     }
 )
 

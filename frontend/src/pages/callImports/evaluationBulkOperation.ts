@@ -41,7 +41,38 @@ export const EVALUATION_BULK_OPERATION_POLL_MS = 5000
 
 const EVAL_PROGRESS_POLL_MS = 3000
 const EVAL_PROGRESS_POLL_LARGE_MS = 10000
+const EVAL_BATCH_PROVIDER_WAIT_POLL_MS = 30000
 const EVAL_LARGE_ROW_THRESHOLD = 5000
+
+const ACTIVE_BATCH_JOB_STATUSES = new Set([
+  'submitted',
+  'in_progress',
+  'pending_submission',
+  'ingesting',
+])
+
+function evaluationWaitingOnProviderBatch(
+  evaluation: Pick<
+    CallImportEvaluation,
+    | 'inference_mode'
+    | 'batch_jobs'
+    | 'status'
+    | 'total_rows'
+    | 'completed_rows'
+    | 'failed_rows'
+  >,
+): boolean {
+  if ((evaluation.inference_mode || 'sync') !== 'batch') return false
+  const jobs = evaluation.batch_jobs ?? []
+  if (!jobs.length) return false
+  const localWork =
+    evaluation.status === 'pending' || evaluation.status === 'running'
+  if (localWork && evaluationRowsInFlight(evaluation) > 0) {
+    // Transcription / diarisation still owns rows — keep the fast cadence.
+    return false
+  }
+  return jobs.some((job) => ACTIVE_BATCH_JOB_STATUSES.has(job.status))
+}
 
 export { EVAL_PROGRESS_POLL_MS }
 
@@ -111,11 +142,16 @@ export function evaluationRunPollMs(
         | 'total_rows'
         | 'completed_rows'
         | 'failed_rows'
+        | 'inference_mode'
+        | 'batch_jobs'
       >
     | undefined,
 ): number | false {
   if (!evaluationShouldPollRun(evaluation)) return false
   if (evaluation!.bulk_operation) return EVALUATION_BULK_OPERATION_POLL_MS
+  if (evaluationWaitingOnProviderBatch(evaluation!)) {
+    return EVAL_BATCH_PROVIDER_WAIT_POLL_MS
+  }
   const totalRows = evaluation!.total_rows ?? 0
   return totalRows > EVAL_LARGE_ROW_THRESHOLD
     ? EVAL_PROGRESS_POLL_LARGE_MS

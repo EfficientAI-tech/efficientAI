@@ -208,6 +208,47 @@ def _run_llm_scoring(
     }
 
 
+def _defer_batch_llm_after_local(
+    *,
+    eval_row_id: str,
+    shard_id: str | None,
+    evaluation_id: UUID | None,
+    pre_llm_metric_scores: dict,
+) -> dict[str, Any]:
+    """Keep computed and audio scores, and wait for the provider batch."""
+    from app.db_sharding.row_ops import (
+        close_row_sessions,
+        locate_call_import_evaluation_row,
+    )
+    from app.services.evaluation.batch_runs import (
+        park_eval_row_for_batch,
+        schedule_eval_batch_submit,
+    )
+
+    row_db = catalog_db = None
+    try:
+        row_db, catalog_db, eval_row, _source_row, _shard = (
+            locate_call_import_evaluation_row(
+                UUID(eval_row_id),
+                shard_id=shard_id,
+            )
+        )
+        existing = (
+            eval_row.metric_scores if isinstance(eval_row.metric_scores, dict) else {}
+        )
+        merged = dict(existing)
+        for key, value in _as_json_dict(pre_llm_metric_scores).items():
+            merged[key] = value
+        eval_row.metric_scores = merged
+        park_eval_row_for_batch(row_db, eval_row)
+        if evaluation_id is not None:
+            schedule_eval_batch_submit(evaluation_id)
+        return {"status": "batch_wait", "eval_row_id": eval_row_id}
+    finally:
+        if row_db is not None:
+            close_row_sessions(row_db, catalog_db)
+
+
 # Per-task time limits keep a wedged LLM evaluation from holding a worker
 # child hostage for the global 30 min fallback.
 @celery_app.task(
@@ -236,6 +277,8 @@ def evaluate_call_import_row_task(
     """
     slot_task_id = _eval_slot_task_id or self.request.id
     scoring_inputs: dict[str, Any] | None = None
+    defer_batch_llm = False
+    batch_evaluation_id: UUID | None = None
     restricted_metric_uuids: list[UUID] | None = None
     usage_ctx_token = None
     release_slot = True
@@ -668,11 +711,25 @@ def evaluate_call_import_row_task(
                 "missing_label": missing_label,
                 "pre_llm_metric_scores": dict(metric_scores),
             }
+            from app.services.evaluation.batch_runs import should_park_for_batch
+
+            if llm_config_buckets and should_park_for_batch(
+                evaluation, restricted_metric_ids, eval_row=eval_row
+            ):
+                defer_batch_llm = True
+                batch_evaluation_id = evaluation.id
         finally:
             if row_db is not None:
                 close_row_sessions(row_db, catalog_db)
 
         pre_llm_metric_scores = scoring_inputs.pop("pre_llm_metric_scores")
+        if defer_batch_llm:
+            return _defer_batch_llm_after_local(
+                eval_row_id=eval_row_id,
+                shard_id=save_shard_id,
+                evaluation_id=batch_evaluation_id,
+                pre_llm_metric_scores=pre_llm_metric_scores,
+            )
         llm_result = _run_llm_scoring(**scoring_inputs)
         metric_scores = {
             **pre_llm_metric_scores,
