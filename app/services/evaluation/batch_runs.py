@@ -510,6 +510,7 @@ def _ingest_completed_job(
             job.provider,
             api_key=api_key,
             status=status,
+            provider_batch_id=job.provider_batch_id,
             base_url=base_url,
         )
     except Exception as exc:  # noqa: BLE001
@@ -797,7 +798,10 @@ def _flush_ingest_writes(
 def _record_batch_usage(evaluation: CallImportEvaluation, job: EvalBatchJob, row_id, usage: dict) -> None:
     if not usage:
         return
-    from app.services.evaluation.batch_schema import batch_usage_snapshot
+    from app.services.evaluation.batch_schema import (
+        _openrouter_batch_catalog_id,
+        batch_usage_snapshot,
+    )
     from app.services.usage.call_import_context import call_import_evaluation_usage_context
     from app.services.usage.context import LLMUsageContext
     from app.services.usage.llm_usage import record_llm_usage
@@ -812,7 +816,19 @@ def _record_batch_usage(evaluation: CallImportEvaluation, job: EvalBatchJob, row
         call_import_id=evaluation.call_import_id,
     )
     extra = dict(base.extra or {})
-    extra["billing_tier"] = "batch"
+    provider_key = (job.provider or "").strip().lower()
+    pricing_model = job.model
+    if provider_key == "openrouter":
+        extra["billing_tier"] = "openrouter_batch"
+        pricing_model = _openrouter_batch_catalog_id(job.model)
+        reported = usage.get("cost") if isinstance(usage, dict) else None
+        if reported is not None:
+            try:
+                extra["openrouter_cost_micro_usd"] = int(float(reported) * 1_000_000)
+            except (TypeError, ValueError):
+                pass
+    else:
+        extra["billing_tier"] = "batch"
     ctx = LLMUsageContext(
         organization_id=base.organization_id,
         workspace_id=base.workspace_id,
@@ -821,7 +837,12 @@ def _record_batch_usage(evaluation: CallImportEvaluation, job: EvalBatchJob, row
         resource_type=base.resource_type,
         extra=extra,
     )
-    record_llm_usage(job.model, snapshot, organization_id=evaluation.organization_id, ctx=ctx)
+    record_llm_usage(
+        pricing_model,
+        snapshot,
+        organization_id=evaluation.organization_id,
+        ctx=ctx,
+    )
 
 
 def _claim_batch_usage(job: EvalBatchJob, row_id) -> bool:

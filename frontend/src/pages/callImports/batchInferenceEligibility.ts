@@ -1,6 +1,17 @@
 import type { AIProvider } from '../../types/api'
 
-const BATCH_PROVIDERS = new Set(['openai', 'anthropic', 'google'])
+/** LiteLLM async batch API (OpenAI-shaped JSONL). */
+const LITELLM_BATCH_PROVIDERS = new Set([
+  'openai',
+  'azure',
+  'aws',
+  'mistral',
+  'xai',
+])
+
+const NATIVE_BATCH_PROVIDERS = new Set(['anthropic', 'google'])
+
+const OPENROUTER_PROVIDER = 'openrouter'
 
 function isJevOrTevModel(model: string | null | undefined): boolean {
   const lowered = (model || '').toLowerCase()
@@ -31,6 +42,23 @@ export type BatchInferenceEligibilityInput = {
   aiProviders?: AIProvider[]
   /** When false, batch is blocked (audio-only / computed-only selection). */
   hasLlmMetrics?: boolean
+  /** Server-side catalog check for OpenRouter ``:batch`` models (optional). */
+  openrouterBatchModelSlugs?: string[] | null
+}
+
+function openrouterBatchSlug(model: string): string {
+  const trimmed = model.trim()
+  return trimmed.endsWith(':batch') ? trimmed : `${trimmed}:batch`
+}
+
+function openrouterBatchAllowed(
+  model: string,
+  catalogSlugs: string[] | null | undefined,
+): boolean {
+  if (catalogSlugs?.length) {
+    return catalogSlugs.includes(openrouterBatchSlug(model))
+  }
+  return true
 }
 
 /** Why batch inference is blocked, or null when allowed. */
@@ -81,14 +109,20 @@ export function batchInferenceBlockReason(
     if (isJevOrTevModel(bucket.model)) {
       return `${bucket.model} is a JEV/TEV classifier and cannot use batch inference.`
     }
-    if (!BATCH_PROVIDERS.has(bucket.provider)) {
-      return `${bucket.provider} does not support batch inference. Choose OpenAI, Anthropic, or Google.`
+    if (bucket.provider === OPENROUTER_PROVIDER) {
+      if (!openrouterBatchAllowed(bucket.model, input.openrouterBatchModelSlugs)) {
+        return (
+          `${bucket.model} has no OpenRouter batch variant. ` +
+          'Pick a model that supports the OpenRouter Batch API.'
+        )
+      }
+      continue
     }
     if (
-      bucket.provider === 'google' &&
-      !bucket.model.toLowerCase().includes('gemini')
+      !LITELLM_BATCH_PROVIDERS.has(bucket.provider) &&
+      !NATIVE_BATCH_PROVIDERS.has(bucket.provider)
     ) {
-      return `${bucket.model} is not a Gemini model, so it cannot use the Gemini batch API.`
+      return `${bucket.provider} does not support batch inference. Choose OpenAI, Azure, AWS, Mistral, xAI, Anthropic, Google, or OpenRouter.`
     }
   }
   return null
@@ -99,5 +133,5 @@ export function resolveBatchEligibility(input: BatchInferenceEligibilityInput): 
   reason: string | null
 } {
   const reason = batchInferenceBlockReason(input)
-  return { allowed: reason == null, reason }
+  return { allowed: reason === null, reason }
 }

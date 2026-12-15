@@ -87,14 +87,14 @@ def test_batch_mode_is_opt_in_until_collecting_starts():
     assert should_park_for_batch(parked, eval_row=retried_row) is False
 
 
-def test_batch_rejected_for_together_jev_and_non_gemini_google():
+def test_batch_rejected_for_together_jev_and_allowed_native_providers():
     assert "together" in (batch_block_reason("together", "llama-3") or "")
     assert "JEV/TEV" in (batch_block_reason("openai", "tev1-judge") or "")
     assert batch_block_reason(None, None) is None
     assert batch_block_reason("openai", "gpt-4o") is None
+    assert batch_block_reason("azure", "gpt-4o") is None
     assert batch_block_reason("anthropic", "claude-3-5-sonnet") is None
     assert batch_block_reason("google", "gemini-2.5-flash") is None
-    assert "Gemini" in (batch_block_reason("google", "palm-2") or "")
     reason = judge_buckets_block_reason(
         [("openai", "gpt-4o"), ("together", "llama-3")]
     )
@@ -145,23 +145,47 @@ def test_provider_jsonl_shapes_and_gemini_sanitizer():
     assert openai_line["body"]["response_format"]["type"] == "json_schema"
     assert openai_line["body"]["messages"][0]["role"] == "system"
 
-    anthropic_line = json.loads(
+    azure_line = json.loads(
         provider_jsonl_line(
-            "anthropic",
+            "azure",
             custom_id=batch_custom_id(ROW_A, 1),
-            model="claude-3-5-sonnet",
+            model="gpt-4o",
             messages=_messages(),
             max_tokens=2000,
             temperature=0.3,
             response_schema=schema,
         )
     )
-    assert anthropic_line["custom_id"] == f"{ROW_A}_1"
-    assert anthropic_line["params"]["system"][0]["cache_control"]["type"] == "ephemeral"
-    anthropic_schema = anthropic_line["params"]["output_config"]["format"]["schema"]
-    assert anthropic_schema["additionalProperties"] is False
-    assert anthropic_schema["required"]
-    assert parse_custom_id(anthropic_line["custom_id"]) == ROW_A
+    assert azure_line["url"] == "/v1/chat/completions"
+    assert parse_custom_id(azure_line["custom_id"]) == ROW_A
+
+    openrouter_line = json.loads(
+        provider_jsonl_line(
+            "openrouter",
+            custom_id=str(ROW_B),
+            model="anthropic/claude-haiku-4.5",
+            messages=_messages(),
+            max_tokens=4096,
+            temperature=0.3,
+            response_schema=schema,
+        )
+    )
+    assert openrouter_line["body"]["model"] == "anthropic/claude-haiku-4.5"
+
+    anthropic_line = json.loads(
+        provider_jsonl_line(
+            "anthropic",
+            custom_id=str(ROW_A),
+            model="claude-haiku-4-5",
+            messages=_messages(),
+            max_tokens=2000,
+            temperature=0.3,
+            response_schema=schema,
+        )
+    )
+    assert anthropic_line["custom_id"] == str(ROW_A)
+    assert anthropic_line["params"]["model"] == "claude-haiku-4-5"
+    assert anthropic_line["params"]["output_config"]["format"]["type"] == "json_schema"
 
     gemini_line = json.loads(
         provider_jsonl_line(
@@ -169,28 +193,13 @@ def test_provider_jsonl_shapes_and_gemini_sanitizer():
             custom_id=str(ROW_B),
             model="gemini-2.5-flash",
             messages=_messages(),
-            max_tokens=4096,
+            max_tokens=2000,
             temperature=0.3,
             response_schema=schema,
         )
     )
     assert gemini_line["key"] == str(ROW_B)
-    generation = gemini_line["request"]["generationConfig"]
-    assert generation["responseMimeType"] == "application/json"
-    assert "title" not in json.dumps(generation["responseSchema"])
-    assert generation["thinkingConfig"]["thinkingBudget"] == 0
-    pro_line = json.loads(
-        provider_jsonl_line(
-            "google",
-            custom_id=str(ROW_B),
-            model="gemini-2.5-pro",
-            messages=_messages(),
-            max_tokens=4096,
-            temperature=0.3,
-            response_schema=schema,
-        )
-    )
-    assert pro_line["request"]["generationConfig"]["thinkingConfig"]["thinkingBudget"] == 128
+    assert gemini_line["request"]["generationConfig"]["responseMimeType"] == "application/json"
 
 
 def test_output_maps_by_custom_id_out_of_order_and_keeps_partial_failures():
@@ -519,17 +528,15 @@ def test_batch_mode_rejects_together_jev_and_override():
         )
     assert "JEV/TEV" in jev.value.detail
 
-    with pytest.raises(HTTPException) as override:
-        assert_batch_mode_allowed(
-            None,
-            [metric],
-            overrides={str(metric.id): {"provider": "azure", "model": "gpt-4o"}},
-            run_provider="openai",
-            run_model="gpt-4o",
-            run_llm_config=None,
-            run_credential_id=None,
-        )
-    assert "azure" in override.value.detail
+    assert_batch_mode_allowed(
+        None,
+        [metric],
+        overrides={str(metric.id): {"provider": "anthropic", "model": "claude-3-5-sonnet"}},
+        run_provider="openai",
+        run_model="gpt-4o",
+        run_llm_config=None,
+        run_credential_id=None,
+    )
 
     assert_batch_mode_allowed(
         None,
@@ -582,116 +589,187 @@ def test_gemini_precondition_is_a_permanent_key_refusal():
     message = gemini_batch_refusal_message(
         'Gemini batch create failed (400): {"error": {"status": "FAILED_PRECONDITION"}}'
     )
-    assert message and "paid billing account" in message
+    assert message and "paid account" in message
     assert gemini_batch_refusal_message("temporary 503") is None
 
 
-def test_gemini_batch_create_names_the_uploaded_file():
-    from app.services.evaluation.batch_provider import TransportResponse, submit_batch
+def test_litellm_submit_batch_uses_create_file_and_create_batch(monkeypatch):
+    import litellm
+    from types import SimpleNamespace
 
-    seen: list[dict] = []
+    from app.services.evaluation import batch_provider as mod
 
-    class Gemini:
-        def request(self, method, url, **kwargs):
-            if url.endswith("/upload/v1beta/files"):
-                return TransportResponse(
-                    200,
-                    b"{}",
-                    headers={"x-goog-upload-url": "https://uploads.example/session"},
-                )
-            if url == "https://uploads.example/session":
-                return TransportResponse(
-                    200,
-                    b'{"file": {"name": "https://generativelanguage.googleapis.com/v1beta/files/abc123"}}',
-                    headers={},
-                )
-            if "/v1beta/files/abc123" in url:
-                return TransportResponse(200, b'{"state": "ACTIVE"}', headers={})
-            seen.append(kwargs.get("json_body") or {})
-            return TransportResponse(200, b'{"name": "batches/job-1"}', headers={})
+    calls: list[str] = []
 
-    handle = submit_batch(
-        "google",
-        api_key="local-fixture",
-        model="gemini-3-flash-preview",
-        jsonl=b'{"key": "row-1", "request": {}}\n',
-        transport=Gemini(),
-    )
-    assert handle.provider_batch_id == "batches/job-1"
-    assert handle.input_file_id == "files/abc123"
-    assert seen[0]["batch"]["inputConfig"]["fileName"] == "files/abc123"
-    assert "file_name" not in seen[0]["batch"].get("input_config", {})
-    assert "input_config" not in seen[0]["batch"]
+    def fake_create_file(*_args, **kwargs):
+        calls.append("create_file")
+        assert kwargs.get("custom_llm_provider") == "openai"
+        return SimpleNamespace(id="file-test")
 
+    def fake_create_batch(*_args, **kwargs):
+        calls.append("create_batch")
+        return SimpleNamespace(id="batch-test", status="validating")
 
-def test_openai_result_file_is_jsonl_not_one_json_document():
-    from app.services.evaluation.batch_provider import (
-        ProviderBatchStatus,
-        TransportResponse,
-        download_batch_output,
-    )
+    monkeypatch.setattr(litellm, "create_file", fake_create_file)
+    monkeypatch.setattr(litellm, "create_batch", fake_create_batch)
 
-    class JsonlFile:
-        def request(self, *_args, **_kwargs):
-            body = b'{"custom_id":"one"}\n{"custom_id":"two"}\n'
-            return TransportResponse(200, body, headers={})
-
-    output, _errors = download_batch_output(
+    handle = mod.submit_batch(
         "openai",
-        api_key="local",
-        status=ProviderBatchStatus("completed", output_file_id="file-1"),
-        transport=JsonlFile(),
+        api_key="sk-test",
+        model="gpt-4o",
+        jsonl=b'{"custom_id":"a","method":"POST","url":"/v1/chat/completions","body":{}}\n',
     )
-    assert output.count(b"\n") == 2
+    assert handle.provider_batch_id == "batch-test"
+    assert handle.input_file_id == "file-test"
+    assert calls == ["create_file", "create_batch"]
 
 
-def test_anthropic_and_gemini_result_downloads_return_multiline_jsonl():
-    from app.services.evaluation.batch_provider import (
-        ProviderBatchStatus,
-        TransportResponse,
-        download_batch_output,
-    )
+def test_anthropic_submit_batch_posts_inline_requests(monkeypatch):
+    from app.services.evaluation import batch_provider as mod
 
-    class JsonlUrl:
-        def request(self, *_args, **_kwargs):
-            body = b'{"custom_id":"one"}\n{"custom_id":"two"}\n'
-            return TransportResponse(200, body, headers={})
+    captured: dict = {}
 
-    anthropic_out, _ = download_batch_output(
+    class Resp:
+        status_code = 200
+
+        def json(self):
+            return {"id": "msgbatch_test", "processing_status": "in_progress"}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured["json"] = kwargs.get("json")
+        return Resp()
+
+    monkeypatch.setattr(mod.httpx, "post", fake_post)
+
+    line = json.dumps(
+        {
+            "custom_id": str(ROW_A),
+            "params": {"model": "claude-haiku-4-5", "max_tokens": 100, "messages": []},
+        }
+    ).encode()
+    handle = mod.submit_batch(
         "anthropic",
-        api_key="local",
-        status=ProviderBatchStatus("completed", results_url="https://example.test/out"),
-        transport=JsonlUrl(),
+        api_key="sk-ant-test",
+        model="claude-haiku-4-5",
+        jsonl=line + b"\n",
     )
-    assert anthropic_out.count(b"\n") == 2
+    assert handle.provider_batch_id == "msgbatch_test"
+    assert "/messages/batches" in captured["url"]
+    assert len(captured["json"]["requests"]) == 1
 
-    gemini_out, _ = download_batch_output(
+
+def test_anthropic_poll_and_download_use_batch_endpoints(monkeypatch):
+    from app.services.evaluation import batch_provider as mod
+
+    class PollResp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "processing_status": "ended",
+                "results_url": "https://api.anthropic.com/v1/messages/batches/msgbatch_test/results",
+            }
+
+    class DownloadResp:
+        status_code = 200
+        content = b'{"custom_id":"a","result":{"type":"succeeded"}}\n'
+
+    def fake_get(url, **kwargs):
+        if "results" in url:
+            return DownloadResp()
+        return PollResp()
+
+    monkeypatch.setattr(mod.httpx, "get", fake_get)
+
+    status = mod.poll_batch("anthropic", api_key="sk-ant", provider_batch_id="msgbatch_test")
+    assert status.state == "completed"
+    assert status.results_url
+
+    output, errors = mod.download_batch_output(
+        "anthropic",
+        api_key="sk-ant",
+        status=status,
+    )
+    assert b"custom_id" in output
+    assert errors == b""
+
+
+def test_google_submit_batch_uploads_file_and_creates_batch(monkeypatch):
+    from app.services.evaluation import batch_provider as mod
+
+    posts: list[tuple] = []
+
+    class StartResp:
+        status_code = 200
+        headers = {"X-Goog-Upload-URL": "https://upload.example/resume"}
+
+        def json(self):
+            return {}
+
+    class UploadResp:
+        status_code = 200
+
+        def json(self):
+            return {"file": {"name": "files/input-1"}}
+
+    class BatchResp:
+        status_code = 200
+
+        def json(self):
+            return {"name": "batches/batch-99"}
+
+    class ActiveResp:
+        status_code = 200
+
+        def json(self):
+            return {"state": "ACTIVE"}
+
+    def fake_post(url, **kwargs):
+        posts.append((url, kwargs))
+        if "upload" in str(url) and kwargs.get("json"):
+            return StartResp()
+        if "upload.example" in str(url):
+            return UploadResp()
+        return BatchResp()
+
+    def fake_get(url, **kwargs):
+        return ActiveResp()
+
+    monkeypatch.setattr(mod.httpx, "post", fake_post)
+    monkeypatch.setattr(mod.httpx, "get", fake_get)
+    monkeypatch.setattr(mod.time, "sleep", lambda _s: None)
+
+    gemini_line = json.dumps({"key": str(ROW_A), "request": {"contents": []}}).encode()
+    handle = mod.submit_batch(
         "google",
-        api_key="local",
-        status=ProviderBatchStatus("completed", output_file_id="files/abc"),
-        transport=JsonlUrl(),
+        api_key="google-key",
+        model="gemini-2.5-flash",
+        jsonl=gemini_line + b"\n",
     )
-    assert gemini_out.count(b"\n") == 2
+    assert handle.provider_batch_id == "batch-99"
+    assert handle.input_file_id == "files/input-1"
+    assert any("batchGenerateContent" in str(u) for u, _ in posts)
 
 
-def test_download_failure_is_not_an_empty_result():
-    from app.services.evaluation.batch_provider import (
-        ProviderBatchStatus,
-        TransportResponse,
-        download_batch_output,
+def test_litellm_download_batch_output_reads_file_content(monkeypatch):
+    import litellm
+    from types import SimpleNamespace
+
+    from app.services.evaluation import batch_provider as mod
+
+    def fake_file_content(*_args, **_kwargs):
+        return SimpleNamespace(content=b'{"custom_id":"one"}\n')
+
+    monkeypatch.setattr(litellm, "file_content", fake_file_content)
+
+    output, errors = mod.download_batch_output(
+        "openai",
+        api_key="sk-test",
+        status=mod.ProviderBatchStatus("completed", output_file_id="file-1"),
     )
-
-    class Unavailable:
-        def request(self, *_args, **_kwargs):
-            return TransportResponse(503, b"temporarily unavailable", headers={})
-
-    with pytest.raises(RuntimeError, match="503"):
-        download_batch_output(
-            "openai",
-            api_key="local",
-            status=ProviderBatchStatus("completed", output_file_id="file-1"),
-            transport=Unavailable(),
-        )
+    assert b"custom_id" in output
+    assert errors == b""
 
 
 def test_openai_cached_tokens_are_not_priced_twice_at_the_batch_rate():

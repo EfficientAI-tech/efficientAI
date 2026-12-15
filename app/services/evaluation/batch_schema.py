@@ -10,11 +10,27 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Iterator
 from uuid import UUID
 
-BATCH_PROVIDERS = frozenset({"openai", "anthropic", "google"})
+from app.services.evaluation.batch_provider import (
+    LITELLM_BATCH_APP_PROVIDERS,
+    NATIVE_BATCH_APP_PROVIDERS,
+    is_litellm_batch_provider,
+    is_native_batch_provider,
+)
+
+BATCH_PROVIDERS = (
+    frozenset(LITELLM_BATCH_APP_PROVIDERS)
+    | frozenset({"openrouter"})
+    | NATIVE_BATCH_APP_PROVIDERS
+)
+_OPENROUTER_PROVIDER = "openrouter"
+_MODELS_JSON = (
+    Path(__file__).resolve().parent.parent.parent / "config" / "models.json"
+)
 BATCH_WAIT_TASK_ID = "batch-wait"
 BATCH_SYNC_KEY = "_batch_sync"
 BATCH_CHUNK_MAX_ROWS = 10_000
@@ -66,6 +82,24 @@ def parse_custom_id(value: str) -> UUID:
     return UUID(raw)
 
 
+def _openrouter_batch_catalog_id(model: str) -> str:
+    cleaned = (model or "").strip()
+    if cleaned.endswith(":batch"):
+        return cleaned
+    return f"{cleaned}:batch"
+
+
+def openrouter_batch_variant_exists(model: str) -> bool:
+    """True when models.json lists a ``:batch`` catalog entry for this slug."""
+    if not _MODELS_JSON.is_file():
+        return False
+    try:
+        catalog = json.loads(_MODELS_JSON.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    return _openrouter_batch_catalog_id(model) in catalog
+
+
 def batch_block_reason(provider: str | None, model: str | None) -> str | None:
     """Why this judge cannot use a provider Batch API, or None when it can.
 
@@ -87,14 +121,21 @@ def batch_block_reason(provider: str | None, model: str | None) -> str | None:
         return (
             f"{model_norm} is a JEV/TEV classifier and cannot use batch inference."
         )
+    if provider_norm == _OPENROUTER_PROVIDER:
+        if not openrouter_batch_variant_exists(model_norm):
+            return (
+                f"{model_norm} has no OpenRouter batch variant in the model catalog. "
+                "Pick a model that supports the OpenRouter Batch API."
+            )
+        return None
     if provider_norm not in BATCH_PROVIDERS:
         return (
             f"{provider_norm} does not support batch inference. "
-            "Choose OpenAI, Anthropic, or Google."
+            "Choose OpenAI, Azure, AWS, Mistral, xAI, Anthropic, Google, or OpenRouter."
         )
-    if provider_norm == "google" and "gemini" not in model_norm.lower():
-        return f"{model_norm} is not a Gemini model, so it cannot use the Gemini batch API."
-    return None
+    if is_litellm_batch_provider(provider_norm) or is_native_batch_provider(provider_norm):
+        return None
+    return f"{provider_norm} does not support batch inference."
 
 
 def judge_buckets_block_reason(
@@ -556,19 +597,10 @@ def provider_jsonl_line(
     response_schema: dict[str, Any],
     llm_config: dict[str, Any] | None = None,
 ) -> bytes:
+    """Provider-specific batch input lines (OpenAI-shaped for LiteLLM / OpenRouter)."""
     key = (provider or "").strip().lower()
-    if key == "openai":
-        return openai_jsonl_line(
-            custom_id=custom_id,
-            model=model,
-            messages=messages,
-            max_tokens=max_tokens,
-            temperature=temperature,
-            response_schema=response_schema,
-            llm_config=llm_config,
-        )
     if key == "anthropic":
-        payload = anthropic_request(
+        request = anthropic_request(
             custom_id=custom_id,
             model=model,
             messages=messages,
@@ -577,9 +609,19 @@ def provider_jsonl_line(
             response_schema=response_schema,
             llm_config=llm_config,
         )
-        return (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8")
+        return (json.dumps(request, ensure_ascii=False) + "\n").encode("utf-8")
     if key == "google":
         return gemini_jsonl_line(
+            custom_id=custom_id,
+            model=model,
+            messages=messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            response_schema=response_schema,
+            llm_config=llm_config,
+        )
+    if key == _OPENROUTER_PROVIDER or is_litellm_batch_provider(key):
+        return openai_jsonl_line(
             custom_id=custom_id,
             model=model,
             messages=messages,
@@ -607,13 +649,26 @@ class ParsedBatchLine:
                 self.eval_row_id = None
 
 
-def parse_output_line(provider: str, record: dict[str, Any]) -> ParsedBatchLine:
+def _output_parser_provider(provider: str) -> str:
     key = (provider or "").strip().lower()
-    if key == "openai":
+    if key == _OPENROUTER_PROVIDER:
+        return _OPENROUTER_PROVIDER
+    if key in {"anthropic", "google"}:
+        return key
+    if is_litellm_batch_provider(key) or key == "openai":
+        return "openai"
+    raise ValueError(f"Unsupported batch provider '{provider}'")
+
+
+def parse_output_line(provider: str, record: dict[str, Any]) -> ParsedBatchLine:
+    parser = _output_parser_provider(provider)
+    if parser == "openai":
         return _parse_openai_line(record)
-    if key == "anthropic":
+    if parser == _OPENROUTER_PROVIDER:
+        return _parse_openrouter_line(record)
+    if parser == "anthropic":
         return _parse_anthropic_line(record)
-    if key == "google":
+    if parser == "google":
         return _parse_gemini_line(record)
     raise ValueError(f"Unsupported batch provider '{provider}'")
 
@@ -664,6 +719,38 @@ def _parse_openai_line(record: dict[str, Any]) -> ParsedBatchLine:
         return ParsedBatchLine(custom_id=custom_id, error="missing completion content")
     usage = body.get("usage") if isinstance(body.get("usage"), dict) else None
     return ParsedBatchLine(custom_id=custom_id, text=text if isinstance(text, str) else json.dumps(text), usage=usage)
+
+
+def _parse_openrouter_line(record: dict[str, Any]) -> ParsedBatchLine:
+    custom_id = str(record.get("custom_id") or "")
+    if record.get("error"):
+        return ParsedBatchLine(custom_id=custom_id, error=_error_text(record.get("error")))
+    response = record.get("response")
+    if isinstance(response, dict) and response.get("error"):
+        return ParsedBatchLine(custom_id=custom_id, error=_error_text(response.get("error")))
+    body: dict[str, Any] = {}
+    if isinstance(response, dict) and "choices" in response:
+        body = response
+    elif isinstance(response, dict):
+        status_code = response.get("status_code")
+        nested = response.get("body")
+        if isinstance(nested, dict):
+            body = nested
+        if status_code and int(status_code) >= 400:
+            return ParsedBatchLine(
+                custom_id=custom_id,
+                error=_error_text(body.get("error") or body),
+            )
+    try:
+        text = body["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError):
+        return ParsedBatchLine(custom_id=custom_id, error="missing completion content")
+    usage = body.get("usage") if isinstance(body.get("usage"), dict) else None
+    return ParsedBatchLine(
+        custom_id=custom_id,
+        text=text if isinstance(text, str) else json.dumps(text),
+        usage=usage,
+    )
 
 
 def _parse_anthropic_line(record: dict[str, Any]) -> ParsedBatchLine:

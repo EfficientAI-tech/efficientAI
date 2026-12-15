@@ -540,16 +540,21 @@ Bulk batch retry is validated with `assert_batch_mode_allowed` first, so switchi
 
 ## 12. Supported / not supported
 
+Eval batching uses **three paths**: **LiteLLM** `create_file` + `create_batch` (OpenAI-shaped JSONL), **OpenRouter**'s async Batch API (inline `requests`), and **native HTTP** for **Anthropic Messages Batches** and **Gemini AI Studio** `batchGenerateContent` when the customer stores a direct key (LiteLLM does not yet cover those two for batch).
+
 | Judge setup | Batch? | Why |
 | --- | --- | --- |
-| OpenAI direct key | ✅ | Batch API |
-| Anthropic direct key | ✅ | Message Batches API |
-| Google Gemini (AI Studio key, **paid** project) | ✅ | Gemini Batch API |
-| Google Gemini, **free-tier** project | ❌ at submit | Google refuses (`FAILED_PRECONDITION`) |
-| Google non-Gemini model | ❌ | Gemini batch only |
-| OpenRouter (incl. `:batch` model names) | ❌ | No async Batch API; `:batch` models are discounted **live** endpoints |
-| Azure OpenAI, Bedrock, Together, custom providers | ❌ | Not implemented |
-| Gateway-managed credentials / LiteLLM proxy routing | ❌ | We need the raw provider key to call the Batch API |
+| OpenAI direct key | ✅ | LiteLLM batch → OpenAI Batch API |
+| Azure OpenAI | ✅ | LiteLLM batch (`custom_llm_provider=azure`) |
+| AWS Bedrock | ✅ | LiteLLM batch (`custom_llm_provider=bedrock`) |
+| Mistral, xAI (direct keys) | ✅ | LiteLLM batch when the installed LiteLLM version supports the provider |
+| Anthropic direct key | ✅ | Native Messages Batches API (`/v1/messages/batches`) |
+| Google Gemini (AI Studio key) | ✅ | Native resumable upload + `batchGenerateContent` (not Vertex) |
+| OpenRouter + model with `:batch` in `models.json` | ✅ | OpenRouter Batch API (`POST /api/v1/batches`) |
+| OpenRouter model with no batch catalog entry | ❌ | OpenRouter returns 400 |
+| Calling `:batch` on the **live** chat endpoint | ❌ | That is not the async Batch API |
+| OpenRouter, Together, custom via LiteLLM only | ❌ | Use OpenRouter batch where available |
+| Gateway-managed credentials | ❌ | Batch needs a direct provider / OpenRouter API key |
 | JEV / TEV classifiers | ❌ | Our own models, no batch endpoint |
 | Run with only audio / WER / CER metrics | ❌ | No LLM calls to batch |
 
@@ -563,9 +568,11 @@ Both the UI and the API enforce this list. The UI disables the checkbox with the
 
 Each successful row writes one usage event with:
 - `product_section = "call_import_evaluations"`
-- context includes `evaluation_id`, `call_import_id`, **`billing_tier = "batch"`**
+- context includes `evaluation_id`, `call_import_id`, and **`billing_tier`**:
+  - **`batch`** for LiteLLM transports (OpenAI, Azure, Bedrock, Mistral, xAI, …) and **direct Anthropic / Gemini AI Studio** native batch — `rate_multiplier_for_context` returns **`0.5`** on the sync rate card in `models.json`.
+  - **`openrouter_batch`** for OpenRouter — no second 0.5×. Use OpenRouter's reported **`usage.cost`** when present, else the **`:batch`** catalog rate for the model.
 
-`rate_multiplier_for_context` returns `0.5` when `billing_tier == "batch"`. `compute_cost` multiplies **input, output, cache-read, cache-write and reasoning** token costs by 0.5. Audio/TTS costs are untouched (they don't occur in the judge step).
+`compute_cost` multiplies token lines by the multiplier above. Audio/TTS costs are untouched (they don't occur in the judge step).
 
 ### 13.2 Cached tokens
 
@@ -596,27 +603,28 @@ Batching is **one file**, not one call. Usage still shows **one call per row** (
 
 ### 13.6 Filtering in Usage
 
-The breakdown API accepts `billing_tier=batch` or `billing_tier=sync`:
+The breakdown and summary APIs accept `inference_mode=sync`, `batch_any` (all provider batch APIs), `batch` (LiteLLM batch only), or `openrouter_batch`. Legacy `billing_tier=batch|sync` still works (`batch` = LiteLLM only; `sync` excludes both batch tiers).
 
-```
-GET /api/v1/organizations/usage/breakdown?group_by=resource&billing_tier=batch
-```
+Model breakdown rows split by tier (`inference_mode` on each row). Evaluation **run** rows show a badge from usage (or the run’s `inference_mode` when usage is not flushed yet).
 
-> **Note:** the Usage **page** does not yet expose a toggle for this filter. It is API-only today.
+Usage page: **More filters → Inference** pills; badges on evaluation runs, models, and usage-kind drill-down.
 
 ---
 
-## 14. Why not LiteLLM for batching?
+## 14. Batch transports (LiteLLM, OpenRouter, native Anthropic / Gemini)
 
-LiteLLM is still our core for **live** calls. We evaluated it for batch and chose direct adapters:
+LiteLLM is our core for **live** calls and for **batch** on the providers listed in [LiteLLM `/batches` supported providers](https://docs.litellm.ai/docs/batches#supported-providers) (OpenAI, Azure, Vertex, Bedrock, Mistral, vLLM, xAI, etc.). In-process we call `litellm.create_file` and `litellm.create_batch` with the customer's API key — **not** `litellm.batch_completion` (that fans out live calls at full price) and **not** a separate LiteLLM proxy process.
 
-| Option | Problem |
+| Piece | Role |
 | --- | --- |
-| `litellm.batch_completion` | Not a Batch API — it fires N live requests in parallel at **full price** |
-| LiteLLM `create_batch` / files API | Does not support Gemini AI Studio keys; no OpenRouter batch; provider coverage and output shapes differ |
-| LiteLLM proxy | Needs the proxy to hold provider keys; our gateway-managed keys can't reach provider batch endpoints |
+| `batch_provider.py` LiteLLM path | Upload OpenAI-shaped JSONL, poll, download output via `file_content` |
+| `batch_provider.py` OpenRouter path | `POST /api/v1/batches` with inline requests; poll + results download |
+| `batch_provider.py` native path | Direct **httpx** to Anthropic Messages Batches and Gemini AI Studio `batchGenerateContent` (§9.2–9.3) |
+| `batch_schema.py` | Same judge prompts as sync; JSONL lines are OpenAI-shaped for LiteLLM/OpenRouter, Anthropic inline request dicts, Gemini JSONL rows |
 
-So batch uses three small, direct HTTP adapters (`batch_provider.py`), while **prompt building, credential resolution, response parsing and pricing reuse the exact same code as the live LiteLLM path**. That keeps scores identical between modes.
+**OpenRouter** is separate because LiteLLM does not yet expose `custom_llm_provider=openrouter` for `create_batch`. OpenRouter's Batch API uses the **base** model slug; `:batch` in `models.json` is the pricing catalog entry only.
+
+**Anthropic** and **Gemini AI Studio** use native batch HTTP until LiteLLM adds them to its batch provider list (Vertex batch remains the LiteLLM Google path for Vertex credentials, not the `google` app provider).
 
 ---
 

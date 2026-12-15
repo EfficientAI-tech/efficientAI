@@ -384,12 +384,12 @@ def test_create_evaluation_rejects_non_batch_providers(
             llm_provider="openai",
             llm_model="gpt-4o",
             metric_llm_overrides={
-                str(metric.id): {"provider": "azure", "model": "gpt-4o"}
+                str(metric.id): {"provider": "anthropic", "model": "claude-3-5-sonnet"}
             },
         ),
     )
     assert override.status_code == 400, override.text
-    assert "azure" in override.text
+    assert "OpenRouter" in override.text or "anthropic" in override.text.lower()
 
 
 def test_create_evaluation_rejects_foreign_metric(

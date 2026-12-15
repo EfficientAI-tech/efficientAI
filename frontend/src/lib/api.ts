@@ -3756,6 +3756,7 @@ class ApiClient {
     evaluation_id?: string
     dataset?: string
     tag_id?: string
+    inference_mode?: string
   }, signal?: AbortSignal): Promise<{
     start: string
     end: string
@@ -3816,6 +3817,7 @@ class ApiClient {
     limit?: number
     offset?: number
     omit_call_import_sources?: boolean
+    inference_mode?: string
   }, signal?: AbortSignal): Promise<{
     start: string
     end: string
@@ -3832,6 +3834,7 @@ class ApiClient {
       call_import_id?: string | null
       call_import_label?: string | null
       usage_kind?: string | null
+      inference_mode?: 'sync' | 'batch' | 'openrouter_batch' | null
       prompt_tokens: number
       completion_tokens: number
       total_tokens: number

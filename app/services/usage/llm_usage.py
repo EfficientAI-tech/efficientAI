@@ -338,6 +338,28 @@ def _cost_fields_for_pending_deltas(
         usage_date = date.fromisoformat(usage_date)
     usage_kind = bucket.get("usage_kind") or USAGE_KIND_LLM
 
+    context = bucket.get("context") or {}
+    if isinstance(context, dict):
+        reported = context.get("openrouter_cost_micro_usd")
+        if reported is not None:
+            try:
+                micro = int(reported)
+            except (TypeError, ValueError):
+                micro = 0
+            if micro > 0:
+                return {
+                    "input_cost_micro_usd": 0,
+                    "output_cost_micro_usd": 0,
+                    "cache_read_cost_micro_usd": 0,
+                    "cache_creation_cost_micro_usd": 0,
+                    "reasoning_cost_micro_usd": 0,
+                    "audio_cost_micro_usd": 0,
+                    "tts_cost_micro_usd": 0,
+                    "total_cost_micro_usd": micro,
+                    "pricing_rate_source": "openrouter_reported",
+                    "pricing_rate_id": None,
+                }
+
     multiplier = _batch_rate_multiplier(bucket)
     if db is not None:
         try:

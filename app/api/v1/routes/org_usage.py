@@ -37,6 +37,13 @@ from app.services.usage.read_cache import (
     wait_for_cached_response,
 )
 from app.services.usage.fx_rates import get_usd_inr_rate
+from app.services.usage.inference_mode import (
+    apply_inference_mode_filter,
+    inference_mode_bucket_expr,
+    inference_mode_for_evaluation_usage,
+    resolve_inference_filter,
+    should_split_inference_rows,
+)
 from app.services.usage.usage_costs import costs_from_micro
 from app.services.usage.usage_labels import (
     labels_for_call_import_ids,
@@ -181,6 +188,10 @@ class UsageBreakdownRow(BaseModel):
     tts_cost_micro_usd: int = 0
     total_cost_micro_usd: int = 0
     costs: UsageCosts = Field(default_factory=UsageCosts)
+    inference_mode: Optional[Literal["sync", "batch", "openrouter_batch"]] = Field(
+        None,
+        description="Sync API vs provider batch (LiteLLM 0.5×) vs OpenRouter batch.",
+    )
 
 
 class UsageBreakdownResponse(BaseModel):
@@ -477,6 +488,7 @@ def _apply_filters(
     evaluation_row_id: Optional[UUID] = None,
     dataset: Optional[str] = None,
     tag_id: Optional[UUID] = None,
+    inference_mode: Optional[str] = None,
     billing_tier: Optional[str] = None,
     db: Optional[Session] = None,
 ):
@@ -539,15 +551,8 @@ def _apply_filters(
         )
     if usage_kind:
         query = query.filter(LLMUsageDaily.usage_kind == usage_kind)
-    if billing_tier == "batch":
-        query = query.filter(LLMUsageDaily.context["billing_tier"].astext == "batch")
-    elif billing_tier == "sync":
-        query = query.filter(
-            or_(
-                LLMUsageDaily.context["billing_tier"].astext.is_(None),
-                LLMUsageDaily.context["billing_tier"].astext != "batch",
-            )
-        )
+    filt = resolve_inference_filter(inference_mode, billing_tier)
+    query = apply_inference_mode_filter(query, filt)
     if dataset or tag_id is not None:
         if db is None:
             raise ValueError("db required for dataset/tag filters")
@@ -581,6 +586,7 @@ def _filtered_query(
     evaluation_row_id: Optional[UUID] = None,
     dataset: Optional[str] = None,
     tag_id: Optional[UUID] = None,
+    inference_mode: Optional[str] = None,
     billing_tier: Optional[str] = None,
 ):
     return _apply_filters(
@@ -599,9 +605,79 @@ def _filtered_query(
         evaluation_row_id=evaluation_row_id,
         dataset=dataset,
         tag_id=tag_id,
+        inference_mode=inference_mode,
         billing_tier=billing_tier,
         db=db,
     )
+
+
+def _inference_modes_for_evaluation_resources(
+    db: Session,
+    *,
+    organization_id: UUID,
+    start: date,
+    end: date,
+    enforced_floor: Optional[date],
+    evaluation_ids: List[UUID],
+    workspace_id: Optional[UUID] = None,
+    call_import_id: Optional[UUID] = None,
+    inference_filter: Optional[str] = None,
+) -> dict[str, str]:
+    """Per evaluation UUID string → sync | batch | openrouter_batch for resource rows."""
+    if not evaluation_ids:
+        return {}
+    tier = LLMUsageDaily.context["billing_tier"].astext
+    usage_rows = (
+        _apply_filters(
+            db.query(
+                LLMUsageDaily.context["evaluation_id"].astext.label("eval_id"),
+                func.bool_or(tier == "openrouter_batch").label("has_or"),
+                func.bool_or(tier == "batch").label("has_batch"),
+            ),
+            organization_id=organization_id,
+            start=start,
+            end=end,
+            enforced_floor=enforced_floor,
+            workspace_id=workspace_id,
+            product_section=None,
+            model=None,
+            resource_id=None,
+            call_import_id=call_import_id,
+            inference_mode=inference_filter,
+            db=db,
+        )
+        .filter(
+            LLMUsageDaily.context["evaluation_id"].astext.in_(
+                [str(uid) for uid in evaluation_ids]
+            )
+        )
+        .group_by(LLMUsageDaily.context["evaluation_id"].astext)
+        .all()
+    )
+    usage_flags: dict[str, tuple[bool, bool]] = {}
+    for row in usage_rows:
+        if not row.eval_id:
+            continue
+        usage_flags[str(row.eval_id)] = (bool(row.has_or), bool(row.has_batch))
+    eval_defaults = {
+        str(e.id): e.inference_mode
+        for e in db.query(CallImportEvaluation.id, CallImportEvaluation.inference_mode)
+        .filter(
+            CallImportEvaluation.organization_id == organization_id,
+            CallImportEvaluation.id.in_(evaluation_ids),
+        )
+        .all()
+    }
+    out: dict[str, str] = {}
+    for uid in evaluation_ids:
+        key = str(uid)
+        has_or, has_batch = usage_flags.get(key, (False, False))
+        out[key] = inference_mode_for_evaluation_usage(
+            has_openrouter_batch=has_or,
+            has_litellm_batch=has_batch,
+            eval_inference_mode=eval_defaults.get(key),
+        )
+    return out
 
 
 def _infer_agent_types_for_label_buckets(
@@ -1131,6 +1207,8 @@ def _summary_aggregate_query(
     evaluation_row_id: Optional[UUID],
     dataset: Optional[str] = None,
     tag_id: Optional[UUID] = None,
+    inference_mode: Optional[str] = None,
+    billing_tier: Optional[str] = None,
 ):
     return _apply_filters(
         db.query(
@@ -1167,6 +1245,8 @@ def _summary_aggregate_query(
         evaluation_row_id=evaluation_row_id,
         dataset=dataset,
         tag_id=tag_id,
+        inference_mode=inference_mode,
+        billing_tier=billing_tier,
         db=db,
     )
 
@@ -1201,6 +1281,16 @@ def get_usage_summary(
     evaluation_row_id: Optional[UUID] = Query(None),
     dataset: Optional[str] = Query(None),
     tag_id: Optional[UUID] = Query(None),
+    inference_mode: Optional[
+        Literal["sync", "batch", "openrouter_batch", "batch_any"]
+    ] = Query(
+        None,
+        description="Filter sync vs batch inference (batch_any = LiteLLM + OpenRouter batch).",
+    ),
+    billing_tier: Optional[Literal["batch", "sync"]] = Query(
+        None,
+        description="Legacy alias for inference filter (batch = LiteLLM batch only).",
+    ),
     organization_id: UUID = Depends(get_organization_id),
     db: Session = Depends(get_db),
 ):
@@ -1222,6 +1312,8 @@ def get_usage_summary(
         evaluation_row_id=evaluation_row_id,
         dataset=dataset,
         tag_id=tag_id,
+        inference_mode=inference_mode,
+        billing_tier=billing_tier,
     )
     cached_response, cache_leader, cache_version = _prepare_usage_read(
         organization_id, "summary", cache_key, UsageSummaryResponse
@@ -1246,6 +1338,8 @@ def get_usage_summary(
             evaluation_row_id=evaluation_row_id,
             dataset=dataset,
             tag_id=tag_id,
+            inference_mode=inference_mode,
+            billing_tier=billing_tier,
         ).one()
         totals = _usage_totals_from_row(row)
         response = UsageSummaryResponse(
@@ -1288,9 +1382,15 @@ def get_usage_breakdown(
     evaluation_row_id: Optional[UUID] = Query(None),
     dataset: Optional[str] = Query(None),
     tag_id: Optional[UUID] = Query(None),
+    inference_mode: Optional[
+        Literal["sync", "batch", "openrouter_batch", "batch_any"]
+    ] = Query(
+        None,
+        description="Filter sync vs batch inference (batch_any = all provider batch APIs).",
+    ),
     billing_tier: Optional[Literal["batch", "sync"]] = Query(
         None,
-        description="Filter by batch (50% discounted) vs synchronous LLM usage.",
+        description="Legacy alias for inference filter (batch = LiteLLM batch only).",
     ),
     omit_call_import_sources: bool = Query(
         False,
@@ -1323,6 +1423,7 @@ def get_usage_breakdown(
         evaluation_row_id=evaluation_row_id,
         dataset=dataset,
         tag_id=tag_id,
+        inference_mode=inference_mode,
         billing_tier=billing_tier,
         omit_call_import_sources=omit_call_import_sources,
         limit=limit,
@@ -1335,6 +1436,10 @@ def get_usage_breakdown(
         return cached_response
 
     try:
+        split_inference = should_split_inference_rows(
+            group_by=group_by, model_filter=model
+        )
+        inference_bucket = inference_mode_bucket_expr()
         dims = {
             "workspace": LLMUsageDaily.workspace_id,
             "product_section": LLMUsageDaily.product_section,
@@ -1394,6 +1499,9 @@ def get_usage_breakdown(
                 group_cols.append(cast(_resource_type_expr(), String))
                 select_cols.append(LLMUsageDaily.product_section)
                 group_cols.append(LLMUsageDaily.product_section)
+            if split_inference:
+                select_cols.append(inference_bucket)
+                group_cols.append(inference_bucket)
             base_query = db.query(*select_cols, *aggregates)
             if omit_call_import_sources and group_by == "resource":
                 base_query = base_query.filter(*_workspace_other_source_filters())
@@ -1414,6 +1522,7 @@ def get_usage_breakdown(
             evaluation_row_id=evaluation_row_id,
             dataset=dataset,
             tag_id=tag_id,
+            inference_mode=inference_mode,
             billing_tier=billing_tier,
             db=db,
         ).group_by(*group_cols)
@@ -1479,6 +1588,32 @@ def get_usage_breakdown(
                 )
                 call_import_labels = labels_for_call_import_ids(import_ids, resolver)
 
+        eval_inference_modes: dict[str, str] = {}
+        if group_by == "resource":
+            eval_ids: List[UUID] = []
+            for row in results:
+                raw_res_id, res_type = row[0], row[1]
+                if res_type != "call_import_evaluation" or not raw_res_id:
+                    continue
+                parsed = parse_uuid(raw_res_id)
+                if parsed:
+                    eval_ids.append(parsed)
+            if eval_ids:
+                eval_inference_modes = _inference_modes_for_evaluation_resources(
+                    db,
+                    organization_id=organization_id,
+                    start=access.filter_start,
+                    end=access.filter_end,
+                    enforced_floor=access.enforced_filter_floor,
+                    evaluation_ids=eval_ids,
+                    workspace_id=workspace_id,
+                    call_import_id=call_import_id,
+                )
+
+        metric_offset = 3 if group_by == "resource" else 1
+        if split_inference:
+            metric_offset += 1
+
         rows: List[UsageBreakdownRow] = []
         for result in results:
             if group_by == "workspace":
@@ -1503,19 +1638,23 @@ def get_usage_breakdown(
                 )
             elif group_by == "model":
                 model_name = result[0]
-                metrics = result[1:]
+                row_inference = result[1] if split_inference else None
+                metrics = result[metric_offset:]
                 rows.append(
                     UsageBreakdownRow(
                         model=model_name,
+                        inference_mode=row_inference or "sync",
                         **_breakdown_metrics_from_tuple(metrics),
                     )
                 )
             elif group_by == "usage_kind":
                 kind = result[0]
-                metrics = result[1:]
+                row_inference = result[1] if split_inference else None
+                metrics = result[metric_offset:]
                 rows.append(
                     UsageBreakdownRow(
                         usage_kind=kind,
+                        inference_mode=row_inference,
                         **_breakdown_metrics_from_tuple(metrics),
                     )
                 )
@@ -1542,13 +1681,16 @@ def get_usage_breakdown(
                 )
             else:
                 raw_res_id, res_type, section = result[0], result[1], result[2]
-                metrics = result[3:]
+                metrics = result[metric_offset:]
                 res_id = None
                 if raw_res_id:
                     try:
                         res_id = UUID(str(raw_res_id))
                     except (ValueError, TypeError):
                         res_id = None
+                row_inference = None
+                if res_type == "call_import_evaluation" and raw_res_id:
+                    row_inference = eval_inference_modes.get(str(raw_res_id))
                 rows.append(
                     UsageBreakdownRow(
                         resource_id=res_id,
@@ -1565,6 +1707,7 @@ def get_usage_breakdown(
                         ),
                         product_section=section,
                         product_section_label=SECTION_LABELS.get(section or "", section),
+                        inference_mode=row_inference,
                         **_breakdown_metrics_from_tuple(metrics),
                     )
                 )
