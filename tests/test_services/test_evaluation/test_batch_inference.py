@@ -20,6 +20,7 @@ from app.services.evaluation.batch_schema import (
     build_response_schema,
     chunk_jsonl_lines,
     collecting_gate_from_counts,
+    batch_meta_terminal,
     note_planned_bucket,
     batch_usage_snapshot,
     fold_bucket_result,
@@ -379,6 +380,62 @@ def test_retrying_the_same_bucket_does_not_raise_expected_count():
         outcome="ok",
     )
     assert terminal == "completed"
+
+
+def test_first_result_completes_an_unsealed_single_bucket():
+    """One judge file is done when its only planned bucket reports back.
+
+    OpenAI, Anthropic, and Google all land here. The provider parser is
+    not involved; ingest calls this fold for every provider.
+    """
+    planned = note_planned_bucket({}, '["openai","gpt-5.6-luna",null,null]')
+    assert planned["_batch"].get("sealed") is not True
+    merged, terminal = fold_bucket_result(
+        planned,
+        {"metric-1": {"value": 0.9}},
+        bucket_key_value='["openai","gpt-5.6-luna",null,null]',
+        outcome="ok",
+    )
+    assert terminal == "completed"
+    assert merged["metric-1"]["value"] == 0.9
+    assert "_batch" not in merged
+
+
+def test_unsealed_second_bucket_is_kept_until_it_reports():
+    planned = note_planned_bucket({}, "bucket-a")
+    planned = note_planned_bucket(planned, "bucket-b")
+    partial, status = fold_bucket_result(
+        planned,
+        {"m1": {"value": True}},
+        bucket_key_value="bucket-a",
+        outcome="ok",
+    )
+    assert status is None
+    assert partial["_batch"]["planned"] == ["bucket-a", "bucket-b"]
+    finished, terminal = fold_bucket_result(
+        partial,
+        {"m2": {"value": False}},
+        bucket_key_value="bucket-b",
+        outcome="ok",
+    )
+    assert terminal == "completed"
+    assert finished["m1"]["value"] is True
+    assert "_batch" not in finished
+
+
+def test_stripped_batch_meta_still_counts_as_finished():
+    """Rows saved before ``planned`` was preserved must not be sent again."""
+    stored = {
+        "expected": 1,
+        "done": {'["google","gemini-2.5-flash",null,null]': "ok"},
+    }
+    assert batch_meta_terminal(stored) == "completed"
+    waiting = {
+        "expected": 2,
+        "planned": ["bucket-a", "bucket-b"],
+        "done": {"bucket-a": "ok"},
+    }
+    assert batch_meta_terminal(waiting) is None
 
 
 def test_fold_completes_when_all_planned_buckets_are_done_without_sealed():

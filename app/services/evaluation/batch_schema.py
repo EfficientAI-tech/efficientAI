@@ -773,6 +773,38 @@ class BucketProgress:
         return {"expected": self.expected, "done": dict(self.done)}
 
 
+def batch_meta_terminal(raw: dict | None) -> str | None:
+    """Return ``completed`` or ``failed`` when every planned bucket has reported.
+
+    ``planned`` is the list of buckets this row was sent for. If a previous
+    save dropped that list, ``expected`` plus ``done`` is enough: that shape
+    is only written after each reported bucket was stored.
+    """
+    if not isinstance(raw, dict):
+        return None
+    done_raw = raw.get("done") if isinstance(raw.get("done"), dict) else {}
+    done = {str(key): str(value) for key, value in done_raw.items()}
+    planned_raw = raw.get("planned")
+    planned = {str(item) for item in planned_raw} if isinstance(planned_raw, list) else set()
+    try:
+        expected = int(raw.get("expected") or 0)
+    except (TypeError, ValueError):
+        expected = 0
+    if planned:
+        if not planned <= set(done):
+            return None
+        relevant = [done[key] for key in planned]
+    elif expected > 0 and len(done) >= expected:
+        relevant = list(done.values())
+    else:
+        return None
+    if not relevant:
+        return None
+    if any(value != "ok" for value in relevant):
+        return "failed"
+    return "completed"
+
+
 def fold_bucket_result(
     scores: dict | None,
     new_scores: dict | None,
@@ -790,11 +822,10 @@ def fold_bucket_result(
     raw_progress = merged.get("_batch") if isinstance(merged.get("_batch"), dict) else {}
     sealed = bool(raw_progress.get("sealed")) or expected is not None
     progress = BucketProgress.from_scores(merged)
-    planned = raw_progress.get("planned")
-    if isinstance(planned, list) and planned:
-        planned_keys = {str(item) for item in planned}
-        if planned_keys and planned_keys <= set(progress.done.keys()):
-            sealed = True
+    planned_raw = raw_progress.get("planned")
+    planned_list = (
+        [str(item) for item in planned_raw] if isinstance(planned_raw, list) else []
+    )
     if expected is not None and expected > progress.expected:
         progress.expected = expected
     if bucket_key_value not in progress.done:
@@ -804,13 +835,17 @@ def fold_bucket_result(
                 if key == "_batch":
                     continue
                 merged[key] = value
+    if planned_list and set(planned_list) <= set(progress.done):
+        sealed = True
     stored = progress.as_meta()
+    if planned_list:
+        stored["planned"] = planned_list
     if sealed:
         stored["sealed"] = True
     merged["_batch"] = stored
-    if not sealed or progress.expected <= 0 or len(progress.done) < progress.expected:
+    terminal = batch_meta_terminal(stored)
+    if terminal is None or not sealed:
         return merged, None
-    terminal = "failed" if any(value != "ok" for value in progress.done.values()) else "completed"
     merged.pop("_batch", None)
     return merged, terminal
 

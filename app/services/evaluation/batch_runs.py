@@ -34,6 +34,7 @@ from app.services.evaluation.batch_schema import (
     batch_custom_id,
     bucket_key,
     build_response_schema,
+    batch_meta_terminal,
     collecting_gate_from_counts,
     fold_bucket_result,
     note_planned_bucket,
@@ -48,7 +49,6 @@ from app.services.evaluation.batch_schema import (
 
 ACTIVE_JOB_STATUSES = ("pending_submission", "submitted", "in_progress", "ingesting")
 INGEST_WRITE_BATCH = 200
-ROW_META_COMMIT_BATCH = 500
 
 
 def should_park_for_batch(
@@ -303,6 +303,9 @@ def _submit_ready_evaluation_locked(db: Session, evaluation: CallImportEvaluatio
         return {"status": "skipped"}
     if _active_job_exists(db, evaluation_id):
         return {"status": "in_flight"}
+    # A finished provider file can leave rows parked when the score was saved
+    # but the row was not flipped. Close those before deciding to upload again.
+    _finalize_stuck_batch_rows(db, evaluation)
     gate = _collecting_gate(evaluation)
     if gate == "wait":
         from app.workers.concurrency.fair_dispatch import _schedule_dispatch_deduped
@@ -1481,19 +1484,13 @@ def _finalize_stuck_batch_rows(catalog_db: Session, evaluation: CallImportEvalua
                     eval_row.metric_scores if isinstance(eval_row.metric_scores, dict) else {}
                 )
                 raw = scores.get("_batch") if isinstance(scores.get("_batch"), dict) else {}
-                planned = raw.get("planned")
-                done = raw.get("done") if isinstance(raw.get("done"), dict) else {}
-                if not isinstance(planned, list) or not planned:
-                    continue
-                planned_keys = {str(item) for item in planned}
-                if not planned_keys <= set(done.keys()):
+                terminal = batch_meta_terminal(raw)
+                if terminal is None:
                     continue
                 previous = eval_row.status or "pending"
-                if any(done.get(str(key)) != "ok" for key in planned_keys):
-                    terminal = "failed"
+                if terminal == "failed":
                     error = eval_row.error_message or "Batch bucket reported an error"
                 else:
-                    terminal = "completed"
                     error = None
                 merged = dict(scores)
                 merged.pop("_batch", None)
@@ -1530,33 +1527,13 @@ def _finalize_stuck_batch_rows(catalog_db: Session, evaluation: CallImportEvalua
     return finalized
 
 
-def _successful_batch_already_ingested(
-    db: Session, evaluation: CallImportEvaluation
-) -> EvalBatchJob | None:
-    """Latest completed job that reported full-row success for this run."""
-    total = int(evaluation.total_rows or 0)
-    if total <= 0:
-        return None
-    return (
-        db.query(EvalBatchJob)
-        .filter(
-            EvalBatchJob.evaluation_id == evaluation.id,
-            EvalBatchJob.status == "completed",
-            EvalBatchJob.succeeded_rows >= total,
-        )
-        .order_by(EvalBatchJob.completed_at.desc().nullslast())
-        .first()
-    )
-
-
 def _maybe_finish_collecting(db: Session, evaluation: CallImportEvaluation) -> None:
     if _active_job_exists(db, evaluation.id):
         return
     _finalize_stuck_batch_rows(db, evaluation)
-    if _successful_batch_already_ingested(db, evaluation) is not None:
-        if not _parked_count(evaluation.id) and evaluation.batch_collecting:
-            stop_collecting(db, evaluation)
-        return
+    # Parked rows here still have no provider result. A completed file must
+    # not be uploaded again just because diarization failures kept
+    # ``succeeded_rows`` below ``total_rows``.
     if _parked_count(evaluation.id):
         submit_ready_evaluation(db, evaluation.id)
         return
@@ -1664,7 +1641,8 @@ def _covered_rows(db: Session, evaluation_id: UUID, bucket_key_value: str, attem
 def _seal_parked_rows(db: Session, evaluation: CallImportEvaluation) -> None:
     from app.services.evaluation.batch_schema import seal_batch_scores
 
-    pending_commits = 0
+    # Commit each row. The parked-row iterator closes shard sessions when
+    # the loop ends, so a commit after the loop rolls the seal back.
     for session, eval_row, _source in _iter_parked_rows(db, evaluation.id):
         locked = (
             session.query(CallImportEvaluationRow)
@@ -1689,11 +1667,6 @@ def _seal_parked_rows(db: Session, evaluation: CallImportEvaluation) -> None:
             )
             continue
         eval_row.metric_scores = seal_batch_scores(scores)
-        pending_commits += 1
-        if pending_commits >= ROW_META_COMMIT_BATCH:
-            session.commit()
-            pending_commits = 0
-    if pending_commits:
         session.commit()
 
 
