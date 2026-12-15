@@ -381,6 +381,25 @@ def test_retrying_the_same_bucket_does_not_raise_expected_count():
     assert terminal == "completed"
 
 
+def test_fold_completes_when_all_planned_buckets_are_done_without_sealed():
+    scores = {
+        "_batch": {
+            "expected": 1,
+            "planned": ['["openai","gpt-4o",null,null]'],
+            "done": {'["openai","gpt-4o",null,null]': "ok"},
+        },
+        "metric-1": {"value": True, "type": "boolean"},
+    }
+    merged, terminal = fold_bucket_result(
+        scores,
+        None,
+        bucket_key_value='["openai","gpt-4o",null,null]',
+        outcome="ok",
+    )
+    assert terminal == "completed"
+    assert "_batch" not in merged
+
+
 def test_completed_job_is_not_polled_again():
     assert job_status_is_polled("submitted") is True
     assert job_status_is_polled("in_progress") is True
@@ -651,3 +670,49 @@ def test_openai_cached_tokens_are_not_priced_twice_at_the_batch_rate():
         rate_multiplier=0.5,
     )
     assert cost.total_cost_micro_usd == 40
+
+
+def test_next_poll_at_allows_polls_until_25_hours():
+    from datetime import datetime, timedelta, timezone
+
+    from app.services.evaluation.batch_schema import next_poll_at
+
+    now = datetime.now(timezone.utc)
+    within = now - timedelta(hours=24, minutes=30)
+    assert next_poll_at(within, now=now) is not None
+    past = now - timedelta(hours=25, minutes=1)
+    assert next_poll_at(past, now=now) is None
+
+
+def test_provider_batch_has_output_for_partial_expired_jobs():
+    from app.services.evaluation.batch_provider import ProviderBatchStatus
+    from app.services.evaluation.batch_runs import _provider_batch_has_output
+
+    assert _provider_batch_has_output(
+        ProviderBatchStatus("expired", output_file_id="file-out")
+    )
+    assert _provider_batch_has_output(
+        ProviderBatchStatus("cancelled", error_file_id="file-err")
+    )
+    assert not _provider_batch_has_output(ProviderBatchStatus("expired"))
+
+
+def test_openai_error_jsonl_maps_batch_expired_per_row():
+    openai_error = "\n".join(
+        [
+            json.dumps(
+                {
+                    "custom_id": str(ROW_A),
+                    "response": None,
+                    "error": {
+                        "code": "batch_expired",
+                        "message": "completion window expired",
+                    },
+                }
+            )
+        ]
+    )
+    lines = parse_output_jsonl("openai", openai_error.encode("utf-8"))
+    assert len(lines) == 1
+    assert lines[0].eval_row_id == ROW_A
+    assert lines[0].error

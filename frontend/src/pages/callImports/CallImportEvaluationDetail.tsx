@@ -39,7 +39,7 @@ import Button from '../../components/Button'
 import ConfirmModal from '../../components/ConfirmModal'
 import { type ProviderModelValue } from '../../components/providers/ProviderModelPicker'
 import { useWorkspaceStore } from '../../store/workspaceStore'
-import StatusBadge from '../../components/shared/StatusBadge'
+import EvaluationStatusBadge from '../../components/shared/EvaluationStatusBadge'
 import { EvaluationAuditMeta } from '../../components/callImports/AuditMetaChips'
 import CallImportProgressBar from './components/CallImportProgressBar'
 import { type CallImportEvaluationRowSidePanelTabId } from './components/CallImportEvaluationRowSidePanelContent'
@@ -55,9 +55,9 @@ import {
   evaluationBulkOperationLabel,
   evaluationRunPollMs,
   evaluationBackgroundJobPollMs,
-  evaluationTerminalStatus,
   type BulkEvaluationOperation,
 } from './evaluationBulkOperation'
+import { deriveBatchRunPhase, primaryActiveBatchProvider } from './batchRunPhase'
 import { importHeaderPollMs } from './importPolling'
 import { isReservedMetricScoreKey } from './metricScoresMeta'
 import { classificationFacetColumnsForMetric } from './classificationScoreDisplay'
@@ -87,116 +87,13 @@ import { EvaluationRowsTable } from './components/evalDetail/EvaluationRowsTable
 import { EvaluationRetryRerunModals } from './components/evalDetail/EvaluationRetryRerunModals'
 import { EvaluationPdfWizard } from './components/evalDetail/EvaluationPdfWizard'
 import {
+  BatchInferenceSection,
+  evaluationProgressBatchCaption,
+} from './components/evalDetail/BatchInferenceSection'
+import {
   formatDateTime,
   formatRecordingDate,
 } from './components/evalDetail/evalDisplayUtils'
-
-type BatchJob = NonNullable<CallImportEvaluation['batch_jobs']>[number]
-
-function batchJobIdentity(job: BatchJob): string {
-  return `${job.bucket_key || `${job.provider}:${job.model}`}:${job.chunk_index}`
-}
-
-function latestBatchJobs(jobs: BatchJob[]): BatchJob[] {
-  const byJob = new Map<string, BatchJob>()
-  for (const job of jobs) {
-    const key = batchJobIdentity(job)
-    const previous = byJob.get(key)
-    if (!previous || job.attempt >= previous.attempt) {
-      byJob.set(key, job)
-    }
-  }
-  return [...byJob.values()].sort((a, b) =>
-    batchJobIdentity(a).localeCompare(batchJobIdentity(b)),
-  )
-}
-
-function attemptsForJob(jobs: BatchJob[], job: BatchJob): number {
-  const identity = batchJobIdentity(job)
-  return jobs.filter((candidate) => batchJobIdentity(candidate) === identity).length
-}
-
-function shortBatchError(message: string | null | undefined): string | null {
-  if (!message) return null
-  const quoted = message.match(/"message":\s*"([^"]+)"/)
-  if (quoted?.[1]) return quoted[1]
-  const line = message
-    .split('\n')
-    .map((part) => part.trim())
-    .find((part) => part && !part.startsWith('{') && !part.startsWith('}'))
-  return line ? line.slice(0, 220) : null
-}
-
-function batchJobTone(status: string): string {
-  if (status === 'failed' || status === 'expired' || status === 'cancelled') {
-    return 'bg-red-50 text-red-800 border-red-200'
-  }
-  if (status === 'completed') return 'bg-green-50 text-green-800 border-green-200'
-  return 'bg-amber-50 text-amber-900 border-amber-200'
-}
-
-function batchJobLabel(status: string): string {
-  if (status === 'in_progress') return 'Running at provider'
-  if (status === 'submitted') return 'Submitted'
-  if (status === 'ingesting') return 'Writing scores'
-  if (status === 'pending_submission') return 'Submitting'
-  if (status === 'completed') return 'Scored'
-  if (status === 'failed') return 'Failed'
-  if (status === 'expired') return 'Expired'
-  if (status === 'cancelled') return 'Cancelled'
-  return status.replace(/_/g, ' ')
-}
-
-function BatchInferencePanel({ evaluation }: { evaluation: CallImportEvaluation }) {
-  const jobs = evaluation.batch_jobs ?? []
-  const latest = latestBatchJobs(jobs)
-  return (
-    <div className="mt-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 space-y-2">
-      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-        Batch inference
-      </p>
-      {latest.length === 0 ? (
-        evaluationTerminalStatus(evaluation.status) ? null : (
-        <p className="text-sm text-gray-600">
-          {(evaluation.batch_queued_rows ?? 0)} of {evaluation.total_rows} rows lined up.
-          {evaluation.transcript_source === 'production'
-            ? ' The judge batch is submitted once every row is lined up. Metrics that need a diarised transcript still wait for transcription.'
-            : ' Transcription and diarisation run first. The judge batch is submitted after those transcripts are ready.'}
-        </p>
-        )
-      ) : (
-        <ul className="space-y-2">
-          {latest.map((job) => {
-            const tries = attemptsForJob(jobs, job)
-            const error = shortBatchError(job.error_message)
-            return (
-              <li
-                key={job.id}
-                className={`rounded-md border px-3 py-2 text-sm ${batchJobTone(job.status)}`}
-              >
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                  <span className="font-medium">
-                    Chunk {job.chunk_index + 1}
-                  </span>
-                  <span>{job.model}</span>
-                  <span>{batchJobLabel(job.status)}</span>
-                  <span className="text-xs">
-                    {job.succeeded_rows}/{job.total_rows} scored
-                    {job.failed_rows > 0 ? ` · ${job.failed_rows} failed` : ''}
-                  </span>
-                  {tries > 1 && (
-                    <span className="text-xs">Tried {tries} times</span>
-                  )}
-                </div>
-                {error && <p className="mt-1 text-xs">{error}</p>}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </div>
-  )
-}
 
 function isUserInsightMetricName(name: string): boolean {
   const normalized = name.toLowerCase().replace(/[-_]/g, ' ')
@@ -1592,11 +1489,12 @@ export default function CallImportEvaluationDetail() {
             <div className="mt-1 text-xs text-gray-500 font-mono">
               {evaluation.id}
             </div>
-            {evaluation.inference_mode === 'batch' && (
-              <BatchInferencePanel evaluation={evaluation} />
-            )}
             <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0 max-w-full text-sm text-gray-600">
-              <StatusBadge status={evaluation.status} />
+              <EvaluationStatusBadge
+                status={evaluation.status}
+                batchPhase={deriveBatchRunPhase(evaluation)}
+                provider={primaryActiveBatchProvider(evaluation.batch_jobs ?? [])}
+              />
               <span
                 className={
                   'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ' +
@@ -1630,6 +1528,9 @@ export default function CallImportEvaluationDetail() {
                 formatDate={formatDateTime}
               />
             </div>
+            {evaluation.inference_mode === 'batch' && (
+              <BatchInferenceSection evaluation={evaluation} />
+            )}
           </div>
 
           <div
@@ -1742,6 +1643,12 @@ export default function CallImportEvaluationDetail() {
                   </div>
                 </div>
               </div>
+              {evaluation.inference_mode === 'batch' &&
+                evaluationProgressBatchCaption(evaluation) && (
+                  <p className="mt-2 text-[11px] text-emerald-900/80 text-center">
+                    {evaluationProgressBatchCaption(evaluation)}
+                  </p>
+                )}
             </div>
           </div>
         </div>
@@ -2570,7 +2477,9 @@ export default function CallImportEvaluationDetail() {
           const lines = [
             `“${headerLabel}” will be permanently deleted, along with all ${evaluation.total_rows} per-row score records.`,
             evaluation.status === 'pending' || evaluation.status === 'running'
-              ? 'This run is still in flight — pending tasks will be revoked before deletion.'
+              ? evaluation.inference_mode === 'batch'
+                ? 'This run is still in flight — provider batch jobs will be cancelled before deletion.'
+                : 'This run is still in flight — pending tasks will be revoked before deletion.'
               : '',
             'The underlying CSV import stays intact; you can re-run the evaluation later.',
             'This cannot be undone.',

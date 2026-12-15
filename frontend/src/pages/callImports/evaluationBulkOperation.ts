@@ -44,7 +44,7 @@ const EVAL_PROGRESS_POLL_LARGE_MS = 10000
 const EVAL_BATCH_PROVIDER_WAIT_POLL_MS = 30000
 const EVAL_LARGE_ROW_THRESHOLD = 5000
 
-const ACTIVE_BATCH_JOB_STATUSES = new Set([
+export const ACTIVE_BATCH_JOB_STATUSES: ReadonlySet<string> = new Set([
   'submitted',
   'in_progress',
   'pending_submission',

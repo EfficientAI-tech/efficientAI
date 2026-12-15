@@ -1366,6 +1366,7 @@ def _latest_evaluation_progress_for_ui(
                 CallImportEvaluation.total_rows,
                 CallImportEvaluation.completed_rows,
                 CallImportEvaluation.failed_rows,
+                CallImportEvaluation.inference_mode,
             )
         )
         .filter(CallImportEvaluation.call_import_id == call_import_id)
@@ -1380,6 +1381,8 @@ def _latest_evaluation_progress_for_ui(
             "latest_evaluation_completed_rows": None,
             "latest_evaluation_failed_rows": None,
             "latest_evaluation_bulk_operation": None,
+            "latest_evaluation_inference_mode": None,
+            "latest_evaluation_batch_phase": None,
         }
     ui_completed_raw, ui_failed_raw = merge_eval_counters_for_ui(row)
     total = int(row.total_rows or 0)
@@ -1393,6 +1396,26 @@ def _latest_evaluation_progress_for_ui(
         get_evaluation_bulk_operation,
     )
 
+    inference_raw = (getattr(row, "inference_mode", None) or "sync").strip().lower()
+    inference_mode = "batch" if inference_raw == "batch" else "sync"
+    batch_phase = None
+    if inference_mode == "batch" and status in {"pending", "running"}:
+        from app.models.database import EvalBatchJob
+
+        active_job_statuses = {
+            job_status
+            for (job_status,) in db.query(EvalBatchJob.status)
+            .filter(
+                EvalBatchJob.evaluation_id == row.id,
+                EvalBatchJob.status.in_(
+                    ("pending_submission", "submitted", "in_progress", "ingesting")
+                ),
+            )
+            .distinct()
+            .all()
+        }
+        batch_phase = _batch_phase_from_job_statuses(active_job_statuses)
+
     return {
         "latest_evaluation_status": status,
         "latest_evaluation_transcript_source": transcript_source,
@@ -1400,7 +1423,24 @@ def _latest_evaluation_progress_for_ui(
         "latest_evaluation_completed_rows": ui_completed,
         "latest_evaluation_failed_rows": ui_failed,
         "latest_evaluation_bulk_operation": get_evaluation_bulk_operation(row.id),
+        "latest_evaluation_inference_mode": inference_mode,
+        "latest_evaluation_batch_phase": batch_phase,
     }
+
+
+def _batch_phase_from_job_statuses(active_job_statuses: set[str]) -> str:
+    """Batch run phase from active provider job statuses.
+
+    Mirrors ``deriveBatchRunPhase`` in the frontend, minus the parked-row
+    count (a cross-shard count the list endpoint does not compute).
+    """
+    if "ingesting" in active_job_statuses:
+        return "writing_scores"
+    if active_job_statuses & {"submitted", "in_progress"}:
+        return "at_provider"
+    if "pending_submission" in active_job_statuses:
+        return "submitting"
+    return "preparing"
 
 
 def _any_evaluation_needs_ui_poll(db: Session, call_import_id: UUID) -> bool:
@@ -2515,8 +2555,13 @@ def execute_evaluation_retry(
         force_sync_judge = True
     elif retry_mode == "batch":
         force_sync_judge = False
+        from app.services.evaluation.batch_runs import cancel_evaluation_batches
+
+        cancel_evaluation_batches(db, evaluation_id)
+        db.refresh(evaluation)
         evaluation.inference_mode = "batch"
         evaluation.batch_collecting = True
+        evaluation.started_at = datetime.now(timezone.utc)
         from app.services.call_imports.eval_settings_version import bump_settings_version
 
         bump_settings_version([evaluation.id])

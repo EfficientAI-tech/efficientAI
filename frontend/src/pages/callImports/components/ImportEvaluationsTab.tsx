@@ -8,7 +8,8 @@ import type {
   CallImportEvaluationListResponse,
 } from '../../../types/api'
 import Button from '../../../components/Button'
-import StatusBadge from '../../../components/shared/StatusBadge'
+import EvaluationStatusBadge from '../../../components/shared/EvaluationStatusBadge'
+import { deriveBatchRunPhase, primaryActiveBatchProvider } from '../batchRunPhase'
 import {
   evaluationBulkOperationLabel,
   evaluationHasActiveBulkOperation,
@@ -287,9 +288,17 @@ export default function ImportEvaluationsTab({
                   {evaluation.completed_rows}/{evaluation.total_rows} rows
                 </td>
                 <td className="px-4 py-4 align-top whitespace-nowrap">
-                  <StatusBadge status={evaluation.status} size="sm" />
+                  <EvaluationStatusBadge
+                    status={evaluation.status}
+                    batchPhase={deriveBatchRunPhase(evaluation)}
+                    provider={primaryActiveBatchProvider(evaluation.batch_jobs ?? [])}
+                    size="sm"
+                  />
                   {evaluation.inference_mode === 'batch' && (
-                    <span className="ml-1.5 inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-800">
+                    <span
+                      className="ml-1.5 inline-flex items-center rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-800"
+                      title="Provider batch inference: about half the token price, up to 24 hours."
+                    >
                       Batch
                     </span>
                   )}

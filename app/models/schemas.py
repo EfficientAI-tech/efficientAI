@@ -3921,6 +3921,19 @@ class CallImportResponse(BaseModel):
         None,
         description="In-flight bulk op on the latest evaluation (retry, abort, etc.).",
     )
+    latest_evaluation_inference_mode: Optional[Literal["sync", "batch"]] = Field(
+        None,
+        description="inference_mode of the most recent evaluation run.",
+    )
+    latest_evaluation_batch_phase: Optional[
+        Literal["preparing", "submitting", "at_provider", "writing_scores"]
+    ] = Field(
+        None,
+        description=(
+            "Batch phase of the latest evaluation, from its active provider "
+            "jobs. Null unless the run is batch mode and pending/running."
+        ),
+    )
     any_evaluation_poll_active: bool = Field(
         False,
         description=(
@@ -5025,6 +5038,13 @@ class CallImportEvaluationRowResponse(BaseModel):
     finished_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
+    batch_waiting: bool = Field(
+        False,
+        description=(
+            "Row is parked for provider batch inference "
+            "(pending with celery_task_id batch-wait)."
+        ),
+    )
 
     model_config = ConfigDict(from_attributes=True)
 

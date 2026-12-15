@@ -167,10 +167,13 @@ def _revoke_pending_tasks(evaluation: CallImportEvaluation) -> None:
     try:
         from app.workers.celery_app import celery_app
 
+        from app.services.evaluation.batch_schema import BATCH_WAIT_TASK_ID
+
         pending_task_ids = [
             eval_row.celery_task_id
             for eval_row in evaluation.row_results
             if eval_row.celery_task_id
+            and (eval_row.celery_task_id or "").strip() != BATCH_WAIT_TASK_ID
             and eval_row.status in {"pending", "running"}
         ]
         if pending_task_ids:

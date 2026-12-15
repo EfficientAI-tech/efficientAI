@@ -24,6 +24,8 @@ import type { CallImport, CallImportStatus, CallImportTag } from '../../types/ap
 import Button from '../../components/Button'
 import ConfirmModal from '../../components/ConfirmModal'
 import StatusBadge from '../../components/shared/StatusBadge'
+import EvaluationStatusBadge from '../../components/shared/EvaluationStatusBadge'
+import { latestEvaluationBatchPhase } from './batchRunPhase'
 import CallImportProgressBar from './components/CallImportProgressBar'
 import UploadAudioModal from './components/UploadAudioModal'
 import UploadCsvModal from './components/UploadCsvModal'
@@ -74,11 +76,13 @@ function callImportListProgress(item: CallImport): {
         : source === 'production'
           ? 'Production'
           : 'Evaluation'
+    const batchSuffix =
+      item.latest_evaluation_inference_mode === 'batch' ? ' · Batch' : ''
     return {
       total: evalTotal,
       completed: item.latest_evaluation_completed_rows ?? 0,
       failed: item.latest_evaluation_failed_rows ?? 0,
-      caption: `Evaluation · ${label}`,
+      caption: `Evaluation · ${label}${batchSuffix}`,
     }
   }
   return {
@@ -615,8 +619,9 @@ export default function CallImports() {
                         {item.latest_evaluation_status ? (
                           <span className="inline-flex flex-col gap-0.5">
                             <span className="text-[10px] text-gray-500">Latest eval</span>
-                            <StatusBadge
+                            <EvaluationStatusBadge
                               status={item.latest_evaluation_status}
+                              batchPhase={latestEvaluationBatchPhase(item)}
                               size="sm"
                             />
                           </span>

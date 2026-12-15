@@ -227,8 +227,8 @@ export function EvaluationRetryRerunModals({
                         aria-pressed={retryTranscribeMode === 'llm_only'}
                         onClick={() => setRetryTranscribeMode('llm_only')}
                         className={`px-3 py-1 text-[11px] font-medium rounded-md transition ${retryTranscribeMode === 'llm_only'
-                            ? 'bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-200'
-                            : 'text-gray-600 hover:text-gray-900'
+                          ? 'bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-200'
+                          : 'text-gray-600 hover:text-gray-900'
                           }`}
                       >
                         LLM only (audio in)
@@ -239,8 +239,8 @@ export function EvaluationRetryRerunModals({
                         aria-pressed={retryTranscribeMode === 'stt_llm'}
                         onClick={() => setRetryTranscribeMode('stt_llm')}
                         className={`px-3 py-1 text-[11px] font-medium rounded-md transition inline-flex items-center gap-1.5 ${retryTranscribeMode === 'stt_llm'
-                            ? 'bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-200'
-                            : 'text-gray-600 hover:text-gray-900'
+                          ? 'bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-200'
+                          : 'text-gray-600 hover:text-gray-900'
                           }`}
                       >
                         STT + LLM diariser
@@ -328,7 +328,7 @@ export function EvaluationRetryRerunModals({
                   })
                   const retryBatchDisabled = Boolean(retryBatchReason)
                   return (
-                    <label className="flex items-start gap-2 text-[11px] text-gray-600">
+                    <label className="flex items-start gap-2.5 text-xs text-gray-600">
                       <input
                         type="checkbox"
                         className="mt-0.5"
@@ -339,14 +339,15 @@ export function EvaluationRetryRerunModals({
                         }
                       />
                       <span>
-                        <span className="font-medium text-gray-800">
-                          Use provider batch inference
+                        <span className="font-semibold text-gray-900">
+                          Batch mode: about 50% cheaper
                         </span>
-                        {' '}
-                        About half the token price; results can take up to 24
-                        hours. Uncheck for live row-by-row scoring.
+                        <span className="block mt-1 text-gray-600">
+                          Results in a few hours, up to 24 hours. Leave
+                          unchecked for live row-by-row scoring.
+                        </span>
                         {retryBatchReason ? (
-                          <span className="block mt-1 text-amber-800">
+                          <span className="block mt-1.5 text-amber-800">
                             {retryBatchReason}
                           </span>
                         ) : null}
@@ -448,6 +449,13 @@ export function EvaluationRetryRerunModals({
                         metrics; other metrics' values stay
                         byte-identical.
                       </p>
+                      {evaluation.inference_mode === 'batch' && (
+                        <p className="text-xs text-amber-800 mt-1.5">
+                          This run used provider batch inference. Re-run
+                          scores rows live at full token price, not the
+                          batch discount.
+                        </p>
+                      )}
                     </div>
                     <button
                       type="button"

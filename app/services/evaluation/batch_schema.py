@@ -730,12 +730,16 @@ def _error_text(value: Any) -> str:
 
 
 def next_poll_at(submitted_at: datetime, *, now: datetime | None = None) -> datetime | None:
-    """Tiered poll time. None means the 24h window has passed."""
+    """Tiered poll time. None means the provider window buffer has passed (25h).
+
+    Matches the batch stale-run grace in ``sweep_stale_evaluations`` so we poll
+    the provider at least once near the end of the window before giving up.
+    """
     current = now or datetime.now(timezone.utc)
     if submitted_at.tzinfo is None:
         submitted_at = submitted_at.replace(tzinfo=timezone.utc)
     age = current - submitted_at
-    if age >= timedelta(hours=24):
+    if age >= timedelta(hours=25):
         return None
     if age < timedelta(minutes=15):
         delay = timedelta(minutes=2)
@@ -786,6 +790,11 @@ def fold_bucket_result(
     raw_progress = merged.get("_batch") if isinstance(merged.get("_batch"), dict) else {}
     sealed = bool(raw_progress.get("sealed")) or expected is not None
     progress = BucketProgress.from_scores(merged)
+    planned = raw_progress.get("planned")
+    if isinstance(planned, list) and planned:
+        planned_keys = {str(item) for item in planned}
+        if planned_keys and planned_keys <= set(progress.done.keys()):
+            sealed = True
     if expected is not None and expected > progress.expected:
         progress.expected = expected
     if bucket_key_value not in progress.done:

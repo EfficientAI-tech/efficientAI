@@ -18,6 +18,7 @@ from app.models.database import (
     EvalBatchJob,
 )
 from app.services.evaluation.batch_provider import (
+    ProviderBatchStatus,
     cancel_batch,
     download_batch_output,
     poll_batch,
@@ -365,6 +366,35 @@ def poll_due_batch_jobs(db: Session, *, now: datetime | None = None) -> dict:
     return {"polled": polled, "submitted": submitted}
 
 
+def _provider_batch_has_output(status: ProviderBatchStatus) -> bool:
+    """True when the provider exposed at least one results artifact to download."""
+    if status.state == "completed":
+        return True
+    if (status.output_file_id or "").strip():
+        return True
+    if (status.results_url or "").strip():
+        return True
+    if (status.error_file_id or "").strip():
+        return True
+    return False
+
+
+def _claim_job_for_ingest(db: Session, job_id: UUID) -> bool:
+    claimed = (
+        db.query(EvalBatchJob)
+        .filter(
+            EvalBatchJob.id == job_id,
+            EvalBatchJob.status.in_(("submitted", "in_progress")),
+        )
+        .update({"status": "ingesting"}, synchronize_session=False)
+    )
+    if not claimed:
+        db.rollback()
+        return False
+    db.commit()
+    return True
+
+
 def _poll_one(db: Session, job: EvalBatchJob, *, now: datetime) -> None:
     evaluation = job.evaluation or (
         db.query(CallImportEvaluation)
@@ -376,9 +406,9 @@ def _poll_one(db: Session, job: EvalBatchJob, *, now: datetime) -> None:
         job.error_message = "Missing provider batch id"
         db.commit()
         return
-    if job.submitted_at and next_poll_at(job.submitted_at, now=now) is None:
-        _expire_job(db, job, evaluation)
-        return
+    provider_window_exhausted = bool(
+        job.submitted_at and next_poll_at(job.submitted_at, now=now) is None
+    )
     try:
         api_key, base_url = resolve_provider_api_key(
             db,
@@ -394,6 +424,9 @@ def _poll_one(db: Session, job: EvalBatchJob, *, now: datetime) -> None:
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("batch poll failed for {}: {}", job.id, exc)
+        if provider_window_exhausted:
+            _expire_job(db, job, evaluation)
+            return
         job.next_poll_at = next_poll_at(job.submitted_at or now, now=now) or now
         job.error_message = str(exc)[:2000]
         db.commit()
@@ -402,24 +435,34 @@ def _poll_one(db: Session, job: EvalBatchJob, *, now: datetime) -> None:
         job.output_file_id = status.output_file_id
     if status.error_file_id:
         job.error_file_id = status.error_file_id
-    if status.state == "completed":
-        ingesting = (
-            db.query(EvalBatchJob)
-            .filter(
-                EvalBatchJob.id == job.id,
-                EvalBatchJob.status.in_(("submitted", "in_progress")),
-            )
-            .update({"status": "ingesting"}, synchronize_session=False)
-        )
-        if not ingesting:
-            db.rollback()
+    if status.state == "completed" or (
+        status.state in {"expired", "cancelled", "failed"}
+        and _provider_batch_has_output(status)
+    ):
+        if not _claim_job_for_ingest(db, job.id):
             return
-        db.commit()
         db.refresh(job)
-        _ingest_completed_job(db, job, evaluation, api_key=api_key, base_url=base_url, status=status)
+        partial_note = None
+        if status.state == "expired":
+            partial_note = "Provider batch expired; ingested completed responses."
+        elif status.state == "cancelled":
+            partial_note = "Provider batch cancelled; ingested completed responses."
+        elif status.state == "failed":
+            partial_note = status.error_message or "Provider batch failed; ingested partial output."
+        _ingest_completed_job(
+            db,
+            job,
+            evaluation,
+            api_key=api_key,
+            base_url=base_url,
+            status=status,
+            completion_note=partial_note,
+        )
+        if status.state in {"expired", "failed"}:
+            submit_ready_evaluation(db, evaluation.id)
         return
     if status.state in {"failed", "expired", "cancelled"}:
-        if status.state == "expired":
+        if status.state == "expired" or provider_window_exhausted:
             _expire_job(db, job, evaluation)
         elif status.state == "cancelled":
             job.status = "cancelled"
@@ -432,6 +475,9 @@ def _poll_one(db: Session, job: EvalBatchJob, *, now: datetime) -> None:
             job.completed_at = now
             db.commit()
             submit_ready_evaluation(db, evaluation.id)
+        return
+    if provider_window_exhausted:
+        _expire_job(db, job, evaluation)
         return
     job.status = "in_progress" if status.state == "in_progress" else "submitted"
     job.next_poll_at = next_poll_at(job.submitted_at or now, now=now)
@@ -446,7 +492,16 @@ def _expire_job(db: Session, job: EvalBatchJob, evaluation: CallImportEvaluation
     submit_ready_evaluation(db, evaluation.id)
 
 
-def _ingest_completed_job(db, job, evaluation, *, api_key: str, base_url: str | None, status) -> None:
+def _ingest_completed_job(
+    db,
+    job,
+    evaluation,
+    *,
+    api_key: str,
+    base_url: str | None,
+    status,
+    completion_note: str | None = None,
+) -> None:
     try:
         output, error_payload = download_batch_output(
             job.provider,
@@ -503,7 +558,10 @@ def _ingest_completed_job(db, job, evaluation, *, api_key: str, base_url: str | 
     job.failed_rows = failed
     job.status = "completed"
     job.completed_at = datetime.now(timezone.utc)
+    if completion_note:
+        job.error_message = completion_note[:2000]
     db.commit()
+    _finalize_stuck_batch_rows(db, evaluation)
     _maybe_finish_collecting(db, evaluation)
 
 
@@ -516,6 +574,9 @@ def _apply_indexed_results(
     groups,
     bucket_metrics: list,
 ) -> tuple[int, int]:
+    db.refresh(job)
+    if job.status == "cancelled":
+        return 0, 0
     succeeded = 0
     failed = 0
     id_list = list(indexed)
@@ -551,6 +612,9 @@ def _apply_indexed_results(
                 )
                 pending_writes.append(prepared)
                 if len(pending_writes) >= INGEST_WRITE_BATCH:
+                    db.refresh(job)
+                    if job.status == "cancelled":
+                        return succeeded, failed
                     ok, bad = _flush_ingest_writes(
                         session, db, evaluation, job, pending_writes
                     )
@@ -558,6 +622,9 @@ def _apply_indexed_results(
                     failed += bad
                     pending_writes = []
         if pending_writes:
+            db.refresh(job)
+            if job.status == "cancelled":
+                return succeeded, failed
             ok, bad = _flush_ingest_writes(session, db, evaluation, job, pending_writes)
             succeeded += ok
             failed += bad
@@ -1382,8 +1449,113 @@ def _fail_parked_rows(db: Session, evaluation: CallImportEvaluation, message: st
         )
 
 
+def _finalize_stuck_batch_rows(catalog_db: Session, evaluation: CallImportEvaluation) -> int:
+    """Complete parked rows that already ingested every planned bucket but missed ``sealed``."""
+    from app.workers.tasks.evaluate_call_import_row_core import (
+        load_evaluation_for_worker,
+        record_buffered_transition,
+        rollup_parent,
+    )
+
+    finalized = 0
+    now = datetime.now(timezone.utc)
+    for session in _iter_row_sessions(catalog_db):
+        last_id = None
+        while True:
+            query = (
+                session.query(CallImportEvaluationRow)
+                .filter(
+                    CallImportEvaluationRow.evaluation_id == evaluation.id,
+                    CallImportEvaluationRow.status.in_(("pending", "running")),
+                    CallImportEvaluationRow.celery_task_id == BATCH_WAIT_TASK_ID,
+                )
+                .order_by(CallImportEvaluationRow.id.asc())
+            )
+            if last_id is not None:
+                query = query.filter(CallImportEvaluationRow.id > last_id)
+            page = query.limit(200).all()
+            if not page:
+                break
+            for eval_row in page:
+                scores = (
+                    eval_row.metric_scores if isinstance(eval_row.metric_scores, dict) else {}
+                )
+                raw = scores.get("_batch") if isinstance(scores.get("_batch"), dict) else {}
+                planned = raw.get("planned")
+                done = raw.get("done") if isinstance(raw.get("done"), dict) else {}
+                if not isinstance(planned, list) or not planned:
+                    continue
+                planned_keys = {str(item) for item in planned}
+                if not planned_keys <= set(done.keys()):
+                    continue
+                previous = eval_row.status or "pending"
+                if any(done.get(str(key)) != "ok" for key in planned_keys):
+                    terminal = "failed"
+                    error = eval_row.error_message or "Batch bucket reported an error"
+                else:
+                    terminal = "completed"
+                    error = None
+                merged = dict(scores)
+                merged.pop("_batch", None)
+                eval_row.metric_scores = merged
+                eval_row.status = terminal
+                eval_row.error_message = error
+                eval_row.finished_at = now
+                eval_row.celery_task_id = None
+                finalized += 1
+                if record_buffered_transition(
+                    evaluation.id,
+                    previous_row_status=previous,
+                    new_row_status=terminal,
+                ):
+                    continue
+                parent = load_evaluation_for_worker(catalog_db, evaluation.id)
+                if parent is None:
+                    continue
+                rollup_parent(
+                    catalog_db,
+                    parent,
+                    previous_row_status=previous,
+                    new_row_status=terminal,
+                )
+            session.commit()
+            catalog_db.commit()
+            last_id = page[-1].id
+    if finalized:
+        logger.info(
+            "finalized {} stuck batch rows for evaluation {}",
+            finalized,
+            evaluation.id,
+        )
+    return finalized
+
+
+def _successful_batch_already_ingested(
+    db: Session, evaluation: CallImportEvaluation
+) -> EvalBatchJob | None:
+    """Latest completed job that reported full-row success for this run."""
+    total = int(evaluation.total_rows or 0)
+    if total <= 0:
+        return None
+    return (
+        db.query(EvalBatchJob)
+        .filter(
+            EvalBatchJob.evaluation_id == evaluation.id,
+            EvalBatchJob.status == "completed",
+            EvalBatchJob.succeeded_rows >= total,
+        )
+        .order_by(EvalBatchJob.completed_at.desc().nullslast())
+        .first()
+    )
+
+
 def _maybe_finish_collecting(db: Session, evaluation: CallImportEvaluation) -> None:
     if _active_job_exists(db, evaluation.id):
+        return
+    _finalize_stuck_batch_rows(db, evaluation)
+    if _successful_batch_already_ingested(db, evaluation) is not None:
+        if not _parked_count(evaluation.id) and evaluation.batch_collecting:
+            stop_collecting(db, evaluation)
         return
     if _parked_count(evaluation.id):
         submit_ready_evaluation(db, evaluation.id)

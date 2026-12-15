@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -10,8 +11,10 @@ import {
   XCircle,
 } from 'lucide-react'
 import Button from '../../../../components/Button'
+import ConfirmModal from '../../../../components/ConfirmModal'
 import { itemsOf } from '../../../../lib/safeData'
 import type { CallImportEvaluation, CallImportEvaluationPdfReportListItem } from '../../../../types/api'
+import { hasActiveBatchJobs } from '../../batchRunPhase'
 import { exportReadyHint } from './evalDetailExport'
 import type { useEvalPdfReports } from '../../hooks/useEvalPdfReports'
 import type { useEvalRetryMutations } from '../../hooks/useEvalRetryMutations'
@@ -78,8 +81,44 @@ export function EvaluationDetailHeader(props: EvaluationDetailHeaderProps) {
     setPdfReportOpen,
     openStoredPdfPreview,
   } = pdf
+  const [cancelBatchConfirmOpen, setCancelBatchConfirmOpen] = useState(false)
+  const isBatchRun = evaluation.inference_mode === 'batch'
+  const runInFlight =
+    evaluation.status === 'pending' || evaluation.status === 'running'
+  const providerJobActive = isBatchRun && hasActiveBatchJobs(evaluation.batch_jobs)
+
+  const requestCancelRun = () => {
+    if (cancelEvaluationMutation.isPending || bulkOperationActive) return
+    if (isBatchRun && runInFlight) {
+      setCancelBatchConfirmOpen(true)
+      return
+    }
+    cancelEvaluationMutation.mutate()
+  }
+
   return (
     <>
+      <ConfirmModal
+        isOpen={cancelBatchConfirmOpen}
+        title={providerJobActive ? 'Cancel provider batch?' : 'Cancel batch run?'}
+        description={
+          providerJobActive
+            ? 'This cancels the provider job. Work the provider already finished may still be billed on your API key. Rows waiting on the batch are marked cancelled.'
+            : 'Nothing has been sent to the provider yet. Rows still being prepared stop and are marked cancelled.'
+        }
+        confirmLabel="Cancel batch"
+        cancelLabel="Keep waiting"
+        variant="danger"
+        isLoading={cancelEvaluationMutation.isPending}
+        onConfirm={() => {
+          cancelEvaluationMutation.mutate()
+          setCancelBatchConfirmOpen(false)
+        }}
+        onCancel={() => {
+          if (cancelEvaluationMutation.isPending) return
+          setCancelBatchConfirmOpen(false)
+        }}
+      />
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <Link
           to={`/call-imports/${id}`}
@@ -89,21 +128,12 @@ export function EvaluationDetailHeader(props: EvaluationDetailHeaderProps) {
           Back to call import
         </Link>
         <div className="flex items-center gap-2">
-          {(evaluation.status === 'pending' ||
-            evaluation.status === 'running') && (
+          {runInFlight && (
             <Button
               variant="outline"
               size="sm"
               leftIcon={<XCircle className="h-4 w-4" />}
-              onClick={() => {
-                if (
-                  cancelEvaluationMutation.isPending ||
-                  bulkOperationActive
-                ) {
-                  return
-                }
-                cancelEvaluationMutation.mutate()
-              }}
+              onClick={requestCancelRun}
               isLoading={
                 cancelEvaluationMutation.isPending || bulkOperation === 'abort'
               }
@@ -111,9 +141,13 @@ export function EvaluationDetailHeader(props: EvaluationDetailHeaderProps) {
                 bulkOperationActive || cancelEvaluationMutation.isPending
               }
               className="text-amber-700 hover:text-amber-800 hover:bg-amber-50 border-amber-200"
-              title="Abort every in-flight or queued row in this run"
+              title={
+                isBatchRun
+                  ? 'Cancel the provider batch and stop this run'
+                  : 'Abort every in-flight or queued row in this run'
+              }
             >
-              Abort run
+              {isBatchRun ? 'Cancel batch' : 'Abort run'}
             </Button>
           )}
           {evaluation.failed_rows > 0 && (
@@ -135,9 +169,8 @@ export function EvaluationDetailHeader(props: EvaluationDetailHeaderProps) {
                 bulkOperationActive || retryAllFailedMutation.isPending
               }
               className="text-amber-700 hover:text-amber-800 hover:bg-amber-50 border-amber-200"
-              title={`Re-run evaluation on ${evaluation.failed_rows} failed row${
-                evaluation.failed_rows === 1 ? '' : 's'
-              }`}
+              title={`Re-run evaluation on ${evaluation.failed_rows} failed row${evaluation.failed_rows === 1 ? '' : 's'
+                }`}
             >
               Retry failed ({evaluation.failed_rows})
             </Button>
@@ -158,7 +191,11 @@ export function EvaluationDetailHeader(props: EvaluationDetailHeaderProps) {
                 rerunMetricsMutation.isPending || bulkOperation === 'retry'
               }
               disabled={bulkOperationActive || rerunMetricsMutation.isPending}
-              title="Re-score selected metrics across every row in this run, merging into existing scores."
+              title={
+                isBatchRun
+                  ? 'Re-score selected metrics live at full token price (not the batch rate). Merges into existing scores.'
+                  : 'Re-score selected metrics across every row in this run, merging into existing scores.'
+              }
             >
               Re-run metrics
             </Button>
@@ -170,9 +207,8 @@ export function EvaluationDetailHeader(props: EvaluationDetailHeaderProps) {
               leftIcon={<FileText className="h-4 w-4" />}
               rightIcon={
                 <ChevronDown
-                  className={`h-4 w-4 transition-transform ${
-                    pdfReportMenuOpen ? 'rotate-180' : ''
-                  }`}
+                  className={`h-4 w-4 transition-transform ${pdfReportMenuOpen ? 'rotate-180' : ''
+                    }`}
                 />
               }
               onClick={() => setPdfReportMenuOpen((prev) => !prev)}
@@ -254,9 +290,8 @@ export function EvaluationDetailHeader(props: EvaluationDetailHeaderProps) {
               leftIcon={<Download className="h-4 w-4" />}
               rightIcon={
                 <ChevronDown
-                  className={`h-4 w-4 transition-transform ${
-                    downloadMenuOpen ? 'rotate-180' : ''
-                  }`}
+                  className={`h-4 w-4 transition-transform ${downloadMenuOpen ? 'rotate-180' : ''
+                    }`}
                 />
               }
               onClick={() => setDownloadMenuOpen((prev) => !prev)}

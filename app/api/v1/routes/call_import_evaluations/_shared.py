@@ -220,6 +220,13 @@ def _pick_evaluation_row_transcript(
     return raw or None
 
 
+def _eval_row_batch_waiting(eval_row_obj: CallImportEvaluationRow) -> bool:
+    task_id = (getattr(eval_row_obj, "celery_task_id", None) or "").strip()
+    if task_id != "batch-wait":
+        return False
+    return eval_row_obj.status in {"pending", "running"}
+
+
 def _to_evaluation_row_response(
     eval_row_obj: CallImportEvaluationRow,
     source_row: Optional[CallImportRow],
@@ -268,6 +275,7 @@ def _to_evaluation_row_response(
         finished_at=eval_row_obj.finished_at,
         created_at=eval_row_obj.created_at,
         updated_at=eval_row_obj.updated_at,
+        batch_waiting=_eval_row_batch_waiting(eval_row_obj),
     )
 
 

@@ -33,6 +33,7 @@ import {
 } from '../../callImportMetricList'
 import type { ImportRunEvaluationModalProps } from './importRunEvaluationModalProps'
 import { batchInferenceBlockReason } from '../../batchInferenceEligibility'
+import { formatApiErrorDetail } from '../../metricScoresMeta'
 
 export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
   const {
@@ -233,8 +234,11 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                 '',
               )
             const runError = runEvaluationMutation.isError
-              ? (runEvaluationMutation.error as any)?.response?.data?.detail ||
-              'Failed to start evaluation.'
+              ? formatApiErrorDetail(
+                (runEvaluationMutation.error as { response?: { data?: { detail?: unknown } } })
+                  ?.response?.data?.detail,
+                'Failed to start evaluation.',
+              )
               : null
             return (
               <div className="fixed inset-0 bg-gray-500 bg-opacity-75 flex items-center justify-center z-[9999]">
@@ -255,7 +259,7 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                     <div className="flex items-start justify-between gap-3">
                       <p className="text-sm text-gray-600">
                         Fetches recordings, diarizes, and scores each row in this
-                        batch. Pick metrics and models below
+                        import. Pick metrics and models below
                         {data.status === 'mapped'
                           ? ', plus telephony credentials for recording fetch.'
                           : '.'}
@@ -661,7 +665,7 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                     })
                                     const batchDisabled = Boolean(blockReason)
                                     return (
-                                      <label className="flex items-start gap-2 pt-1 text-[11px] text-gray-600">
+                                      <label className="flex items-start gap-2.5 pt-2 mt-2 border-t border-gray-200 text-xs text-gray-600">
                                         <input
                                           type="checkbox"
                                           className="mt-0.5"
@@ -672,16 +676,16 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                           }
                                         />
                                         <span>
-                                          <span className="font-medium text-gray-800">
-                                            Use provider batch inference
+                                          <span className="font-semibold text-gray-900">
+                                            Batch mode: about 50% cheaper
                                           </span>
-                                          {' '}
-                                          About half the token price. Results usually
-                                          return within a few hours and can take up to
-                                          24 hours. Leave this off for live row-by-row
-                                          scoring.
+                                          <span className="block mt-1 text-gray-600">
+                                            Results in a few hours, up to 24 hours.
+                                            Transcription still runs immediately. Leave
+                                            unchecked for live row-by-row scoring.
+                                          </span>
                                           {blockReason ? (
-                                            <span className="block mt-1 text-amber-800">
+                                            <span className="block mt-1.5 text-amber-800">
                                               {blockReason}
                                             </span>
                                           ) : null}
