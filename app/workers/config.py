@@ -85,6 +85,10 @@ PLATFORM_WORKER_QUEUE = "platform"
 NOTIFICATIONS_WORKER_QUEUE = os.environ.get("NOTIFICATIONS_WORKER_QUEUE", "platform")
 TRACES_WORKER_QUEUE = "traces"
 HARBOR_WORKER_QUEUE = "harbor-sim"
+# Same queue as the default worker (`eai start-all` does not restart workers on
+# API reload). Phone dials from a red team run are placed in-process so they do
+# not need a second free slot on this queue.
+RED_TEAM_WORKER_QUEUE = os.environ.get("RED_TEAM_WORKER_QUEUE", "celery")
 
 
 def _usage_flush_beat_seconds() -> float:
@@ -251,6 +255,8 @@ celery_app.conf.task_routes = {
     "evaluate_studio_run_item": {"queue": "evaluations"},
     # Harbor jobs need Python 3.12 + the harbor extra (worker-harbor service).
     "run_harbor_simulation": {"queue": HARBOR_WORKER_QUEUE},
+    "run_red_team": {"queue": RED_TEAM_WORKER_QUEUE},
+    "initiate_vobiz_outbound_call": {"queue": "celery"},
     "analyze_simulation_run_failures": {"queue": "evaluations"},
     "generate_agent_flowchart": {"queue": "celery"},
     "map_agent_flowchart_prompt_sections": {"queue": "celery"},

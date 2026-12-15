@@ -16,6 +16,7 @@ const WORKSPACE_DETAIL_REDIRECTS: Array<{ pattern: RegExp; parent: string }> = [
   { pattern: /^\/results\/unassigned$/, parent: '/results' },
   { pattern: /^\/results\/[^/]+$/, parent: '/results' },
   { pattern: /^\/evaluate-test-agents\/[^/]+$/, parent: '/evaluate-test-agents' },
+  { pattern: /^\/red-team\/[^/]+$/, parent: '/red-team' },
   { pattern: /^\/agents\/[^/]+$/, parent: '/agents' },
   { pattern: /^\/playground\/call-recordings\/[^/]+$/, parent: '/playground' },
   { pattern: /^\/playground\/test-agent-results\/[^/]+$/, parent: '/playground' },

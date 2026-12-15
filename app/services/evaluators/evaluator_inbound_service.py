@@ -301,6 +301,10 @@ def enqueue_linked_evaluator_result_if_ready(
     if has_audio:
         result.audio_s3_key = call_data.get("recording_s3_key")
 
+    red_team = call_data.get("red_team") if isinstance(call_data.get("red_team"), dict) else {}
+    if red_team.get("skip_metric_evaluation"):
+        result.status = EvaluatorResultStatus.COMPLETED.value
+
     duration = _resolve_call_duration_seconds(call_data)
     if duration is not None:
         result.duration_seconds = duration
@@ -315,6 +319,9 @@ def enqueue_linked_evaluator_result_if_ready(
 
     sync_evaluator_result(db, result)
     db.commit()
+
+    if red_team.get("skip_metric_evaluation"):
+        return False
 
     try:
         from app.workers.celery_app import process_evaluator_result_task

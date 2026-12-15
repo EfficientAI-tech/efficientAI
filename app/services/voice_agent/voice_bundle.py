@@ -401,6 +401,22 @@ DEFAULT_TTS_PROVIDER = None
 DEFAULT_LLM_PROVIDER = None
 
 
+def _dtmf_frames(digits: str | None) -> list:
+    """Keypad frames for digits the red-team caller sends when the call connects."""
+    if not digits:
+        return []
+    from efficientai.audio.dtmf.types import KeypadEntry
+    from efficientai.frames.frames import OutputDTMFFrame
+
+    frames = []
+    for char in digits:
+        try:
+            frames.append(OutputDTMFFrame(button=KeypadEntry(char)))
+        except ValueError:
+            continue
+    return frames
+
+
 def _resolve_provider(voice_bundle, attr: str, default: str | None = None) -> str:
     """Return the normalised provider name from a voice bundle attribute.
 
@@ -549,6 +565,13 @@ async def run_voice_bundle_fastapi(
     tracing_task_kwargs: dict | None = None,
     enable_knowledge_base_tools: bool = False,
     enable_production_knowledge_tools: bool = False,
+    allow_interruptions: bool = True,
+    dtmf_digits: str | None = None,
+    llm_provider_override: str | None = None,
+    llm_model_override: str | None = None,
+    usage_product_section: str | None = None,
+    usage_resource_id: str | None = None,
+    usage_resource_type: str | None = None,
 ):
     """
     Run the STT+LLM+TTS voice bundle pipeline over a FastAPI WebSocket.
@@ -590,6 +613,8 @@ async def run_voice_bundle_fastapi(
 
     # Resolve LLM provider config from the registry
     llm_provider_value = _resolve_provider(voice_bundle, "llm_provider", DEFAULT_LLM_PROVIDER)
+    if (llm_provider_override or "").strip() and (llm_model_override or "").strip():
+        llm_provider_value = llm_provider_override.strip().lower()
     llm_cfg = LLM_PROVIDERS.get(llm_provider_value)
     if llm_cfg is None:
         supported = ", ".join(sorted(LLM_PROVIDERS.keys()))
@@ -716,7 +741,11 @@ async def run_voice_bundle_fastapi(
             ),
         )
 
-        llm_model = getattr(voice_bundle, "llm_model", None) or llm_cfg["default_model"]
+        llm_model = (
+            llm_model_override.strip()
+            if (llm_model_override or "").strip()
+            else getattr(voice_bundle, "llm_model", None) or llm_cfg["default_model"]
+        )
         from app.services.ai.llm_generation_config import (
             build_efficientai_input_params,
             merge_llm_config,
@@ -921,6 +950,7 @@ async def run_voice_bundle_fastapi(
             enable_usage_metrics=True,
             audio_in_sample_rate=transport_in_sample_rate,
             audio_out_sample_rate=transport_out_sample_rate,
+            allow_interruptions=allow_interruptions,
         )
 
         pipeline_processors = [ws_transport.input()]
@@ -950,17 +980,19 @@ async def run_voice_bundle_fastapi(
 
         from app.services.usage.voice_usage_processor import create_llm_usage_recorder
 
-        agent_usage_section = (
+        agent_usage_section = usage_product_section or (
             "agents"
             if agent_id
             else ("telephony" if telephony_mode else "voice_playground")
         )
+        usage_resource = usage_resource_id or agent_id
+        usage_type = usage_resource_type or ("agent" if usage_resource else None)
         usage_recorder = create_llm_usage_recorder(
             organization_id=organization_id,
             workspace_id=workspace_id,
             product_section=agent_usage_section,
-            resource_id=agent_id,
-            resource_type="agent" if agent_id else None,
+            resource_id=usage_resource,
+            resource_type=usage_type,
         )
 
         pipeline_processors.extend([
@@ -991,8 +1023,11 @@ async def run_voice_bundle_fastapi(
             @ws_transport.event_handler("on_client_connected")
             async def on_client_connected(transport, client):
                 logger.info("Vobiz telephony client connected via WebSocket (voice bundle)")
+                frames = _dtmf_frames(dtmf_digits)
                 if caller_speaks_first:
-                    await task.queue_frames([imports["LLMRunFrame"]()])
+                    frames.append(imports["LLMRunFrame"]())
+                if frames:
+                    await task.queue_frames(frames)
 
             @ws_transport.event_handler("on_client_disconnected")
             async def on_client_disconnected(transport, client):
@@ -1023,9 +1058,9 @@ async def run_voice_bundle_fastapi(
             usage_recorder = create_llm_usage_recorder(
                 organization_id=organization_id,
                 workspace_id=workspace_id,
-                product_section="agents" if agent_id else "voice_playground",
-                resource_id=agent_id,
-                resource_type="agent" if agent_id else None,
+                product_section=agent_usage_section,
+                resource_id=usage_resource,
+                resource_type=usage_type,
             )
             if usage_recorder:
                 rtvi_processors.append(usage_recorder)
@@ -1047,10 +1082,13 @@ async def run_voice_bundle_fastapi(
             @rtvi.event_handler("on_client_ready")
             async def on_client_ready(rtvi):
                 await rtvi.set_bot_ready()
+                frames = _dtmf_frames(dtmf_digits)
                 if caller_speaks_first:
-                    await task.queue_frames([imports["LLMRunFrame"]()])
-                else:
+                    frames.append(imports["LLMRunFrame"]())
+                elif not frames:
                     logger.info("Caller waits for production agent — skipping initial LLM run")
+                if frames:
+                    await task.queue_frames(frames)
 
             @ws_transport.event_handler("on_client_connected")
             async def on_client_connected(transport, client):

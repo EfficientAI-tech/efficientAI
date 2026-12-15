@@ -78,6 +78,7 @@ const navigationSections: NavSection[] = [
       { name: 'Evaluators', href: '/evaluate-test-agents', icon: Gauge },
       { name: 'Results', href: '/results', icon: BarChart3 },
       { name: 'Tools', href: '/tools', icon: Wrench },
+      { name: 'Red Teaming', href: '/red-team', icon: Shield },
     ],
   },
   {

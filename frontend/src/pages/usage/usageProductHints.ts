@@ -19,6 +19,7 @@ export const PRODUCT_SECTION_HEADLINES: Record<string, string> = {
   prompt_partials: 'Prompt partials',
   conversation_evaluations: 'Conversation evaluations',
   test_agent: 'Test agent',
+  red_team: 'Red team',
   call_import_evaluations: 'Call import evaluations',
   call_imports: 'Call imports',
   other: 'Other',
@@ -40,6 +41,7 @@ export const PRODUCT_SECTION_HINTS: Record<string, string> = {
   prompt_partials: 'Prompt partials',
   conversation_evaluations: 'Conversation evaluations',
   test_agent: 'Test agent sessions',
+  red_team: 'Red team runs',
   other: 'Other product usage',
 }
 

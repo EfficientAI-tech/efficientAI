@@ -21,6 +21,7 @@ from app.models.database import (
     EvaluatorResult,
     EvaluatorSuite,
     Persona,
+    RedTeamRun,
     Scenario,
     TTSComparison,
 )
@@ -33,6 +34,7 @@ RESOURCE_TYPE_LABELS = {
     "evaluator": "Evaluator",
     "agent": "Agent",
     "metric": "Metric",
+    "red_team_run": "Run",
 }
 
 _USAGE_KIND_LABELS = {
@@ -92,6 +94,7 @@ class UsageNameResolver:
         self._agents: Dict[UUID, str] = {}
         self._evaluators: Dict[UUID, str] = {}
         self._evaluator_results: Dict[UUID, str] = {}
+        self._red_team_runs: Dict[UUID, str] = {}
 
     def preload(self, contexts: list[Dict[str, Any]]) -> None:
         eval_ids: Set[UUID] = set()
@@ -101,6 +104,7 @@ class UsageNameResolver:
         agent_ids: Set[UUID] = set()
         evaluator_ids: Set[UUID] = set()
         evaluator_result_ids: Set[UUID] = set()
+        red_team_run_ids: Set[UUID] = set()
 
         for ctx in contexts:
             if not ctx:
@@ -123,6 +127,8 @@ class UsageNameResolver:
                         evaluator_result_ids.add(uid)
                     elif rtype == "evaluator":
                         evaluator_ids.add(uid)
+                    elif rtype == "red_team_run":
+                        red_team_run_ids.add(uid)
                     else:
                         eval_ids.add(uid)
                         import_ids.add(uid)
@@ -196,6 +202,17 @@ class UsageNameResolver:
                 .all()
             ):
                 self._tts_comparisons[row.id] = _tts_comparison_display_name(row)
+
+        if red_team_run_ids:
+            for row in (
+                self._db.query(RedTeamRun)
+                .filter(
+                    RedTeamRun.organization_id == self._organization_id,
+                    RedTeamRun.id.in_(red_team_run_ids),
+                )
+                .all()
+            ):
+                self._red_team_runs[row.id] = _red_team_run_display_name(row)
 
         call_meta_by_result: Dict[UUID, _CallRecordingMeta] = {}
         pending_results: list[EvaluatorResult] = []
@@ -368,6 +385,14 @@ class UsageNameResolver:
             return format_entity_label(None, uid, "Agent")
         return "Agent"
 
+    def red_team_run_name(self, raw_id: str) -> str:
+        uid = parse_uuid(raw_id)
+        if uid and uid in self._red_team_runs:
+            return self._red_team_runs[uid]
+        if uid:
+            return format_entity_label(None, uid, "Run")
+        return "Run"
+
     def evaluator_name(self, raw_id: str) -> str:
         uid = parse_uuid(raw_id)
         if uid and uid in self._evaluators:
@@ -397,6 +422,8 @@ class UsageNameResolver:
             return self.evaluator_result_name(raw_id)
         if resource_type == "agent":
             return self.agent_name(raw_id)
+        if resource_type == "red_team_run":
+            return self.red_team_run_name(raw_id)
         uid = parse_uuid(raw_id)
         if uid:
             prefix = RESOURCE_TYPE_LABELS.get(resource_type or "", "Resource")
@@ -467,6 +494,17 @@ def _tts_comparison_display_name(row: TTSComparison) -> str:
     if sim:
         return f"Simulation #{sim}"
     return format_entity_label(None, row.id, "Simulation")
+
+
+def _red_team_run_display_name(row: RedTeamRun) -> str:
+    """Match the red team runs list: custom name, otherwise ``Run {run_id}``."""
+    name = (row.name or "").strip()
+    if name:
+        return name
+    run_short = (row.run_id or "").strip()
+    if run_short:
+        return f"Run {run_short}"
+    return format_entity_label(None, row.id, "Run")
 
 
 def _agent_display_name(row: Agent) -> str:
@@ -647,6 +685,8 @@ def build_usage_resource_label(
         parts.append(resolver.evaluator_name(resource_id))
     elif resource_type == "agent" and resource_id:
         parts.append(resolver.agent_name(resource_id))
+    elif resource_type == "red_team_run" and resource_id:
+        parts.append(resolver.red_team_run_name(resource_id))
     elif agent_id:
         parts.append(resolver.agent_name(agent_id))
     elif resource_type and resource_id:
@@ -658,6 +698,8 @@ def build_usage_resource_label(
 
     if not parts:
         rid = resource_id or agent_id
+        if rid and resource_type == "red_team_run":
+            return resolver.red_team_run_name(rid)
         if rid and (resource_type == "agent" or agent_id):
             return resolver.agent_name(rid)
         if resource_type:
