@@ -91,6 +91,15 @@ export function EvaluationRetryRerunModals({
     setRerunError,
     rerunMetricsMutation,
   } = retry
+  const retryBatchReason = batchInferenceBlockReason({
+    runProvider: retryLLM.provider ?? evaluation.llm_provider,
+    runModel: retryLLM.model ?? evaluation.llm_model,
+    runCredentialId: retryLLM.credential_id ?? evaluation.llm_credential_id,
+    overrides: evaluation.metric_llm_overrides ?? {},
+    aiProviders,
+  })
+  const retryBatchChoiceBlocked =
+    retryUseBatchInference && Boolean(retryBatchReason)
   return (
     <>
       {retryConfirmOpen &&
@@ -318,26 +327,14 @@ export function EvaluationRetryRerunModals({
                   </div>
                 )}
 
-                {(() => {
-                  const retryBatchReason = batchInferenceBlockReason({
-                    runProvider: retryLLM.provider ?? evaluation.llm_provider,
-                    runModel: retryLLM.model ?? evaluation.llm_model,
-                    runCredentialId:
-                      retryLLM.credential_id ?? evaluation.llm_credential_id,
-                    overrides: evaluation.metric_llm_overrides ?? {},
-                    aiProviders,
-                  })
-                  return (
-                    <BatchInferenceOption
-                      id="retry-failed-batch-inference"
-                      checked={retryUseBatchInference}
-                      disabled={false}
-                      blockReason={retryBatchReason}
-                      rowCount={evaluation.total_rows}
-                      onChange={setRetryUseBatchInference}
-                    />
-                  )
-                })()}
+                <BatchInferenceOption
+                  id="retry-failed-batch-inference"
+                  checked={retryUseBatchInference}
+                  disabled={false}
+                  blockReason={retryBatchReason}
+                  rowCount={evaluation.total_rows}
+                  onChange={setRetryUseBatchInference}
+                />
 
                 <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
                   Completed rows and rows currently in progress are
@@ -372,13 +369,18 @@ export function EvaluationRetryRerunModals({
                   variant="primary"
                   leftIcon={<RotateCw className="h-4 w-4" />}
                   onClick={() => {
-                    if (!retryAllFailedMutation.isPending) {
-                      retryAllFailedMutation.mutate()
-                    }
+                    if (retryAllFailedMutation.isPending || retryBatchChoiceBlocked) return
+                    retryAllFailedMutation.mutate()
                   }}
                   isLoading={retryAllFailedMutation.isPending}
+                  title={
+                    retryBatchChoiceBlocked
+                      ? 'Uncheck batch inference or pick a supported model.'
+                      : undefined
+                  }
                   disabled={
                     retryAllFailedMutation.isPending ||
+                    retryBatchChoiceBlocked ||
                     !isLLMSelectionComplete(retryLLM, aiProviders) ||
                     !retryClassificationReady ||
                     !isCredentialSelectionValid(

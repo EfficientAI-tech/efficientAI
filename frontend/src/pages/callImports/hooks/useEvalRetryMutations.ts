@@ -212,6 +212,11 @@ export function useEvalRetryMutations({
           (callImport?.provider ?? null) ||
         (telephonySelection.telephonyIntegrationId ?? null) !==
           (callImport?.telephony_integration_id ?? null)
+      if (retryUseBatchInference && retryBatchBlocked) {
+        throw new Error(
+          'Uncheck batch inference or pick a model that supports it.',
+        )
+      }
 
       // Classification metrics are routed to the System 1 model through
       // per-metric overrides; standard metrics keep the run-level LLM.
@@ -279,8 +284,7 @@ export function useEvalRetryMutations({
         telephonyIntegrationId: telephonyChanged
           ? telephonySelection.telephonyIntegrationId
           : undefined,
-        inferenceMode:
-          retryUseBatchInference && !retryBatchBlocked ? 'batch' : 'sync',
+        inferenceMode: retryUseBatchInference ? 'batch' : 'sync',
       })
     },
     onMutate: () => {

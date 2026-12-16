@@ -1184,6 +1184,9 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                         aiProviders,
                         hasLlmMetrics: llmEnabledMetrics.length > 0,
                       })
+                      if (useBatchInference && startBatchBlockReason) {
+                        disabledReasons.push(startBatchBlockReason)
+                      }
                       const isDisabled =
                         disabledReasons.length > 0 ||
                         runEvaluationMutation.isPending
@@ -1234,6 +1237,7 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                   : 'Start this evaluation run'
                               }
                               onClick={() => {
+                                if (useBatchInference && startBatchBlockReason) return
                                 // Build a clean overrides payload — drop any
                                 // entries that didn't end up with a complete
                                 // LLM selection so the API doesn't 400 on
@@ -1288,24 +1292,6 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                   runLevelLLM,
                                   aiProviders,
                                 )
-                                const batchBlockReason = batchInferenceBlockReason({
-                                  runProvider: runLLMComplete
-                                    ? runLevelLLM.provider
-                                    : null,
-                                  runModel: runLLMComplete ? runLevelLLM.model : null,
-                                  runCredentialId: runLLMComplete
-                                    ? runLevelLLM.credential_id
-                                    : null,
-                                  overrides,
-                                  classification:
-                                    hasClassificationSelected && hasStandardSelected
-                                      ? null
-                                      : hasClassificationSelected
-                                        ? classificationLLM
-                                        : null,
-                                  aiProviders,
-                                  hasLlmMetrics: llmEnabledMetrics.length > 0,
-                                })
                                 runEvaluationMutation.mutate({
                                   metric_ids: selectedMetricIds,
                                   name: runDraftName.trim() || null,
@@ -1362,10 +1348,7 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                     }
                                     : {}),
                                   discover_new_metrics: false,
-                                  inference_mode:
-                                    useBatchInference && !batchBlockReason
-                                      ? 'batch'
-                                      : 'sync',
+                                  inference_mode: useBatchInference ? 'batch' : 'sync',
                                   ...(data.status === 'mapped'
                                     ? (() => {
                                       const cred = credentialSelectionFromState(
