@@ -42,6 +42,48 @@ class VobizAgentContext:
     tts_elevenlabs_api_base_url: Optional[str] = None
 
 
+def resolve_llm_urls_for_provider(
+    db: Session,
+    organization_id: UUID,
+    llm_provider,
+    *,
+    credential_id: Optional[UUID] = None,
+) -> tuple[Optional[str], Optional[str]]:
+    """Azure endpoint and custom gateway base URL for a specific provider credential."""
+    from app.models.enums import ModelProvider
+    from app.services.credentials import resolve_ai_provider
+    from app.services.credentials.resolver import resolve_azure_endpoint_for_model_provider
+
+    provider_key = (
+        llm_provider.value if hasattr(llm_provider, "value") else str(llm_provider)
+    ).lower()
+    as_enum = llm_provider if isinstance(llm_provider, ModelProvider) else ModelProvider(provider_key)
+
+    llm_endpoint_url = (
+        resolve_azure_endpoint_for_model_provider(
+            as_enum,
+            db,
+            organization_id,
+            credential_id=credential_id,
+        )
+        if provider_key == "azure"
+        else None
+    )
+    llm_base_url = None
+    if provider_key == "custom":
+        ai_provider = resolve_ai_provider(
+            provider_key,
+            db,
+            organization_id,
+            credential_id=credential_id,
+        )
+        if ai_provider:
+            base_url = getattr(ai_provider, "gateway_base_url", None)
+            if base_url and str(base_url).strip():
+                llm_base_url = str(base_url).strip()
+    return llm_endpoint_url, llm_base_url
+
+
 def _resolve_voice_llm_urls(
     db: Session,
     organization_id: UUID,
@@ -50,32 +92,14 @@ def _resolve_voice_llm_urls(
     if not voice_bundle or not voice_bundle.llm_provider:
         return None, None
 
-    from app.services.credentials.resolver import resolve_azure_endpoint_for_model_provider
-
     llm_provider = voice_bundle.llm_provider
-    provider_key = (
-        llm_provider.value if hasattr(llm_provider, "value") else str(llm_provider)
-    ).lower()
     llm_credential_id = getattr(voice_bundle, "llm_credential_id", None)
-    llm_endpoint_url = (
-        resolve_azure_endpoint_for_model_provider(
-            llm_provider,
-            db,
-            organization_id,
-            credential_id=llm_credential_id,
-        )
-        if provider_key == "azure"
-        else None
-    )
-    from app.services.voice_agent.llm_voice_providers import resolve_voice_llm_base_url
-
-    llm_base_url = resolve_voice_llm_base_url(
+    return resolve_llm_urls_for_provider(
         db,
         organization_id,
-        voice_bundle,
         llm_provider,
+        credential_id=llm_credential_id,
     )
-    return llm_endpoint_url, llm_base_url
 
 
 @dataclass

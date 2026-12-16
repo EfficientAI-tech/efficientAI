@@ -146,6 +146,7 @@ class TestAgentConfig:
     evaluator_result_id: Optional[Union[UUID, str]] = None
     conversation_id: Optional[Union[UUID, str]] = None
     db: Any = None
+    usage_context: Any = None
 
 
 def _litellm_supports_reasoning(litellm: Any, model: str) -> bool:
@@ -448,6 +449,8 @@ After {self.config.max_turns} exchanges, wrap up the conversation politely."""
     def _build_simulation_context(self):
         from app.services.usage.context import usage_context_for_test_agent_simulation
 
+        if self.config.usage_context is not None:
+            return self.config.usage_context
         if not self.config.organization_id:
             return None
         return usage_context_for_test_agent_simulation(

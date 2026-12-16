@@ -92,6 +92,10 @@ class ProductionTurnGate:
         self._deferred_for_speech = False
 
         self._last_real_audio_ts = 0.0
+        # Vapi often emits speech-stopped before the final transcript. While this
+        # is set, the next transcript is the end of that turn and must be spoken
+        # even if inbound audio never goes quiet.
+        self._awaiting_transcript_after_stop = False
         self._silence_pump_task: Optional[asyncio.Task] = None
         self._provider_stop_task: Optional[asyncio.Task] = None
         self._late_text_task: Optional[asyncio.Task] = None
@@ -153,6 +157,11 @@ class ProductionTurnGate:
             f"{self._held_transcript[:80]}..."
         )
 
+        if self._awaiting_transcript_after_stop:
+            self._awaiting_transcript_after_stop = False
+            await self._try_flush("provider-stop-late-text")
+            return
+
         if self._late_text_task and not self._late_text_task.done():
             self._late_text_task.cancel()
             self._late_text_task = None
@@ -169,6 +178,7 @@ class ProductionTurnGate:
     async def on_production_start_talking(self) -> None:
         """Reset per-turn counters when the provider signals speech start."""
         self._cancel_provider_stop_fallback()
+        self._awaiting_transcript_after_stop = False
         self._saw_speech_this_turn = False
 
     async def on_provider_stop_talking(self) -> None:
@@ -282,9 +292,11 @@ class ProductionTurnGate:
         """
         try:
             await asyncio.sleep(self._stop_secs)
-            if not self._held_transcript.strip():
-                return
-            await self._try_flush("provider-stop-fallback")
+            if self._held_transcript.strip():
+                self._awaiting_transcript_after_stop = False
+                await self._try_flush("provider-stop-fallback")
+            else:
+                self._awaiting_transcript_after_stop = True
         except asyncio.CancelledError:
             pass
 

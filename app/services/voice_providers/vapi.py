@@ -296,6 +296,24 @@ class VapiVoiceProvider(BaseVoiceProvider):
         else:
             return obj
 
+    def end_call(self, call_id: str) -> None:
+        """End an in-progress web call (private API key)."""
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        url = f"{self.api_url}/call/{call_id}/end"
+        response = requests.post(url, headers=headers, json={}, timeout=15)
+        if response.status_code not in (200, 201, 204):
+            logger.warning(
+                "[VapiProvider] POST /call/{}/end returned {}: {}",
+                call_id,
+                response.status_code,
+                response.text[:300],
+            )
+            response.raise_for_status()
+        logger.info("[VapiProvider] Ended call {}", call_id)
+
     def retrieve_call_metrics(self, call_id: str) -> Dict[str, Any]:
         """
         Retrieve call metrics and details from Vapi.

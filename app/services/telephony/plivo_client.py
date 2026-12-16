@@ -213,6 +213,25 @@ class PlivoClient:
             log_exception_safely("Failed to create outbound call")
             raise ValueError(f"Failed to create outbound call: {redact_log_secrets(e)}")
 
+    def hangup_call(self, call_uuid: str) -> bool:
+        """Terminate an active call."""
+        if not call_uuid:
+            raise ValueError("call_uuid is required")
+        calls = self.client.calls
+        try:
+            if hasattr(calls, "hangup"):
+                calls.hangup(call_uuid)
+            elif hasattr(calls, "delete"):
+                calls.delete(call_uuid)
+            else:
+                raise ValueError("Plivo client cannot hang up calls")
+            return True
+        except ValueError:
+            raise
+        except Exception as e:
+            log_exception_safely("Failed to hang up Plivo call")
+            raise ValueError(f"Failed to hang up call: {redact_log_secrets(e)}") from e
+
     def get_call_details(self, call_uuid: str) -> Dict[str, Any]:
         """Get call details by Plivo call UUID."""
         try:

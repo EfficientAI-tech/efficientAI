@@ -10,6 +10,7 @@
     "scenario",
     "evaluator",
     "evaluation-suite",
+    "red-teaming",
     "prompts",
     "traces-and-logs",
     "production-calls"

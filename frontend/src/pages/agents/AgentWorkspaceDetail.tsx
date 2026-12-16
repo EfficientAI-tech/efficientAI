@@ -52,7 +52,7 @@ import {
 import { chatEvalModeForConnection } from './components/create/chatPreprodScope'
 import type { ChatIntegrationOptionId } from './components/create/ChatIntegrationTypeStep'
 
-// 'simulations' is a workspace-only tab (Harbor runs); info/edit views never see it.
+// 'simulations' (Harbor runs) is a workspace-only tab; info/edit views never see it.
 type WorkspaceTab = AgentDetailTab | 'simulations'
 
 const VALID_TABS: WorkspaceTab[] = ['overview', 'test_agent', 'voice_ai_agent', 'simulations']
@@ -132,6 +132,12 @@ export default function AgentWorkspaceDetail({
     licenseLoaded && isFeatureEnabled('harbor_simulations')
 
   const activeTab = parseTabFromSearch(searchParams)
+
+  useEffect(() => {
+    if (searchParams.get('tab') === 'red_team') {
+      navigate('/red-team', { replace: true })
+    }
+  }, [navigate, searchParams])
 
   const setActiveTab = useCallback(
     (tab: WorkspaceTab) => {

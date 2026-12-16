@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import base64
 import html
 import io
 import math
 import re
 import textwrap
+from pathlib import Path
 from urllib.parse import quote
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -106,6 +108,19 @@ class CallImportEvaluationPdfReportService:
     A small built-in PDF renderer keeps the endpoint usable when native
     PDF dependencies are missing at runtime.
     """
+
+    @staticmethod
+    def efficientai_logo_data_uri() -> str:
+        """Embed the product logo for PDF headers (same asset as the web app)."""
+        project_root = Path(__file__).resolve().parent.parent.parent.parent
+        logo_path = project_root / "frontend" / "public" / "efficientai_logo_light.png"
+        if not logo_path.is_file():
+            return ""
+        try:
+            encoded = base64.b64encode(logo_path.read_bytes()).decode("ascii")
+            return f"data:image/png;base64,{encoded}"
+        except OSError:
+            return ""
 
     def render_pdf(
         self,

@@ -636,6 +636,10 @@ class VapiDailyEventHandler(daily.EventHandler):
                             self.bridge._current_assistant_transcript += " " + transcript
                         else:
                             self.bridge._current_assistant_transcript = transcript
+                        # Finals often arrive after speech-stopped. Deliver them then,
+                        # or the caller waits forever for a silence Vapi never sends.
+                        if not self.bridge._agent_is_talking:
+                            self._deliver_accumulated_transcript()
                     else:
                         logger.debug(f"[VapiWebRTC] Assistant transcript (partial): {transcript[:80]}...")
                 else:

@@ -53,7 +53,7 @@ type UsageFiltersBarProps = {
   onInferenceModeChange: (v: string) => void
   onClearAll: () => void
   maxHistoryDays?: number | null
-  /** Currency, cost breakdown, last-updated — aligned to the right of the timeline row. */
+  /** Currency and cost breakdown — aligned to the right of the timeline row. */
   trailing?: ReactNode
 }
 
@@ -228,7 +228,7 @@ export default function UsageFiltersBar({
     model ||
     usageKind ||
     productSection ||
-    inferenceModeFilter,
+    inferenceModeApi,
   )
   const hasScopeFilters = activeChips.length > 0
 

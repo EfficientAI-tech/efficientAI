@@ -99,5 +99,6 @@ export function formatFxRateHint(
     return `1 USD ≈ ₹${inrRate.toFixed(2)} (estimate — live FX unavailable)`
   }
   const dateLabel = asOf ? asOf.slice(0, 10) : 'today'
-  return `1 USD = ₹${inrRate.toFixed(2)} (Frankfurter, ${dateLabel})`
+  const provider = source === 'ecb-fallback' ? 'ECB via allratestoday.com' : 'Frankfurter'
+  return `1 USD = ₹${inrRate.toFixed(2)} (${provider}, ${dateLabel})`
 }

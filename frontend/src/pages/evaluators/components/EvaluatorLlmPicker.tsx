@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { apiClient } from '../../../lib/api'
 import { ModelProvider, type AIProvider } from '../../../types/api'
-import { Brain } from 'lucide-react'
+import { Brain, Info } from 'lucide-react'
 import { getProviderLabel } from '../../../config/providers'
 import AnchoredSelect from '../../../components/shared/AnchoredSelect'
 import { INTEGRATION_LLM_PLATFORMS } from '../../../lib/integrationLlmPlatforms'
@@ -16,6 +16,8 @@ interface Props {
   onModelChange: (model: string) => void
   title?: string
   description?: string
+  /** Tighter layout for wizards / modals (title + tooltip, less padding). */
+  compact?: boolean
 }
 
 const PROVIDER_LABELS: Record<string, string> = {
@@ -44,6 +46,7 @@ export default function EvaluatorLlmPicker({
   onModelChange,
   title = 'Evaluation LLM',
   description = 'Required — select the provider and model used for post-call transcript evaluation.',
+  compact = false,
 }: Props) {
   const { data: aiProviders = [], isLoading: aiLoading } = useQuery<AIProvider[]>({
     queryKey: ['ai-providers'],
@@ -125,28 +128,43 @@ export default function EvaluatorLlmPicker({
     onModelChange('')
   }
 
+  const shellClass = compact
+    ? 'space-y-2 rounded-lg border border-purple-200 bg-purple-50 px-3 py-2'
+    : 'space-y-3 rounded-lg border border-purple-200 bg-purple-50 p-4'
+  const gridGap = compact ? 'gap-2 sm:grid-cols-2' : 'gap-4 md:grid-cols-2'
+
   return (
-    <div className="space-y-3 p-4 bg-purple-50 rounded-lg border border-purple-200">
-      <div className="flex items-center gap-2">
-        <Brain className="h-4 w-4 text-purple-600" />
+    <div className={shellClass}>
+      <div className="flex items-center gap-1.5">
+        <Brain className="h-3.5 w-3.5 shrink-0 text-purple-600" />
         <h4 className="text-sm font-semibold text-gray-900">{title}</h4>
+        {compact ? (
+          <button
+            type="button"
+            className="text-gray-400 hover:text-gray-600"
+            title={description}
+            aria-label={description}
+          >
+            <Info className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
       </div>
-      <p className="text-xs text-gray-500">{description}</p>
+      {!compact ? <p className="text-xs text-gray-500">{description}</p> : null}
 
       {credentialsLoading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4" aria-busy="true">
-          <div className="space-y-1.5">
+        <div className={`grid grid-cols-1 ${gridGap}`} aria-busy="true">
+          <div className="space-y-1">
             <div className="h-3 w-16 rounded bg-purple-100" />
-            <div className="h-10 rounded-lg bg-white/80 border border-purple-100 animate-pulse" />
+            <div className="h-9 rounded-lg border border-purple-100 bg-white/80 animate-pulse" />
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             <div className="h-3 w-12 rounded bg-purple-100" />
-            <div className="h-10 rounded-lg bg-white/80 border border-purple-100 animate-pulse" />
+            <div className="h-9 rounded-lg border border-purple-100 bg-white/80 animate-pulse" />
           </div>
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className={`grid grid-cols-1 ${gridGap}`}>
             <AnchoredSelect
               label="Provider"
               value={llmProvider ?? ''}
