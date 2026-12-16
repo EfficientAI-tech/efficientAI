@@ -6,7 +6,7 @@ import {
   deriveBatchRunPhase,
   earliestActiveJobSubmittedAt,
   formatBatchProviderLabel,
-  primaryActiveBatchProvider,
+  submitStepProviderName,
 } from '../../batchRunPhase'
 import { formatDateTime } from './evalDisplayUtils'
 
@@ -132,6 +132,17 @@ function BatchErrorActions({ error }: { error: string }) {
   return null
 }
 
+function StepSeparator() {
+  return (
+    <div
+      className="hidden sm:flex w-8 shrink-0 items-center justify-center text-gray-300"
+      aria-hidden
+    >
+      <ChevronRight className="h-4 w-4" strokeWidth={2} />
+    </div>
+  )
+}
+
 function StepPill({
   label,
   detail,
@@ -143,17 +154,20 @@ function StepPill({
   active: boolean
   done?: boolean
 }) {
+  const detailLine = detail ?? '\u00a0'
   return (
-    <div className="flex flex-col min-w-0 flex-1">
+    <div className="flex min-w-0 flex-1 flex-col justify-center sm:min-h-[2.25rem]">
       <div
         className={`text-[11px] font-semibold truncate ${active ? 'text-primary-800' : done ? 'text-green-800' : 'text-gray-500'
           }`}
       >
         {label}
       </div>
-      {detail ? (
-        <div className="text-[10px] text-gray-600 mt-0.5 leading-snug">{detail}</div>
-      ) : null}
+      <div
+        className={`mt-0.5 text-[10px] leading-snug ${detail ? 'text-gray-600' : 'invisible'}`}
+      >
+        {detailLine}
+      </div>
     </div>
   )
 }
@@ -179,7 +193,12 @@ export function BatchInferenceSection({
 
   if (!inFlight && !scoredAtBatchRate && !showJobs) return null
 
-  const providerLabel = formatBatchProviderLabel(primaryActiveBatchProvider(jobs))
+  const submitProviderLabel = (() => {
+    const name = submitStepProviderName(phase, jobs)
+    if (!name) return undefined
+    const label = formatBatchProviderLabel(name)
+    return label !== 'provider' ? label : undefined
+  })()
   const submittedAt = earliestActiveJobSubmittedAt(jobs)
   const queued = evaluation.batch_queued_rows ?? 0
   const total = evaluation.total_rows ?? 0
@@ -193,13 +212,6 @@ export function BatchInferenceSection({
         : phase === 'writing_scores'
           ? 3
           : 0
-
-  const submitDetail =
-    phase === 'submitting' ||
-      phase === 'at_provider' ||
-      phase === 'writing_scores'
-      ? providerLabel
-      : undefined
 
   const processingDetail =
     phase === 'at_provider' && submittedAt
@@ -216,32 +228,32 @@ export function BatchInferenceSection({
   return (
     <div className="mt-3 space-y-3">
       {inFlight && phase && (
-        <div className="rounded-lg border border-sky-200 bg-sky-50/40 px-3 py-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-sky-900">
+        <div className="rounded-lg border border-amber-200 bg-amber-50/50 px-3 py-3 ring-1 ring-amber-100">
+          <p className="text-xs font-semibold uppercase tracking-wide text-amber-950">
             Provider batch inference
           </p>
-          <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-stretch sm:gap-1">
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
             <StepPill
               label="Prepare"
               detail={total > 0 ? `${queued} / ${total} lined up` : undefined}
               active={stepIndex === 0}
               done={stepIndex > 0}
             />
-            <ChevronRight className="hidden sm:block h-4 w-4 text-gray-300 self-center shrink-0" />
+            <StepSeparator />
             <StepPill
-              label={`Submit to ${providerLabel}`}
-              detail={submitDetail}
+              label="Submit to provider"
+              detail={submitProviderLabel}
               active={stepIndex === 1}
               done={stepIndex > 1}
             />
-            <ChevronRight className="hidden sm:block h-4 w-4 text-gray-300 self-center shrink-0" />
+            <StepSeparator />
             <StepPill
               label="Provider processing"
               detail={processingDetail}
               active={stepIndex === 2}
               done={stepIndex > 2}
             />
-            <ChevronRight className="hidden sm:block h-4 w-4 text-gray-300 self-center shrink-0" />
+            <StepSeparator />
             <StepPill
               label="Scores written"
               detail={`${completed} / ${total} scored`}

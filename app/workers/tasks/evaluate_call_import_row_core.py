@@ -438,10 +438,24 @@ def resolve_metric_llm_config(
     run_credential_id: str | None,
 ) -> LlmConfigKey:
     override = overrides.get(str(metric.id)) or {}
-    provider = override.get("provider") or run_provider or None
+    override_provider = override.get("provider")
+    provider = override_provider or run_provider or None
     model = override.get("model") or run_model or None
     llm_cfg = override.get("llm_config") or run_llm_config
-    credential_id = override.get("credential_id") or run_credential_id
+    override_credential = override.get("credential_id")
+    run_provider_norm = (run_provider or "").strip().lower()
+    override_provider_norm = (override_provider or "").strip().lower()
+    if override_credential:
+        credential_id = override_credential
+    elif (
+        override_provider_norm
+        and run_provider_norm
+        and override_provider_norm != run_provider_norm
+    ):
+        # A per-metric provider change does not inherit the run's API key.
+        credential_id = None
+    else:
+        credential_id = run_credential_id
     return (provider, model, _llm_config_key(llm_cfg), credential_id)
 
 
@@ -483,9 +497,11 @@ def build_llm_config_buckets(
     running_discovered_by_parent: dict[UUID, list] | None = None,
 ) -> dict[LlmConfigKey, list[MetricPromptGroup]]:
     """Group metrics by LLM config; each bucket holds prompt groups for one call."""
+    from app.services.credentials.resolver import credential_id_usable_for_provider
+
     buckets: dict[LlmConfigKey, list[Metric]] = {}
     for metric in metrics:
-        key = resolve_metric_llm_config(
+        provider, model, config_key, credential_id = resolve_metric_llm_config(
             metric,
             overrides=overrides,
             run_provider=run_provider,
@@ -493,7 +509,15 @@ def build_llm_config_buckets(
             run_llm_config=run_llm_config,
             run_credential_id=run_credential_id,
         )
-        buckets.setdefault(key, []).append(metric)
+        org_id = getattr(metric, "organization_id", None)
+        if db is not None and org_id is not None and credential_id:
+            credential_id = credential_id_usable_for_provider(
+                db,
+                organization_id=org_id,
+                provider=provider,
+                credential_id=credential_id,
+            )
+        buckets.setdefault((provider, model, config_key, credential_id), []).append(metric)
 
     return {
         config: build_metric_prompt_groups(

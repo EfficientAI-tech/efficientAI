@@ -593,6 +593,66 @@ def test_gemini_precondition_is_a_permanent_key_refusal():
     assert gemini_batch_refusal_message("temporary 503") is None
 
 
+def _direct_batch_creds(api_key: str = "sk-test", base_url: str | None = None):
+    from app.services.evaluation.batch_provider import ProviderBatchCredentials
+
+    return ProviderBatchCredentials(api_key=api_key, base_url=base_url)
+
+
+def test_bifrost_openai_batch_base_derives_openai_surface():
+    from app.services.evaluation.batch_provider import bifrost_openai_batch_base
+
+    assert (
+        bifrost_openai_batch_base("http://bifrost:8080/litellm")
+        == "http://bifrost:8080/openai"
+    )
+    assert (
+        bifrost_openai_batch_base("http://bifrost:8080/v1")
+        == "http://bifrost:8080/openai"
+    )
+
+
+def test_bifrost_gateway_submit_uploads_file_and_creates_batch(monkeypatch):
+    from app.services.evaluation import batch_provider as mod
+
+    captured: list[tuple[str, str]] = []
+
+    class Resp:
+        status_code = 200
+
+        def __init__(self, payload):
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    def fake_post(url, **kwargs):
+        captured.append((str(url), kwargs.get("json") and "batch" or "file"))
+        if "/files" in str(url):
+            return Resp({"id": "file-bf"})
+        return Resp({"id": "batch-bf"})
+
+    monkeypatch.setattr(mod.httpx, "post", fake_post)
+
+    creds = mod.ProviderBatchCredentials(
+        api_key="sk-bf-vk",
+        base_url="http://localhost:8080/openai",
+        transport="bifrost",
+        bifrost_upstream="openai",
+        gateway_headers={"x-bf-vk": "sk-bf-vk"},
+    )
+    handle = mod.submit_batch(
+        "openai",
+        creds=creds,
+        model="gpt-4o",
+        jsonl=b'{"custom_id":"a","method":"POST","url":"/v1/chat/completions","body":{}}\n',
+    )
+    assert handle.provider_batch_id == "batch-bf"
+    assert handle.input_file_id == "file-bf"
+    assert any("/v1/files" in url for url, _ in captured)
+    assert any("/v1/batches" in url for url, _ in captured)
+
+
 def test_litellm_submit_batch_uses_create_file_and_create_batch(monkeypatch):
     import litellm
     from types import SimpleNamespace
@@ -615,7 +675,7 @@ def test_litellm_submit_batch_uses_create_file_and_create_batch(monkeypatch):
 
     handle = mod.submit_batch(
         "openai",
-        api_key="sk-test",
+        creds=_direct_batch_creds(),
         model="gpt-4o",
         jsonl=b'{"custom_id":"a","method":"POST","url":"/v1/chat/completions","body":{}}\n',
     )
@@ -650,7 +710,7 @@ def test_anthropic_submit_batch_posts_inline_requests(monkeypatch):
     ).encode()
     handle = mod.submit_batch(
         "anthropic",
-        api_key="sk-ant-test",
+        creds=_direct_batch_creds("sk-ant-test"),
         model="claude-haiku-4-5",
         jsonl=line + b"\n",
     )
@@ -682,13 +742,18 @@ def test_anthropic_poll_and_download_use_batch_endpoints(monkeypatch):
 
     monkeypatch.setattr(mod.httpx, "get", fake_get)
 
-    status = mod.poll_batch("anthropic", api_key="sk-ant", provider_batch_id="msgbatch_test")
+    creds = _direct_batch_creds("sk-ant")
+    status = mod.poll_batch(
+        "anthropic",
+        creds=creds,
+        provider_batch_id="msgbatch_test",
+    )
     assert status.state == "completed"
     assert status.results_url
 
     output, errors = mod.download_batch_output(
         "anthropic",
-        api_key="sk-ant",
+        creds=creds,
         status=status,
     )
     assert b"custom_id" in output
@@ -743,7 +808,7 @@ def test_google_submit_batch_uploads_file_and_creates_batch(monkeypatch):
     gemini_line = json.dumps({"key": str(ROW_A), "request": {"contents": []}}).encode()
     handle = mod.submit_batch(
         "google",
-        api_key="google-key",
+        creds=_direct_batch_creds("google-key"),
         model="gemini-2.5-flash",
         jsonl=gemini_line + b"\n",
     )
@@ -765,7 +830,7 @@ def test_litellm_download_batch_output_reads_file_content(monkeypatch):
 
     output, errors = mod.download_batch_output(
         "openai",
-        api_key="sk-test",
+        creds=_direct_batch_creds(),
         status=mod.ProviderBatchStatus("completed", output_file_id="file-1"),
     )
     assert b"custom_id" in output

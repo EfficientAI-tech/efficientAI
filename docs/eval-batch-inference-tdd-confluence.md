@@ -253,7 +253,7 @@ We'll follow a 277-row run with one judge model (`openai / gpt-5-nano`).
    - provider must be `openai`, `anthropic` or `google`
    - Google model must be a Gemini model
    - model must not be a JEV/TEV classifier
-   - credential must not be gateway-managed
+   - gateway-managed credentials must use a gateway-batch provider (OpenAI, Azure, AWS, Anthropic, Google) with LLM gateway enabled
    - at least one LLM metric must be selected
 3. If blocked, the checkbox is disabled and shows the reason in amber text.
 4. On submit, the request carries `inference_mode: "batch"` (or `"sync"`).
@@ -264,7 +264,7 @@ We'll follow a 277-row run with one judge model (`openai / gpt-5-nano`).
 
 1. Resolves the judge for every LLM metric (same resolver the live worker uses: `resolve_metric_llm_config`). Audio-only and computed metrics are skipped.
 2. Runs `judge_buckets_block_reason` → same rules as the UI.
-3. For each distinct `(provider, credential)` it calls `resolve_provider_api_key(...)`. That uses the **same credential lookup as live LiteLLM calls**. If the key is gateway-managed (`__bifrost_gateway_managed__`) or missing, it raises → **HTTP 400**.
+3. For each distinct `(provider, credential)` it calls `resolve_batch_credentials(...)`. That uses the **same routing as live LiteLLM calls** (`resolve_effective_routing`). Gateway-managed keys succeed when the provider is gateway-batch-capable and gateway settings are configured; otherwise → **HTTP 400**.
 
 This happens **before** a mapped import is switched to "processing", so a rejected request leaves the import exactly as it was.
 
@@ -492,10 +492,10 @@ Request line:
 
 ### 9.4 Credentials
 
-`resolve_provider_api_key` uses the **same** `llm_service._resolve_credential_context` + `resolve_litellm_api_key` as live calls, so the pinned credential, org default and routing settings all behave the same.
+`resolve_batch_credentials` uses the **same** `llm_service._resolve_credential_context` + `resolve_effective_routing` as live calls, so the pinned credential, org default and routing settings all behave the same.
 
-- Gateway-managed key or gateway routing with no real key → error (and HTTP 400 at create time).
-- For the three direct providers we **ignore** `AIProvider.endpoint_url` (that field is for Azure / custom gateways). Batch always goes to the official provider host.
+- **Gateway routing** (including gateway-managed keys) → Bifrost `/openai` batch or LiteLLM Proxy batch for OpenAI, Azure, AWS, Anthropic, Google.
+- **Direct** credentials for native Anthropic/Gemini → official provider batch hosts (endpoint_url ignored for those two).
 
 ---
 
@@ -540,7 +540,7 @@ Bulk batch retry is validated with `assert_batch_mode_allowed` first, so switchi
 
 ## 12. Supported / not supported
 
-Eval batching uses **three paths**: **LiteLLM** `create_file` + `create_batch` (OpenAI-shaped JSONL), **OpenRouter**'s async Batch API (inline `requests`), and **native HTTP** for **Anthropic Messages Batches** and **Gemini AI Studio** `batchGenerateContent` when the customer stores a direct key (LiteLLM does not yet cover those two for batch).
+Eval batching uses **four paths**: **LiteLLM** `create_file` + `create_batch` (OpenAI-shaped JSONL), **OpenRouter**'s async Batch API (inline `requests`), **native HTTP** for direct **Anthropic** / **Gemini AI Studio** keys, and **LLM gateway batch** (Bifrost `/openai` Files + Batch API, or LiteLLM Proxy `/v1/batches`) when the credential routes through the org gateway — including **gateway-managed** integrations with no stored provider secret.
 
 | Judge setup | Batch? | Why |
 | --- | --- | --- |
@@ -554,7 +554,8 @@ Eval batching uses **three paths**: **LiteLLM** `create_file` + `create_batch` (
 | OpenRouter model with no batch catalog entry | ❌ | OpenRouter returns 400 |
 | Calling `:batch` on the **live** chat endpoint | ❌ | That is not the async Batch API |
 | OpenRouter, Together, custom via LiteLLM only | ❌ | Use OpenRouter batch where available |
-| Gateway-managed credentials | ❌ | Batch needs a direct provider / OpenRouter API key |
+| Gateway-managed (Bifrost / LiteLLM Proxy) for OpenAI, Azure, AWS, Anthropic, Google | ✅ | Bifrost OpenAI-shaped batch API or LiteLLM Proxy `litellm_proxy` batch |
+| Gateway-managed for Mistral, xAI, OpenRouter, Together | ❌ | Use a direct key or a gateway-supported provider above |
 | JEV / TEV classifiers | ❌ | Our own models, no batch endpoint |
 | Run with only audio / WER / CER metrics | ❌ | No LLM calls to batch |
 
@@ -611,20 +612,23 @@ Usage page: **More filters → Inference** pills; badges on evaluation runs, mod
 
 ---
 
-## 14. Batch transports (LiteLLM, OpenRouter, native Anthropic / Gemini)
+## 14. Batch transports (LiteLLM, OpenRouter, native, gateway)
 
-LiteLLM is our core for **live** calls and for **batch** on the providers listed in [LiteLLM `/batches` supported providers](https://docs.litellm.ai/docs/batches#supported-providers) (OpenAI, Azure, Vertex, Bedrock, Mistral, vLLM, xAI, etc.). In-process we call `litellm.create_file` and `litellm.create_batch` with the customer's API key — **not** `litellm.batch_completion` (that fans out live calls at full price) and **not** a separate LiteLLM proxy process.
+LiteLLM is our core for **live** calls and for **batch** on the providers listed in [LiteLLM `/batches` supported providers](https://docs.litellm.ai/docs/batches#supported-providers) (OpenAI, Azure, Vertex, Bedrock, Mistral, vLLM, xAI, etc.). In-process we call `litellm.create_file` and `litellm.create_batch` with the customer's API key — **not** `litellm.batch_completion` (that fans out live calls at full price).
 
 | Piece | Role |
 | --- | --- |
-| `batch_provider.py` LiteLLM path | Upload OpenAI-shaped JSONL, poll, download output via `file_content` |
+| `batch_provider.py` LiteLLM path | Upload OpenAI-shaped JSONL, poll, download output via `file_content` (direct keys) |
 | `batch_provider.py` OpenRouter path | `POST /api/v1/batches` with inline requests; poll + results download |
 | `batch_provider.py` native path | Direct **httpx** to Anthropic Messages Batches and Gemini AI Studio `batchGenerateContent` (§9.2–9.3) |
-| `batch_schema.py` | Same judge prompts as sync; JSONL lines are OpenAI-shaped for LiteLLM/OpenRouter, Anthropic inline request dicts, Gemini JSONL rows |
+| `batch_provider.py` gateway path | When `resolve_effective_routing` is **bifrost** or **litellm_proxy**: Bifrost `POST /openai/v1/files` + `/v1/batches` with `provider` routing, or LiteLLM Proxy via `custom_llm_provider=litellm_proxy` |
+| `batch_schema.py` | Same judge prompts as sync; gateway batch uses **OpenAI-shaped** JSONL for Anthropic/Google rows |
 
 **OpenRouter** is separate because LiteLLM does not yet expose `custom_llm_provider=openrouter` for `create_batch`. OpenRouter's Batch API uses the **base** model slug; `:batch` in `models.json` is the pricing catalog entry only.
 
-**Anthropic** and **Gemini AI Studio** use native batch HTTP until LiteLLM adds them to its batch provider list (Vertex batch remains the LiteLLM Google path for Vertex credentials, not the `google` app provider).
+**Anthropic** and **Gemini AI Studio** use native batch HTTP for **direct** credentials; the **gateway** path uses Bifrost/LiteLLM Proxy batch instead (OpenAI-shaped upload). Vertex batch remains the LiteLLM Google path for Vertex credentials, not the `google` app provider.
+
+**Gateway-managed credentials** (`__bifrost_gateway_managed__`) resolve through `resolve_batch_credentials`: virtual key / master key + gateway `api_base`, same auth headers as live `apply_llm_gateway`. Pricing stays `billing_tier=batch` (0.5× on the sync rate card).
 
 ---
 
@@ -812,7 +816,7 @@ GROUP BY 1, 2;
 | Job `submitted` / `in_progress`, `next_poll_at` in the past | Poller not running | Check Beat and `eval-control` worker |
 | Job `in_progress` with "Failed to download batch output" | Download problem | Auto-retries on next poll |
 | Job `failed` with Gemini "Precondition check failed" | Free-tier Google project | Customer must enable billing; then start a new run |
-| Job `failed` with "Batch inference needs a direct … API key" | Gateway-managed / missing key | Add a direct key, retry |
+| Job `failed` with "Batch inference needs a direct … API key" or gateway not configured | Unsupported provider for gateway batch, or gateway URL missing | Use a gateway-batch provider, configure LLM gateway, or add a direct key |
 | Job `expired` | Provider didn't finish in 24 h | Auto-resubmits once; then rows fail |
 
 ### Logs to grep

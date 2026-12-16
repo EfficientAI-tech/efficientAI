@@ -5,6 +5,8 @@ import {
   formatBatchProviderLabel,
   hasActiveBatchJobs,
   latestEvaluationBatchPhase,
+  primaryActiveBatchProvider,
+  submitStepProviderName,
 } from './batchRunPhase'
 
 const base = {
@@ -18,7 +20,10 @@ const base = {
   batch_jobs: [] as {
     status: string
     provider: string
-    submitted_at?: string
+    chunk_index?: number
+    attempt?: number
+    submitted_at?: string | null
+    completed_at?: string | null
     succeeded_rows?: number
   }[],
 }
@@ -187,11 +192,86 @@ describe('latestEvaluationBatchPhase', () => {
   })
 })
 
+describe('primaryActiveBatchProvider', () => {
+  it('uses the most recent job when none are active', () => {
+    const jobs = [
+      {
+        status: 'failed',
+        provider: 'openrouter',
+        chunk_index: 0,
+        attempt: 1,
+        completed_at: '2026-01-01T10:00:00Z',
+      },
+      {
+        status: 'failed',
+        provider: 'google',
+        chunk_index: 0,
+        attempt: 2,
+        completed_at: '2026-01-01T11:00:00Z',
+      },
+    ]
+    expect(primaryActiveBatchProvider(jobs as typeof base.batch_jobs)).toBe(
+      'google',
+    )
+  })
+
+  it('prefers the newest in-flight submission among actives', () => {
+    const jobs = [
+      {
+        status: 'pending_submission',
+        provider: 'openrouter',
+        chunk_index: 0,
+        attempt: 1,
+        submitted_at: '2026-01-01T10:00:00Z',
+      },
+      {
+        status: 'pending_submission',
+        provider: 'google',
+        chunk_index: 1,
+        attempt: 1,
+        submitted_at: '2026-01-01T11:00:00Z',
+      },
+    ]
+    expect(primaryActiveBatchProvider(jobs as typeof base.batch_jobs)).toBe(
+      'google',
+    )
+  })
+})
+
+describe('submitStepProviderName', () => {
+  it('hides the provider while still preparing', () => {
+    expect(
+      submitStepProviderName('preparing', [
+        {
+          status: 'failed',
+          provider: 'openrouter',
+          chunk_index: 0,
+          attempt: 1,
+        },
+      ] as typeof base.batch_jobs),
+    ).toBeNull()
+  })
+
+  it('shows the active provider when submitting', () => {
+    expect(
+      submitStepProviderName('submitting', [
+        {
+          status: 'pending_submission',
+          provider: 'google',
+          chunk_index: 0,
+          attempt: 1,
+        },
+      ] as typeof base.batch_jobs),
+    ).toBe('google')
+  })
+})
+
 describe('formatBatchProviderLabel', () => {
   it('formats known providers', () => {
     expect(formatBatchProviderLabel('openai')).toBe('OpenAI')
     expect(formatBatchProviderLabel('anthropic')).toBe('Anthropic')
     expect(formatBatchProviderLabel('google')).toBe('Google')
+    expect(formatBatchProviderLabel('openrouter')).toBe('OpenRouter')
   })
 
   it('falls back to a lowercase noun when the provider is unknown', () => {

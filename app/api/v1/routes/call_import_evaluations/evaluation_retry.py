@@ -41,7 +41,6 @@ from app.services.call_imports.audit import (
 )
 from app.services.workspace_rbac import resolve_workspace_capabilities
 from app.models.database import (
-    AIProvider,
     CallImport,
     CallImportEvaluation,
     CallImportEvaluationReportSnapshot,
@@ -455,22 +454,16 @@ def _apply_retry_overrides(
 
     # --- LLM credential pin ---
     if payload.llm_credential_id is not None:
-        cred = (
-            db.query(AIProvider)
-            .filter(
-                AIProvider.id == payload.llm_credential_id,
-                AIProvider.organization_id == organization_id,
-            )
-            .first()
+        from app.services.credentials.resolver import credential_provider_error
+
+        cred_error = credential_provider_error(
+            db,
+            organization_id=organization_id,
+            credential_id=payload.llm_credential_id,
+            provider=evaluation.llm_provider,
         )
-        if not cred:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    "The provided llm_credential_id does not exist in "
-                    "this organization."
-                ),
-            )
+        if cred_error:
+            raise HTTPException(status_code=400, detail=cred_error)
         evaluation.llm_credential_id = payload.llm_credential_id
 
     if payload.llm_config is not None:
@@ -527,6 +520,24 @@ def _apply_retry_overrides(
                     ),
                 )
             if override.credential_id is not None:
+                from app.services.credentials.resolver import credential_provider_error
+
+                override_provider = (
+                    override_dict.get("provider") or evaluation.llm_provider
+                )
+                cred_error = credential_provider_error(
+                    db,
+                    organization_id=organization_id,
+                    credential_id=override.credential_id,
+                    provider=override_provider,
+                )
+                if cred_error:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            f"Override for metric {metric_id}: {cred_error}"
+                        ),
+                    )
                 override_dict["credential_id"] = str(override.credential_id)
             if override.llm_config is not None:
                 override_dict["llm_config"] = override.llm_config

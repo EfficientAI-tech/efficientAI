@@ -1,8 +1,10 @@
 """Credential resolution helpers shared by telephony, AI, and voice integrations.
 
 Each helper returns a single row for ``(org, provider)`` using a consistent
-priority: explicit ``credential_id`` -> ``is_default = TRUE`` -> most
-recently updated active row. ``clear_other_defaults`` is used when promoting
+priority: explicit ``credential_id`` when it belongs to that provider ->
+``is_default = TRUE`` -> most recently updated active row. A pinned id for a
+*different* provider is ignored so per-metric provider overrides still resolve
+the right key. ``clear_other_defaults`` is used when promoting
 a row so the partial unique index on ``is_default`` is never violated.
 """
 
@@ -48,10 +50,19 @@ def _resolve_for_org_provider(
         model.is_active.is_(True),
     )
 
-    if credential_id is not None:
-        return base.filter(model.id == credential_id).first()
-
     column = getattr(model, provider_field)
+    provider_norm = provider_value.strip().lower()
+
+    if credential_id is not None:
+        pinned = base.filter(model.id == credential_id).first()
+        if pinned is None:
+            return None
+        if str(getattr(pinned, provider_field, "")).strip().lower() == provider_norm:
+            return pinned
+        # Run-level credential pins apply to one provider only. When a bucket
+        # targets another provider (per-metric overrides), resolve that provider's key.
+        credential_id = None
+
     base = base.filter(func.lower(column) == provider_value.lower())
 
     default_row = base.filter(model.is_default.is_(True)).first()
@@ -62,6 +73,110 @@ def _resolve_for_org_provider(
         desc(model.updated_at),
         desc(model.created_at),
     ).first()
+
+
+def _credential_row_provider(row: Any, *, provider_field: str) -> str:
+    return str(getattr(row, provider_field, "") or "").strip().lower()
+
+
+def credential_provider_error(
+    db: Session,
+    *,
+    organization_id: UUID,
+    credential_id: UUID | str,
+    provider: str | None,
+) -> str | None:
+    """Client-facing error when a pinned key cannot be used for ``provider``.
+
+    ``None`` means the pin exists in the org and, when ``provider`` is set,
+    belongs to that provider.
+    """
+    try:
+        cred_uuid = credential_id if isinstance(credential_id, UUID) else UUID(str(credential_id))
+    except (TypeError, ValueError):
+        return "The provided credential id is not a valid id."
+
+    row = (
+        db.query(AIProvider)
+        .filter(
+            AIProvider.id == cred_uuid,
+            AIProvider.organization_id == organization_id,
+        )
+        .first()
+    )
+    provider_field = "provider"
+    if row is None:
+        row = (
+            db.query(Integration)
+            .filter(
+                Integration.id == cred_uuid,
+                Integration.organization_id == organization_id,
+            )
+            .first()
+        )
+        provider_field = "platform"
+    if row is None:
+        return "The provided credential does not exist in this organization."
+    wanted_raw = getattr(provider, "value", provider)
+    wanted = str(wanted_raw or "").strip().lower()
+    if not wanted:
+        return None
+    actual = _credential_row_provider(row, provider_field=provider_field)
+    if actual != wanted:
+        return (
+            f"This credential belongs to {actual or 'another provider'}, "
+            f"not {wanted}."
+        )
+    return None
+
+
+def credential_id_usable_for_provider(
+    db: Session,
+    *,
+    organization_id: UUID,
+    provider: str | None,
+    credential_id: UUID | str | None,
+) -> str | None:
+    """Keep a pin only when it belongs to ``provider``.
+
+    A pin for a different provider becomes ``None`` so callers resolve that
+    provider's own key. An unknown id is returned unchanged so the caller
+    still fails instead of silently substituting another key.
+    """
+    if not credential_id:
+        return None
+    try:
+        cred_uuid = credential_id if isinstance(credential_id, UUID) else UUID(str(credential_id))
+    except (TypeError, ValueError):
+        return None
+    wanted_raw = getattr(provider, "value", provider)
+    wanted = str(wanted_raw or "").strip().lower()
+    row = (
+        db.query(AIProvider)
+        .filter(
+            AIProvider.id == cred_uuid,
+            AIProvider.organization_id == organization_id,
+            AIProvider.is_active.is_(True),
+        )
+        .first()
+    )
+    provider_field = "provider"
+    if row is None:
+        row = (
+            db.query(Integration)
+            .filter(
+                Integration.id == cred_uuid,
+                Integration.organization_id == organization_id,
+                Integration.is_active.is_(True),
+            )
+            .first()
+        )
+        provider_field = "platform"
+    if row is None:
+        return str(cred_uuid)
+    if wanted and _credential_row_provider(row, provider_field=provider_field) != wanted:
+        return None
+    return str(cred_uuid)
 
 
 def resolve_telephony_integration(

@@ -11,6 +11,15 @@ const LITELLM_BATCH_PROVIDERS = new Set([
 
 const NATIVE_BATCH_PROVIDERS = new Set(['anthropic', 'google'])
 
+/** Providers supported via Bifrost / LiteLLM Proxy batch APIs when gateway-managed. */
+const GATEWAY_BATCH_PROVIDERS = new Set([
+  'openai',
+  'azure',
+  'aws',
+  'anthropic',
+  'google',
+])
+
 const OPENROUTER_PROVIDER = 'openrouter'
 
 function isJevOrTevModel(model: string | null | undefined): boolean {
@@ -19,15 +28,18 @@ function isJevOrTevModel(model: string | null | undefined): boolean {
 }
 
 function gatewayManagedReason(
+  provider: string,
   credentialId: string | null | undefined,
   aiProviders: AIProvider[] | undefined,
 ): string | null {
   if (!credentialId || !aiProviders?.length) return null
   const row = aiProviders.find((item) => item.id === credentialId)
-  if (row?.gateway_managed) {
-    return 'Gateway-managed credentials cannot use provider batch inference.'
-  }
-  return null
+  if (!row?.gateway_managed) return null
+  if (GATEWAY_BATCH_PROVIDERS.has(provider)) return null
+  return (
+    `${provider} batch inference is not available through the LLM gateway. ` +
+    'Use OpenAI, Azure, AWS, Anthropic, or Google with gateway routing, or add a direct API key.'
+  )
 }
 
 export type BatchInferenceEligibilityInput = {
@@ -104,7 +116,11 @@ export function batchInferenceBlockReason(
     })
   }
   for (const bucket of buckets) {
-    const gateway = gatewayManagedReason(bucket.credential_id, input.aiProviders)
+    const gateway = gatewayManagedReason(
+      bucket.provider,
+      bucket.credential_id,
+      input.aiProviders,
+    )
     if (gateway) return gateway
     if (isJevOrTevModel(bucket.model)) {
       return `${bucket.model} is a JEV/TEV classifier and cannot use batch inference.`

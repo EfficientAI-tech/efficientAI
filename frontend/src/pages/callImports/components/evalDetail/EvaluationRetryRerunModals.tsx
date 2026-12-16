@@ -18,6 +18,7 @@ import TelephonyCredentialPicker, {
 } from '../TelephonyCredentialPicker'
 import { STT_PROVIDER_ALLOWLIST, type useEvalRetryMutations } from '../../hooks/useEvalRetryMutations'
 import { batchInferenceBlockReason } from '../../batchInferenceEligibility'
+import { BatchInferenceOption } from '../BatchInferenceOption'
 
 type RetryApi = ReturnType<typeof useEvalRetryMutations>
 
@@ -328,31 +329,13 @@ export function EvaluationRetryRerunModals({
                   })
                   const retryBatchDisabled = Boolean(retryBatchReason)
                   return (
-                    <label className="flex items-start gap-2.5 text-xs text-gray-600">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5"
-                        checked={!retryBatchDisabled && retryUseBatchInference}
-                        disabled={retryBatchDisabled}
-                        onChange={(event) =>
-                          setRetryUseBatchInference(event.target.checked)
-                        }
-                      />
-                      <span>
-                        <span className="font-semibold text-gray-900">
-                          Batch mode: about 50% cheaper
-                        </span>
-                        <span className="block mt-1 text-gray-600">
-                          Results in a few hours, up to 24 hours. Leave
-                          unchecked for live row-by-row scoring.
-                        </span>
-                        {retryBatchReason ? (
-                          <span className="block mt-1.5 text-amber-800">
-                            {retryBatchReason}
-                          </span>
-                        ) : null}
-                      </span>
-                    </label>
+                    <BatchInferenceOption
+                      id="retry-failed-batch-inference"
+                      checked={retryUseBatchInference}
+                      disabled={retryBatchDisabled}
+                      blockReason={retryBatchReason}
+                      onChange={setRetryUseBatchInference}
+                    />
                   )
                 })()}
 

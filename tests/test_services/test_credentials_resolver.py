@@ -4,7 +4,7 @@ The resolver is the single source of truth used by every runtime caller
 (LLM service, transcription service, telephony service, WebRTC bridge).
 We exercise the three precedence rules:
 
-    1. Explicit ``credential_id`` (when valid) wins.
+    1. Explicit ``credential_id`` (when valid for that provider) wins.
     2. Otherwise the row marked ``is_default`` is preferred.
     3. Otherwise the most recently updated active row is used.
 
@@ -25,6 +25,8 @@ from app.models.database import (
 )
 from app.services.credentials.resolver import (
     clear_other_defaults,
+    credential_id_usable_for_provider,
+    credential_provider_error,
     resolve_ai_provider,
     resolve_integration,
     resolve_telephony_integration,
@@ -39,11 +41,20 @@ def org(db_session):
     return organization
 
 
-def _make_ai_provider(db_session, org, *, name, is_default=False, is_active=True, age_minutes=0):
+def _make_ai_provider(
+    db_session,
+    org,
+    *,
+    name,
+    provider="openai",
+    is_default=False,
+    is_active=True,
+    age_minutes=0,
+):
     row = AIProvider(
         id=uuid4(),
         organization_id=org.id,
-        provider="openai",
+        provider=provider,
         api_key="enc",
         name=name,
         is_active=is_active,
@@ -79,6 +90,90 @@ def test_resolve_ai_provider_falls_back_to_most_recent_active_when_no_default(db
     assert resolved is not None
     assert resolved.id == newer.id
     assert resolved.id != older.id
+
+
+def test_resolve_ai_provider_ignores_credential_id_for_other_provider(db_session, org):
+    openrouter = _make_ai_provider(
+        db_session,
+        org,
+        name="OpenRouter",
+        provider="openrouter",
+        is_default=True,
+    )
+    google = _make_ai_provider(db_session, org, name="Google", provider="google")
+
+    resolved = resolve_ai_provider(
+        "google",
+        db_session,
+        org.id,
+        credential_id=openrouter.id,
+    )
+
+    assert resolved is not None
+    assert resolved.id == google.id
+
+
+def test_credential_helpers_reject_a_key_from_another_provider(db_session, org):
+    openrouter = _make_ai_provider(
+        db_session, org, name="OpenRouter", provider="openrouter"
+    )
+    google = _make_ai_provider(db_session, org, name="Google", provider="google")
+
+    assert (
+        credential_provider_error(
+            db_session,
+            organization_id=org.id,
+            credential_id=openrouter.id,
+            provider="google",
+        )
+        == "This credential belongs to openrouter, not google."
+    )
+    assert (
+        credential_id_usable_for_provider(
+            db_session,
+            organization_id=org.id,
+            provider="google",
+            credential_id=openrouter.id,
+        )
+        is None
+    )
+    assert (
+        credential_id_usable_for_provider(
+            db_session,
+            organization_id=org.id,
+            provider="google",
+            credential_id=google.id,
+        )
+        == str(google.id)
+    )
+
+
+def test_resolve_metric_llm_config_does_not_reuse_run_key_across_providers():
+    from types import SimpleNamespace
+
+    from app.workers.tasks.evaluate_call_import_row_core import resolve_metric_llm_config
+
+    metric = SimpleNamespace(id="metric-1")
+    provider, _model, _cfg, credential_id = resolve_metric_llm_config(
+        metric,
+        overrides={"metric-1": {"provider": "google", "model": "gemini-3-flash"}},
+        run_provider="openrouter",
+        run_model="google/gemini-3.5-flash",
+        run_llm_config=None,
+        run_credential_id="openrouter-key",
+    )
+    assert provider == "google"
+    assert credential_id is None
+
+    _provider, _model, _cfg, same_provider_key = resolve_metric_llm_config(
+        metric,
+        overrides={},
+        run_provider="openrouter",
+        run_model="google/gemini-3.5-flash",
+        run_llm_config=None,
+        run_credential_id="openrouter-key",
+    )
+    assert same_provider_key == "openrouter-key"
 
 
 def test_resolve_ai_provider_explicit_credential_id_wins(db_session, org):

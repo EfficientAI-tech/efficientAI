@@ -33,6 +33,7 @@ import {
 } from '../../callImportMetricList'
 import type { ImportRunEvaluationModalProps } from './importRunEvaluationModalProps'
 import { batchInferenceBlockReason } from '../../batchInferenceEligibility'
+import { BatchInferenceOption } from '../BatchInferenceOption'
 import { formatApiErrorDetail } from '../../metricScoresMeta'
 
 export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
@@ -665,32 +666,14 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                     })
                                     const batchDisabled = Boolean(blockReason)
                                     return (
-                                      <label className="flex items-start gap-2.5 pt-2 mt-2 border-t border-gray-200 text-xs text-gray-600">
-                                        <input
-                                          type="checkbox"
-                                          className="mt-0.5"
-                                          checked={!batchDisabled && useBatchInference}
-                                          disabled={batchDisabled}
-                                          onChange={(event) =>
-                                            setUseBatchInference(event.target.checked)
-                                          }
-                                        />
-                                        <span>
-                                          <span className="font-semibold text-gray-900">
-                                            Batch mode: about 50% cheaper
-                                          </span>
-                                          <span className="block mt-1 text-gray-600">
-                                            Results in a few hours, up to 24 hours.
-                                            Transcription still runs immediately. Leave
-                                            unchecked for live row-by-row scoring.
-                                          </span>
-                                          {blockReason ? (
-                                            <span className="block mt-1.5 text-amber-800">
-                                              {blockReason}
-                                            </span>
-                                          ) : null}
-                                        </span>
-                                      </label>
+                                      <BatchInferenceOption
+                                        id="run-eval-batch-inference"
+                                        className="mt-3"
+                                        checked={useBatchInference}
+                                        disabled={batchDisabled}
+                                        blockReason={blockReason}
+                                        onChange={setUseBatchInference}
+                                      />
                                     )
                                   })()}
 
@@ -1202,6 +1185,15 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                               </ul>
                             </div>
                           )}
+
+                          {useBatchInference ? (
+                            <p
+                              role="status"
+                              className="text-[12px] text-amber-900"
+                            >
+                              This run uses batch inference (scores not immediate).
+                            </p>
+                          ) : null}
 
                           <div className="flex gap-2 pt-2">
                             <Button

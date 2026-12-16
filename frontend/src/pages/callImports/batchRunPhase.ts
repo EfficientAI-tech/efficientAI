@@ -44,14 +44,57 @@ export function formatBatchProviderLabel(provider: string | null | undefined): s
   if (p === 'openai') return 'OpenAI'
   if (p === 'anthropic') return 'Anthropic'
   if (p === 'google') return 'Google'
+  if (p === 'openrouter') return 'OpenRouter'
+  if (p === 'aws') return 'AWS'
+  if (p === 'azure') return 'Azure'
+  if (p === 'mistral') return 'Mistral'
+  if (p === 'xai') return 'xAI'
   return p.charAt(0).toUpperCase() + p.slice(1)
+}
+
+function compareBatchJobRecency(a: BatchJob, b: BatchJob): number {
+  const aTs = a.completed_at || a.submitted_at || ''
+  const bTs = b.completed_at || b.submitted_at || ''
+  if (aTs && bTs) {
+    const byTime = aTs.localeCompare(bTs)
+    if (byTime !== 0) return byTime
+  } else if (aTs) {
+    return 1
+  } else if (bTs) {
+    return -1
+  }
+  if (a.chunk_index !== b.chunk_index) {
+    return a.chunk_index - b.chunk_index
+  }
+  return a.attempt - b.attempt
+}
+
+function mostRecentBatchJob(jobs: BatchJob[]): BatchJob | null {
+  if (!jobs.length) return null
+  return jobs.reduce((best, job) =>
+    compareBatchJobRecency(job, best) >= 0 ? job : best,
+  )
 }
 
 export function primaryActiveBatchProvider(jobs: BatchJob[]): string | null {
   const active = jobs.filter((j) => ACTIVE_BATCH_JOB_STATUSES.has(j.status))
-  if (!active.length) return jobs[0]?.provider ?? null
-  const atProvider = active.find((j) => AT_PROVIDER_JOB_STATUSES.has(j.status))
-  return (atProvider ?? active[0]).provider
+  if (!active.length) {
+    return mostRecentBatchJob(jobs)?.provider ?? null
+  }
+  const atProvider = active.filter((j) => AT_PROVIDER_JOB_STATUSES.has(j.status))
+  if (atProvider.length) {
+    return mostRecentBatchJob(atProvider)?.provider ?? null
+  }
+  return mostRecentBatchJob(active)?.provider ?? null
+}
+
+/** Provider name under the submit step; omit while still lining up rows. */
+export function submitStepProviderName(
+  phase: BatchRunPhase | null,
+  jobs: BatchJob[],
+): string | null {
+  if (!phase || phase === 'preparing') return null
+  return primaryActiveBatchProvider(jobs)
 }
 
 /**

@@ -22,7 +22,8 @@ from app.services.evaluation.batch_provider import (
     cancel_batch,
     download_batch_output,
     poll_batch,
-    resolve_provider_api_key,
+    batch_jsonl_provider,
+    resolve_batch_credentials,
     submit_batch,
 )
 from app.services.evaluation.batch_schema import (
@@ -176,6 +177,7 @@ def assert_batch_mode_allowed(
     from fastapi import HTTPException
 
     from app.services.metrics.computed_metrics import is_computed_metric
+    from app.services.credentials.resolver import credential_id_usable_for_provider
     from app.workers.tasks.evaluate_call_import_row_core import resolve_metric_llm_config
     from app.workers.tasks.helpers.constants import AUDIO_ONLY_METRIC_NAMES
 
@@ -195,7 +197,14 @@ def assert_batch_mode_allowed(
         )
         buckets.append((provider, model))
         provider_norm = (provider or "").strip().lower()
-        cred_value = str(cred) if cred else run_credential_id
+        cred_value = str(cred) if cred else None
+        if db is not None and organization_id is not None and cred_value:
+            cred_value = credential_id_usable_for_provider(
+                db,
+                organization_id=organization_id,
+                provider=provider_norm,
+                credential_id=cred_value,
+            )
         credential_buckets.add((provider_norm, cred_value))
     reason = judge_buckets_block_reason(buckets)
     if reason:
@@ -211,7 +220,7 @@ def assert_batch_mode_allowed(
             continue
         checked.add(key)
         try:
-            resolve_provider_api_key(
+            resolve_batch_credentials(
                 db,
                 organization_id=organization_id,
                 provider=provider_norm,
@@ -254,7 +263,7 @@ def cancel_evaluation_batches(db: Session, evaluation_id: UUID) -> int:
     for job in jobs:
         if job.provider_batch_id:
             try:
-                api_key, base_url = resolve_provider_api_key(
+                creds = resolve_batch_credentials(
                     db,
                     organization_id=evaluation.organization_id if evaluation else job.evaluation.organization_id,
                     provider=job.provider,
@@ -262,9 +271,9 @@ def cancel_evaluation_batches(db: Session, evaluation_id: UUID) -> int:
                 )
                 cancel_batch(
                     job.provider,
-                    api_key=api_key,
+                    creds=creds,
                     provider_batch_id=job.provider_batch_id,
-                    base_url=base_url,
+                    model=job.model,
                 )
             except Exception as exc:  # noqa: BLE001
                 logger.warning("batch cancel skipped for {}: {}", job.id, exc)
@@ -413,7 +422,7 @@ def _poll_one(db: Session, job: EvalBatchJob, *, now: datetime) -> None:
         job.submitted_at and next_poll_at(job.submitted_at, now=now) is None
     )
     try:
-        api_key, base_url = resolve_provider_api_key(
+        creds = resolve_batch_credentials(
             db,
             organization_id=evaluation.organization_id,
             provider=job.provider,
@@ -421,9 +430,9 @@ def _poll_one(db: Session, job: EvalBatchJob, *, now: datetime) -> None:
         )
         status = poll_batch(
             job.provider,
-            api_key=api_key,
+            creds=creds,
             provider_batch_id=job.provider_batch_id,
-            base_url=base_url,
+            model=job.model,
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("batch poll failed for {}: {}", job.id, exc)
@@ -456,8 +465,7 @@ def _poll_one(db: Session, job: EvalBatchJob, *, now: datetime) -> None:
             db,
             job,
             evaluation,
-            api_key=api_key,
-            base_url=base_url,
+            creds=creds,
             status=status,
             completion_note=partial_note,
         )
@@ -500,18 +508,17 @@ def _ingest_completed_job(
     job,
     evaluation,
     *,
-    api_key: str,
-    base_url: str | None,
+    creds,
     status,
     completion_note: str | None = None,
 ) -> None:
     try:
         output, error_payload = download_batch_output(
             job.provider,
-            api_key=api_key,
+            creds=creds,
             status=status,
             provider_batch_id=job.provider_batch_id,
-            base_url=base_url,
+            model=job.model,
         )
     except Exception as exc:  # noqa: BLE001
         # The provider already ran this batch. Retry the download, not the job.
@@ -918,7 +925,7 @@ def _recover_stuck_jobs(db: Session, now: datetime) -> None:
                 )
                 if evaluation is not None:
                     try:
-                        api_key, base_url = resolve_provider_api_key(
+                        creds = resolve_batch_credentials(
                             db,
                             organization_id=evaluation.organization_id,
                             provider=job.provider,
@@ -926,9 +933,9 @@ def _recover_stuck_jobs(db: Session, now: datetime) -> None:
                         )
                         cancel_batch(
                             job.provider,
-                            api_key=api_key,
+                            creds=creds,
                             provider_batch_id=job.provider_batch_id,
-                            base_url=base_url,
+                            model=job.model,
                         )
                     except Exception as exc:  # noqa: BLE001
                         logger.warning("batch orphan cancel skipped for {}: {}", job.id, exc)
@@ -1107,11 +1114,23 @@ def _stream_bucket_chunks(
 
     metric_ids = [str(metric.id) for metric in flatten_metric_groups(groups)]
     try:
+        bucket_creds = resolve_batch_credentials(
+            db,
+            organization_id=evaluation.organization_id,
+            provider=provider,
+            credential_id=credential_id,
+        )
+        jsonl_provider = batch_jsonl_provider(provider, bucket_creds)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("batch credentials failed for evaluation {}", evaluation.id)
+        raise RuntimeError(str(exc)) from exc
+    try:
         for line, row_id, system_prompt, schema in _iter_bucket_lines(
             db,
             evaluation,
             groups,
             provider=provider,
+            jsonl_provider=jsonl_provider,
             model=model,
             config_key=config_key,
             credential_id=credential_id,
@@ -1191,13 +1210,21 @@ def _submit_chunk_file(
     attempt: int,
     metric_ids: list | None = None,
 ) -> None:
+    from app.services.credentials.resolver import credential_id_usable_for_provider
+
+    stored_credential_id = credential_id_usable_for_provider(
+        db,
+        organization_id=evaluation.organization_id,
+        provider=provider,
+        credential_id=credential_id,
+    )
     job = EvalBatchJob(
         evaluation_id=evaluation.id,
         chunk_index=chunk_index,
         attempt=attempt,
         provider=provider,
         model=model,
-        credential_id=UUID(str(credential_id)) if credential_id else None,
+        credential_id=UUID(stored_credential_id) if stored_credential_id else None,
         llm_bucket_key=bucket_storage_key[:512],
         status="pending_submission",
         system_prompt_snapshot=system_prompt,
@@ -1210,26 +1237,25 @@ def _submit_chunk_file(
     db.commit()
     db.refresh(job)
     try:
-        api_key, base_url = resolve_provider_api_key(
+        creds = resolve_batch_credentials(
             db,
             organization_id=evaluation.organization_id,
             provider=provider,
-            credential_id=credential_id,
+            credential_id=stored_credential_id,
         )
         handle = submit_batch(
             provider,
-            api_key=api_key,
+            creds=creds,
             model=model,
             jsonl_path=path,
-            base_url=base_url,
         )
         db.refresh(job)
         if job.status != "pending_submission":
             cancel_batch(
                 provider,
-                api_key=api_key,
+                creds=creds,
                 provider_batch_id=handle.provider_batch_id,
-                base_url=base_url,
+                model=model,
             )
             return
     except Exception as exc:  # noqa: BLE001
@@ -1259,6 +1285,7 @@ def _iter_bucket_lines(
     groups,
     *,
     provider: str,
+    jsonl_provider: str | None = None,
     model: str,
     config_key: str | None,
     credential_id: str | None,
@@ -1382,7 +1409,7 @@ def _iter_bucket_lines(
         row_schema = build_response_schema(row_groups or groups, row_metrics)
         custom_id = batch_custom_id(eval_row.id, bucket_index)
         line = provider_jsonl_line(
-            provider,
+            jsonl_provider or provider,
             custom_id=custom_id,
             model=model,
             messages=prepared.messages,
