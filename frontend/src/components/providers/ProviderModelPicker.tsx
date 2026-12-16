@@ -35,6 +35,7 @@ import { resolveActiveAIProvider } from '../../lib/gatewayRouting'
 import {
   buildLLMProviderKeys,
   formatGatewayCredentialLabel,
+  credentialIdForProvider,
   resolveLLMModelsForCredential,
   shouldAlwaysShowCredentialPicker,
 } from '../../lib/llmModelOptions'
@@ -156,6 +157,18 @@ export default function ProviderModelPicker({
   const integrationCredentialRows: CredentialRow[] =
     kind === 'stt'
       ? integrations.map<CredentialRow>((i) => ({
+        id: i.id,
+        provider: (i.platform || '').toLowerCase(),
+        is_active: i.is_active,
+        is_default: i.is_default,
+        name: i.name ?? null,
+        source: 'integration',
+      }))
+      : integrations
+        .filter((i) =>
+          INTEGRATION_LLM_PLATFORMS.has((i.platform || '').toLowerCase()),
+        )
+        .map<CredentialRow>((i) => ({
           id: i.id,
           provider: (i.platform || '').toLowerCase(),
           is_active: i.is_active,
@@ -163,18 +176,6 @@ export default function ProviderModelPicker({
           name: i.name ?? null,
           source: 'integration',
         }))
-      : integrations
-          .filter((i) =>
-            INTEGRATION_LLM_PLATFORMS.has((i.platform || '').toLowerCase()),
-          )
-          .map<CredentialRow>((i) => ({
-            id: i.id,
-            provider: (i.platform || '').toLowerCase(),
-            is_active: i.is_active,
-            is_default: i.is_default,
-            name: i.name ?? null,
-            source: 'integration',
-          }))
 
   const allCredentials: CredentialRow[] = [
     ...aiProviders.map<CredentialRow>((p) => ({
@@ -198,8 +199,8 @@ export default function ProviderModelPicker({
   const llmProviderKeys =
     kind === 'llm'
       ? buildLLMProviderKeys(aiProviders, integrationLlmKeys, {
-          providerAllowList,
-        })
+        providerAllowList,
+      })
       : []
 
   const eligibleProviders = allCredentials.filter((p) => {
@@ -222,13 +223,13 @@ export default function ProviderModelPicker({
   )
 
   const activeCredential = useMemo(() => {
-    if (kind !== 'llm' || !value.provider) return undefined
+    if (!value.provider) return undefined
     return resolveActiveAIProvider(
       aiProviders,
       value.provider,
       value.credential_id,
     )
-  }, [aiProviders, kind, value.provider, value.credential_id])
+  }, [aiProviders, value.provider, value.credential_id])
 
   const { data: modelOptions } = useQuery({
     queryKey: ['model-options', value.provider],
@@ -239,10 +240,23 @@ export default function ProviderModelPicker({
   const rawModels =
     (kind === 'stt' ? modelOptions?.stt : modelOptions?.llm) || []
 
-  const catalogModels =
-    kind === 'llm' && activeCredential
-      ? resolveLLMModelsForCredential(activeCredential, rawModels)
-      : { mode: 'catalog' as const, models: rawModels }
+  const catalogModels = (() => {
+    if (!activeCredential) {
+      return { mode: 'catalog' as const, models: rawModels }
+    }
+    if (kind === 'llm') {
+      return resolveLLMModelsForCredential(activeCredential, rawModels)
+    }
+    const allowlist = activeCredential.enabled_models?.filter((model) => model?.trim()) ?? []
+    if (!allowlist.length) {
+      return { mode: 'catalog' as const, models: rawModels }
+    }
+    const allowed = new Set(allowlist)
+    return {
+      mode: 'catalog' as const,
+      models: rawModels.filter((model) => allowed.has(model)),
+    }
+  })()
 
   const resolvedGatewayDirectModel =
     catalogModels.mode === 'gateway_direct' ? catalogModels.model : null
@@ -251,19 +265,19 @@ export default function ProviderModelPicker({
     catalogModels.mode === 'gateway_direct'
       ? []
       : catalogModels.models.filter((model) =>
-          audioCapableOnly && kind === 'llm' && value.provider
-            ? isAudioCapableModel(value.provider, model)
-            : true,
-        )
+        audioCapableOnly && kind === 'llm' && value.provider
+          ? isAudioCapableModel(value.provider, model)
+          : true,
+      )
   const models =
     modelFilter && kind === 'llm' ? unfilteredModels.filter(modelFilter) : unfilteredModels
   const hasIncompatibleSelection = Boolean(
     modelFilter &&
-      kind === 'llm' &&
-      value.provider &&
-      (resolvedGatewayDirectModel
-        ? !modelFilter(resolvedGatewayDirectModel)
-        : unfilteredModels.length > 0 && models.length === 0),
+    kind === 'llm' &&
+    value.provider &&
+    (resolvedGatewayDirectModel
+      ? !modelFilter(resolvedGatewayDirectModel)
+      : unfilteredModels.length > 0 && models.length === 0),
   )
 
   useEffect(() => {
@@ -289,7 +303,15 @@ export default function ProviderModelPicker({
     }
     if (!models.length) return
     if (value.model && models.includes(value.model)) return
-    onChange({ ...value, model: models[0] })
+    onChange({
+      ...value,
+      model: models[0],
+      credential_id: credentialIdForProvider(
+        aiProviders,
+        value.provider,
+        value.credential_id,
+      ),
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value.provider, models, resolvedGatewayDirectModel])
 
@@ -297,16 +319,16 @@ export default function ProviderModelPicker({
 
   const credentialRows = selectedProviderKey
     ? allCredentials.filter(
-        (p) => p.is_active && p.provider === selectedProviderKey,
-      )
+      (p) => p.is_active && p.provider === selectedProviderKey,
+    )
     : []
 
   const aiCredentialRows = selectedProviderKey
     ? aiProviders.filter(
-        (p) =>
-          p.is_active &&
-          p.provider.toLowerCase() === selectedProviderKey,
-      )
+      (p) =>
+        p.is_active &&
+        p.provider.toLowerCase() === selectedProviderKey,
+    )
     : []
 
   const showCredentialPicker =
@@ -393,7 +415,15 @@ export default function ProviderModelPicker({
                 value={value.model ?? ''}
                 disabled={disabled || !value.provider}
                 onChange={(e) =>
-                  onChange({ ...value, model: e.target.value || null })
+                  onChange({
+                    ...value,
+                    model: e.target.value || null,
+                    credential_id: credentialIdForProvider(
+                      aiProviders,
+                      value.provider,
+                      value.credential_id,
+                    ),
+                  })
                 }
                 className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 bg-white disabled:bg-gray-50 disabled:text-gray-400"
               >
@@ -439,13 +469,13 @@ export default function ProviderModelPicker({
                 aiRow && value.provider === 'custom'
                   ? formatGatewayCredentialLabel(aiRow, PROVIDER_LABELS)
                   : [
-                      c.name || c.id.slice(0, 8),
-                      c.is_default ? ' (default)' : '',
-                      c.source === 'integration' ? ' · Integration' : '',
-                      aiRow?.gateway_model?.trim()
-                        ? ` · ${aiRow.gateway_model.trim()}`
-                        : '',
-                    ].join('')
+                    c.name || c.id.slice(0, 8),
+                    c.is_default ? ' (default)' : '',
+                    c.source === 'integration' ? ' · Integration' : '',
+                    aiRow?.gateway_model?.trim()
+                      ? ` · ${aiRow.gateway_model.trim()}`
+                      : '',
+                  ].join('')
               return (
                 <option key={`${c.source}:${c.id}`} value={c.id}>
                   {label}

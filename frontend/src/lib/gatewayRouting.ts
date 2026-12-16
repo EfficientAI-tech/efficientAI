@@ -40,8 +40,11 @@ export function resolveActiveAIProvider(
       String(p.provider ?? '').toLowerCase() === normalizedKey,
   )
   if (credentialId) {
-    return rows.find((p) => p.id === credentialId)
+    const pinned = rows.find((p) => p.id === credentialId)
+    if (pinned) return pinned
   }
+  // A pin for another provider must not drop the allowlist. Use this
+  // provider's default key so only its enabled models are selectable.
   return rows.find((p) => p.is_default) ?? rows[0]
 }
 

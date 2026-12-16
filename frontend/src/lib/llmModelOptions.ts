@@ -267,6 +267,20 @@ export function isLLMSelectionPartial(
   return !isLLMSelectionComplete(selection, aiProviders)
 }
 
+/** Drop a pinned key that belongs to a different provider than the selection. */
+export function credentialIdForProvider(
+  aiProviders: AIProvider[],
+  provider: string | null | undefined,
+  credentialId: string | null | undefined,
+): string | null {
+  if (!credentialId) return null
+  if (!provider) return credentialId
+  const row = aiProviders.find((item) => item.id === credentialId)
+  if (!row) return credentialId
+  if (String(row.provider || '').toLowerCase() !== provider.toLowerCase()) return null
+  return credentialId
+}
+
 /** Model string to send to APIs when gateway routing pins the model. */
 export function resolveLLMModelForSubmit(
   selection: LLMSelectionValue,

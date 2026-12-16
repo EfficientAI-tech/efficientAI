@@ -453,18 +453,31 @@ def _apply_retry_overrides(
         evaluation.llm_model = new_model
 
     # --- LLM credential pin ---
-    if payload.llm_credential_id is not None:
-        from app.services.credentials.resolver import credential_provider_error
+    # A pin left over from another provider (for example an OpenRouter key on
+    # an OpenAI run) is dropped. The retry then uses that provider's own key.
+    from app.services.credentials.resolver import aligned_credential_id
 
-        cred_error = credential_provider_error(
+    def _aligned_pin(credential_id, provider: str | None):
+        pin, cred_error = aligned_credential_id(
             db,
             organization_id=organization_id,
-            credential_id=payload.llm_credential_id,
-            provider=evaluation.llm_provider,
+            credential_id=credential_id,
+            provider=provider,
         )
         if cred_error:
             raise HTTPException(status_code=400, detail=cred_error)
-        evaluation.llm_credential_id = payload.llm_credential_id
+        return pin
+
+    if payload.llm_credential_id is not None:
+        evaluation.llm_credential_id = _aligned_pin(
+            payload.llm_credential_id,
+            evaluation.llm_provider,
+        )
+    elif evaluation.llm_credential_id is not None:
+        evaluation.llm_credential_id = _aligned_pin(
+            evaluation.llm_credential_id,
+            evaluation.llm_provider,
+        )
 
     if payload.llm_config is not None:
         evaluation.llm_config = payload.llm_config
@@ -520,25 +533,12 @@ def _apply_retry_overrides(
                     ),
                 )
             if override.credential_id is not None:
-                from app.services.credentials.resolver import credential_provider_error
-
                 override_provider = (
                     override_dict.get("provider") or evaluation.llm_provider
                 )
-                cred_error = credential_provider_error(
-                    db,
-                    organization_id=organization_id,
-                    credential_id=override.credential_id,
-                    provider=override_provider,
-                )
-                if cred_error:
-                    raise HTTPException(
-                        status_code=400,
-                        detail=(
-                            f"Override for metric {metric_id}: {cred_error}"
-                        ),
-                    )
-                override_dict["credential_id"] = str(override.credential_id)
+                aligned = _aligned_pin(override.credential_id, override_provider)
+                if aligned is not None:
+                    override_dict["credential_id"] = str(aligned)
             if override.llm_config is not None:
                 override_dict["llm_config"] = override.llm_config
             if override_dict:

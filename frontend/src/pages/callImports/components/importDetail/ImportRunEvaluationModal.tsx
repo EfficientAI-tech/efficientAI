@@ -15,6 +15,7 @@ import TelephonyCredentialPicker, {
 import {
   isClassificationCapableModel,
   isClassificationMetric,
+  credentialIdForProvider,
   isLLMSelectionComplete,
   isLLMSelectionPartial,
   isStandardJudgeModel,
@@ -1260,7 +1261,11 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                       model:
                                         resolveLLMModelForSubmit(val, aiProviders) ??
                                         val.model!,
-                                      credential_id: val.credential_id || null,
+                                      credential_id: credentialIdForProvider(
+                                        aiProviders,
+                                        val.provider,
+                                        val.credential_id,
+                                      ),
                                       llm_config: val.llm_config || null,
                                     }
                                   } else if (val.llm_config) {
@@ -1283,7 +1288,11 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                       model:
                                         resolveLLMModelForSubmit(classificationLLM, aiProviders) ??
                                         classificationLLM.model,
-                                      credential_id: classificationLLM.credential_id,
+                                      credential_id: credentialIdForProvider(
+                                        aiProviders,
+                                        classificationLLM.provider,
+                                        classificationLLM.credential_id,
+                                      ),
                                       llm_config: classificationLLM.llm_config,
                                     }
                                   }
@@ -1305,7 +1314,11 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                     null
                                     : null,
                                   llm_credential_id: runLLMComplete
-                                    ? runLevelLLM.credential_id || null
+                                    ? credentialIdForProvider(
+                                      aiProviders,
+                                      runLevelLLM.provider,
+                                      runLevelLLM.credential_id,
+                                    )
                                     : null,
                                   llm_config: runLLMComplete
                                     ? runLevelLLM.llm_config || null
@@ -1342,7 +1355,11 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                           aiProviders,
                                         ) ?? evalDiariserLLM.model,
                                       diarization_llm_credential_id:
-                                        evalDiariserLLM.credential_id || null,
+                                        credentialIdForProvider(
+                                          aiProviders,
+                                          evalDiariserLLM.provider,
+                                          evalDiariserLLM.credential_id,
+                                        ),
                                       diarization_prompt:
                                         evalDiarisationPrompt.trim() || null,
                                     }

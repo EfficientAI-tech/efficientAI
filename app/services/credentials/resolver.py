@@ -130,6 +130,33 @@ def credential_provider_error(
     return None
 
 
+def aligned_credential_id(
+    db: Session,
+    *,
+    organization_id: UUID,
+    credential_id: UUID | str | None,
+    provider: str | None,
+) -> tuple[UUID | str | None, str | None]:
+    """Pin to store, and a hard error when the id itself is invalid.
+
+    A key that belongs to a different provider is dropped (``None``, no error)
+    so the caller uses that provider's own key instead of the foreign one.
+    """
+    if credential_id is None:
+        return None, None
+    error = credential_provider_error(
+        db,
+        organization_id=organization_id,
+        credential_id=credential_id,
+        provider=provider,
+    )
+    if error and "belongs to" in error:
+        return None, None
+    if error:
+        return None, error
+    return credential_id, None
+
+
 def credential_id_usable_for_provider(
     db: Session,
     *,

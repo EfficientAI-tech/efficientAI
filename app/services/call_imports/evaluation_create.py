@@ -190,10 +190,11 @@ def create_call_import_evaluations(
                 status_code=400, detail="llm_model cannot be empty."
             )
 
-    if payload.llm_credential_id is not None:
-        from app.services.credentials.resolver import credential_provider_error
+    from app.services.credentials.resolver import aligned_credential_id
 
-        cred_error = credential_provider_error(
+    run_credential_id = payload.llm_credential_id
+    if payload.llm_credential_id is not None:
+        run_credential_id, cred_error = aligned_credential_id(
             db,
             organization_id=organization_id,
             credential_id=payload.llm_credential_id,
@@ -271,10 +272,8 @@ def create_call_import_evaluations(
                     ),
                 )
             if override.credential_id is not None:
-                from app.services.credentials.resolver import credential_provider_error
-
                 override_provider = override_dict.get("provider") or llm_provider_norm
-                cred_error = credential_provider_error(
+                aligned, cred_error = aligned_credential_id(
                     db,
                     organization_id=organization_id,
                     credential_id=override.credential_id,
@@ -287,7 +286,8 @@ def create_call_import_evaluations(
                             f"Override for metric {metric_id}: {cred_error}"
                         ),
                     )
-                override_dict["credential_id"] = str(override.credential_id)
+                if aligned is not None:
+                    override_dict["credential_id"] = str(aligned)
             if override.llm_config is not None:
                 override_dict["llm_config"] = override.llm_config
             if override_dict:
@@ -427,7 +427,7 @@ def create_call_import_evaluations(
             run_model=llm_model_norm,
             run_llm_config=payload.llm_config,
             run_credential_id=(
-                str(payload.llm_credential_id) if payload.llm_credential_id else None
+                str(run_credential_id) if run_credential_id else None
             ),
         )
 
@@ -633,7 +633,7 @@ def create_call_import_evaluations(
             failed_rows=0,
             llm_provider=llm_provider_norm,
             llm_model=llm_model_norm,
-            llm_credential_id=payload.llm_credential_id,
+            llm_credential_id=run_credential_id,
             llm_config=payload.llm_config,
             metric_llm_overrides=metric_overrides_payload,
             stt_provider=stt_provider_norm,

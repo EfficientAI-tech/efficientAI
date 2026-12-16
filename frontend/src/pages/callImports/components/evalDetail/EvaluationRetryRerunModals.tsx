@@ -8,6 +8,7 @@ import {
 import Button from '../../../../components/Button'
 import ProviderModelPicker from '../../../../components/providers/ProviderModelPicker'
 import {
+  credentialIdForProvider,
   isLLMSelectionComplete,
   isStandardJudgeModel,
 } from '../../../../lib/llmModelOptions'
@@ -94,7 +95,11 @@ export function EvaluationRetryRerunModals({
   const retryBatchReason = batchInferenceBlockReason({
     runProvider: retryLLM.provider ?? evaluation.llm_provider,
     runModel: retryLLM.model ?? evaluation.llm_model,
-    runCredentialId: retryLLM.credential_id ?? evaluation.llm_credential_id,
+    runCredentialId: credentialIdForProvider(
+      aiProviders,
+      retryLLM.provider ?? evaluation.llm_provider,
+      retryLLM.credential_id,
+    ),
     overrides: evaluation.metric_llm_overrides ?? {},
     aiProviders,
   })

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../../lib/api'
 import {
+  credentialIdForProvider,
   isLLMSelectionComplete,
   resolveLLMModelForSubmit,
   isClassificationCapableModel,
@@ -160,7 +161,11 @@ export function useEvalRetryMutations({
   const classificationOverrideSelection = (value: ProviderModelValue) => ({
     provider: value.provider,
     model: resolveLLMModelForSubmit(value, aiProviders) ?? value.model,
-    credential_id: value.credential_id ?? null,
+    credential_id: credentialIdForProvider(
+      aiProviders,
+      value.provider,
+      value.credential_id,
+    ),
     llm_config: value.llm_config ?? null,
   })
 
@@ -244,7 +249,13 @@ export function useEvalRetryMutations({
               undefined
             : undefined,
         llmCredentialId:
-          llmChanged && llmComplete ? retryLLM.credential_id ?? null : undefined,
+          llmChanged && llmComplete
+            ? credentialIdForProvider(
+                aiProviders,
+                retryLLM.provider,
+                retryLLM.credential_id,
+              )
+            : undefined,
         llmConfig: llmChanged ? retryLLM.llm_config ?? null : undefined,
         metricLlmOverrides: retryClassificationOverrides,
         sttProvider:
@@ -274,7 +285,11 @@ export function useEvalRetryMutations({
             : undefined,
         diarizationLlmCredentialId:
           diariserChanged && diariserComplete
-            ? retryDiariserLLM.credential_id ?? null
+            ? credentialIdForProvider(
+                aiProviders,
+                retryDiariserLLM.provider,
+                retryDiariserLLM.credential_id,
+              )
             : undefined,
         diarizationPrompt: diarisationPromptChanged
           ? retryDiarisationPrompt.trim() || null
@@ -328,7 +343,11 @@ export function useEvalRetryMutations({
     setRetryLLM({
       provider: evaluation.llm_provider ?? null,
       model: evaluation.llm_model ?? null,
-      credential_id: evaluation.llm_credential_id ?? null,
+      credential_id: credentialIdForProvider(
+        aiProviders,
+        evaluation.llm_provider,
+        evaluation.llm_credential_id,
+      ),
     })
     setRetrySTT({
       provider: evaluation.stt_provider ?? null,
@@ -339,27 +358,41 @@ export function useEvalRetryMutations({
     setRetryDiariserLLM({
       provider: evaluation.diarisation_llm_provider ?? null,
       model: evaluation.diarisation_llm_model ?? null,
-      credential_id: evaluation.diarisation_llm_credential_id ?? null,
+      credential_id: credentialIdForProvider(
+        aiProviders,
+        evaluation.diarisation_llm_provider,
+        evaluation.diarisation_llm_credential_id,
+      ),
     })
     setRetryDiarisationPrompt(evaluation.diarisation_prompt ?? '')
     setRetryTranscribeOverwrite(false)
     const telephonyInitial = initialTelephonySelection(callImport)
     setRetryTelephonyProvider(telephonyInitial.provider)
     setRetryTelephonyIntegrationId(telephonyInitial.integrationId)
-    setRetryClassificationLLM(
-      seedClassificationLLM(
-        (evaluation.selected_metric_ids ?? []).filter((mid) =>
-          classificationMetricIdSet.has(mid),
-        ),
-        evaluation.metric_llm_overrides,
-        {
-          provider: evaluation.llm_provider ?? null,
-          model: evaluation.llm_model ?? null,
-          credential_id: evaluation.llm_credential_id ?? null,
-          llm_config: evaluation.llm_config ?? null,
-        },
+    const seededClassification = seedClassificationLLM(
+      (evaluation.selected_metric_ids ?? []).filter((mid) =>
+        classificationMetricIdSet.has(mid),
       ),
+      evaluation.metric_llm_overrides,
+      {
+        provider: evaluation.llm_provider ?? null,
+        model: evaluation.llm_model ?? null,
+        credential_id: credentialIdForProvider(
+          aiProviders,
+          evaluation.llm_provider,
+          evaluation.llm_credential_id,
+        ),
+        llm_config: evaluation.llm_config ?? null,
+      },
     )
+    setRetryClassificationLLM({
+      ...seededClassification,
+      credential_id: credentialIdForProvider(
+        aiProviders,
+        seededClassification.provider,
+        seededClassification.credential_id,
+      ),
+    })
     setRetryError(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retryConfirmOpen])
@@ -375,25 +408,39 @@ export function useEvalRetryMutations({
     setRerunLLM({
       provider: evaluation.llm_provider ?? null,
       model: evaluation.llm_model ?? null,
-      credential_id: evaluation.llm_credential_id ?? null,
+      credential_id: credentialIdForProvider(
+        aiProviders,
+        evaluation.llm_provider,
+        evaluation.llm_credential_id,
+      ),
       llm_config: evaluation.llm_config ?? null,
     })
     setRerunMetricIds(new Set())
     setRerunError(null)
-    setRerunClassificationLLM(
-      seedClassificationLLM(
-        (evaluation.selected_metric_ids ?? []).filter((mid) =>
-          classificationMetricIdSet.has(mid),
-        ),
-        evaluation.metric_llm_overrides,
-        {
-          provider: evaluation.llm_provider ?? null,
-          model: evaluation.llm_model ?? null,
-          credential_id: evaluation.llm_credential_id ?? null,
-          llm_config: evaluation.llm_config ?? null,
-        },
+    const seededRerunClassification = seedClassificationLLM(
+      (evaluation.selected_metric_ids ?? []).filter((mid) =>
+        classificationMetricIdSet.has(mid),
       ),
+      evaluation.metric_llm_overrides,
+      {
+        provider: evaluation.llm_provider ?? null,
+        model: evaluation.llm_model ?? null,
+        credential_id: credentialIdForProvider(
+          aiProviders,
+          evaluation.llm_provider,
+          evaluation.llm_credential_id,
+        ),
+        llm_config: evaluation.llm_config ?? null,
+      },
     )
+    setRerunClassificationLLM({
+      ...seededRerunClassification,
+      credential_id: credentialIdForProvider(
+        aiProviders,
+        seededRerunClassification.provider,
+        seededRerunClassification.credential_id,
+      ),
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rerunMetricsOpen])
 
@@ -442,7 +489,13 @@ export function useEvalRetryMutations({
               undefined
             : undefined,
         llmCredentialId:
-          llmChanged && llmComplete ? rerunLLM.credential_id ?? null : undefined,
+          llmChanged && llmComplete
+            ? credentialIdForProvider(
+                aiProviders,
+                rerunLLM.provider,
+                rerunLLM.credential_id,
+              )
+            : undefined,
         llmConfig: llmChanged ? rerunLLM.llm_config ?? null : undefined,
         metricLlmOverrides: rerunClassificationOverrides,
       })

@@ -430,6 +430,18 @@ def _system_and_user(messages: list[dict[str, Any]]) -> tuple[str, str]:
     return "\n\n".join(system_parts), "\n\n".join(user_parts)
 
 
+# Chat Completions accepts these aliases. The Batch API only accepts the concrete id.
+_OPENAI_BATCH_MODEL_ALIASES = {
+    "gpt-5.6": "gpt-5.6-sol",
+}
+
+
+def openai_batch_model_id(model: str) -> str:
+    raw = (model or "").strip()
+    key = raw.split("/", 1)[1] if raw.lower().startswith("openai/") else raw
+    return _OPENAI_BATCH_MODEL_ALIASES.get(key, raw)
+
+
 def _openai_model_base(model: str) -> str:
     raw = (model or "").strip()
     if raw.lower().startswith("openai/"):
@@ -468,9 +480,10 @@ def openai_jsonl_line(
     response_schema: dict[str, Any],
     llm_config: dict[str, Any] | None = None,
 ) -> bytes:
-    token_field = "max_completion_tokens" if _is_openai_reasoning_model(model) else "max_tokens"
+    resolved_model = openai_batch_model_id(model)
+    token_field = "max_completion_tokens" if _is_openai_reasoning_model(resolved_model) else "max_tokens"
     request_body = {
-        "model": model,
+        "model": resolved_model,
         "messages": messages,
         token_field: max_tokens,
         "response_format": {

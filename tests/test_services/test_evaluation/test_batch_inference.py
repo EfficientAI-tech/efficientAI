@@ -901,6 +901,14 @@ def test_openai_cached_tokens_are_not_priced_twice_at_the_batch_rate():
     assert cost.total_cost_micro_usd == 40
 
 
+def test_openai_batch_model_id_resolves_chat_alias():
+    from app.services.evaluation.batch_schema import openai_batch_model_id
+
+    assert openai_batch_model_id("gpt-5.6") == "gpt-5.6-sol"
+    assert openai_batch_model_id("openai/gpt-5.6") == "gpt-5.6-sol"
+    assert openai_batch_model_id("gpt-5.6-luna") == "gpt-5.6-luna"
+
+
 def test_submit_failure_is_permanent_for_balance_and_auth():
     from app.services.evaluation.batch_provider import submit_failure_is_permanent
 
