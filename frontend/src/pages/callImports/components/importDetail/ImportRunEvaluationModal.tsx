@@ -669,7 +669,7 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                       <BatchInferenceOption
                                         id="run-eval-batch-inference"
                                         className="mt-3"
-                                        checked={useBatchInference}
+                                        checked={useBatchInference && !batchDisabled}
                                         disabled={batchDisabled}
                                         blockReason={blockReason}
                                         onChange={setUseBatchInference}

@@ -22,6 +22,7 @@ from app.services.evaluation.batch_schema import (
     collecting_gate_from_counts,
     batch_meta_terminal,
     note_planned_bucket,
+    stored_bucket_key,
     batch_usage_snapshot,
     fold_bucket_result,
     index_parsed_lines,
@@ -367,6 +368,34 @@ def test_collecting_gate_waits_for_transcription_and_materialize():
     assert collecting_gate_from_counts(
         expected=0, seen=0, unparked_pending=0, parked=0
     ) == "wait"
+
+
+def test_stored_bucket_key_hashes_only_when_the_column_would_truncate():
+    short = stored_bucket_key("openai")
+    assert short == "openai"
+    long_raw = "x" * 600
+    stored = stored_bucket_key(long_raw)
+    assert stored.startswith("sha256:")
+    assert len(stored) < 512
+    assert stored_bucket_key(stored) == stored
+    assert stored_bucket_key(long_raw) == stored
+
+
+def test_spent_attempts_counts_waves_not_the_global_attempt_number():
+    from app.services.evaluation.batch_runs import _spent_attempts
+
+    class _Query:
+        def filter(self, *args, **kwargs):
+            return self
+
+        def all(self):
+            return [(3,), (3,), (4,)]
+
+    class _Db:
+        def query(self, *args, **kwargs):
+            return _Query()
+
+    assert _spent_attempts(_Db(), uuid4()) == 2
 
 
 def test_retrying_the_same_bucket_does_not_raise_expected_count():

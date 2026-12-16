@@ -331,7 +331,7 @@ export function EvaluationRetryRerunModals({
                   return (
                     <BatchInferenceOption
                       id="retry-failed-batch-inference"
-                      checked={retryUseBatchInference}
+                      checked={retryUseBatchInference && !retryBatchDisabled}
                       disabled={retryBatchDisabled}
                       blockReason={retryBatchReason}
                       onChange={setRetryUseBatchInference}

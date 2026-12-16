@@ -338,27 +338,9 @@ def _cost_fields_for_pending_deltas(
         usage_date = date.fromisoformat(usage_date)
     usage_kind = bucket.get("usage_kind") or USAGE_KIND_LLM
 
-    context = bucket.get("context") or {}
-    if isinstance(context, dict):
-        reported = context.get("openrouter_cost_micro_usd")
-        if reported is not None:
-            try:
-                micro = int(reported)
-            except (TypeError, ValueError):
-                micro = 0
-            if micro > 0:
-                return {
-                    "input_cost_micro_usd": 0,
-                    "output_cost_micro_usd": 0,
-                    "cache_read_cost_micro_usd": 0,
-                    "cache_creation_cost_micro_usd": 0,
-                    "reasoning_cost_micro_usd": 0,
-                    "audio_cost_micro_usd": 0,
-                    "tts_cost_micro_usd": 0,
-                    "total_cost_micro_usd": micro,
-                    "pricing_rate_source": "openrouter_reported",
-                    "pricing_rate_id": None,
-                }
+    reported = _openrouter_reported_cost_fields(bucket)
+    if reported is not None:
+        return reported
 
     multiplier = _batch_rate_multiplier(bucket)
     if db is not None:
@@ -914,6 +896,34 @@ def _ack_claim(claim_key: str, organization_id: UUID) -> None:
         pass
 
 
+def _openrouter_reported_cost_fields(bucket: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Provider-reported OpenRouter cost, when this bucket carries one."""
+    context = bucket.get("context") or {}
+    if not isinstance(context, dict):
+        return None
+    reported = context.get("openrouter_cost_micro_usd")
+    if reported is None:
+        return None
+    try:
+        micro = int(reported)
+    except (TypeError, ValueError):
+        return None
+    if micro <= 0:
+        return None
+    return {
+        "input_cost_micro_usd": 0,
+        "output_cost_micro_usd": 0,
+        "cache_read_cost_micro_usd": 0,
+        "cache_creation_cost_micro_usd": 0,
+        "reasoning_cost_micro_usd": 0,
+        "audio_cost_micro_usd": 0,
+        "tts_cost_micro_usd": 0,
+        "total_cost_micro_usd": micro,
+        "pricing_rate_source": "openrouter_reported",
+        "pricing_rate_id": None,
+    }
+
+
 def _stamp_cost_params(
     db: Session,
     organization_id: UUID,
@@ -942,6 +952,10 @@ def _stamp_cost_params(
             "pricing_rate_source": stamped_costs.get("pricing_rate_source"),
             "pricing_rate_id": stamped_costs.get("pricing_rate_id"),
         }
+
+    reported = _openrouter_reported_cost_fields(bucket)
+    if reported is not None:
+        return reported
 
     from app.services.usage.pricing import cost_fields_from_deltas, PricingResolver
 
@@ -979,6 +993,7 @@ def _upsert_bucket(
         "context": json.dumps(context),
         "context_resource_id": str(context.get("resource_id") or ""),
         "context_resource_type": str(context.get("resource_type") or ""),
+        "context_billing_tier": str(context.get("billing_tier") or ""),
         "usage_date": bucket["usage_date"].isoformat(),
         "usage_kind": bucket.get("usage_kind") or USAGE_KIND_LLM,
         "prompt_tokens": int(deltas.get("prompt_tokens", 0)),
@@ -1072,6 +1087,7 @@ def _upsert_bucket(
         + """
               AND COALESCE(context->>'resource_id', '') = :context_resource_id
               AND COALESCE(context->>'resource_type', '') = :context_resource_type
+              AND COALESCE(context->>'billing_tier', '') = :context_billing_tier
     """
     )
 

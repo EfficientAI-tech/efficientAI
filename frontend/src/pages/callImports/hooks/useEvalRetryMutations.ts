@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../../lib/api'
 import {
@@ -20,6 +20,7 @@ import {
 } from '../components/TelephonyCredentialPicker'
 import { formatApiErrorDetail } from '../metricScoresMeta'
 import type { BulkEvaluationOperation } from '../evaluationBulkOperation'
+import { batchInferenceBlockReason } from '../batchInferenceEligibility'
 
 export const STT_PROVIDER_ALLOWLIST = [
   'deepgram',
@@ -97,10 +98,26 @@ export function useEvalRetryMutations({
   const [retryTranscribeOverwrite, setRetryTranscribeOverwrite] =
     useState(false)
   const [retryUseBatchInference, setRetryUseBatchInference] = useState(false)
+  const retryBatchBlocked = useMemo(
+    () =>
+      Boolean(
+        batchInferenceBlockReason({
+          runProvider: retryLLM.provider ?? evaluation?.llm_provider,
+          runModel: retryLLM.model ?? evaluation?.llm_model,
+          runCredentialId: retryLLM.credential_id ?? evaluation?.llm_credential_id,
+          overrides: evaluation?.metric_llm_overrides ?? {},
+          aiProviders,
+        }),
+      ),
+    [retryLLM, evaluation, aiProviders],
+  )
   useEffect(() => {
     if (!retryConfirmOpen) return
     setRetryUseBatchInference(evaluation?.inference_mode === 'batch')
   }, [retryConfirmOpen, evaluation?.inference_mode])
+  useEffect(() => {
+    if (retryBatchBlocked) setRetryUseBatchInference(false)
+  }, [retryBatchBlocked])
   const [retryTelephonyProvider, setRetryTelephonyProvider] = useState('')
   const [retryTelephonyIntegrationId, setRetryTelephonyIntegrationId] =
     useState('')
@@ -265,7 +282,8 @@ export function useEvalRetryMutations({
         telephonyIntegrationId: telephonyChanged
           ? telephonySelection.telephonyIntegrationId
           : undefined,
-        inferenceMode: retryUseBatchInference ? 'batch' : 'sync',
+        inferenceMode:
+          retryUseBatchInference && !retryBatchBlocked ? 'batch' : 'sync',
       })
     },
     onMutate: () => {

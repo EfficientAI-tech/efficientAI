@@ -42,6 +42,7 @@ from app.workers.tasks.evaluate_call_import_row_core import (
     mark_evaluation_running_if_pending,
     rollup_parent,
     commit_terminal_row_and_rollup,
+    is_eval_row_user_cancelled,
     was_cancelled_externally,
 )
 from app.workers.tasks.helpers.llm_evaluation import (
@@ -233,14 +234,25 @@ def _defer_batch_llm_after_local(
                 shard_id=shard_id,
             )
         )
+        locked = (
+            row_db.query(CallImportEvaluationRow)
+            .filter(CallImportEvaluationRow.id == eval_row.id)
+            .populate_existing()
+            .with_for_update()
+            .first()
+        )
+        if locked is None or is_eval_row_user_cancelled(locked):
+            return {"status": "cancelled", "eval_row_id": eval_row_id}
+        if (locked.status or "").lower() not in {"pending", "running"}:
+            return {"status": locked.status or "skipped", "eval_row_id": eval_row_id}
         existing = (
-            eval_row.metric_scores if isinstance(eval_row.metric_scores, dict) else {}
+            locked.metric_scores if isinstance(locked.metric_scores, dict) else {}
         )
         merged = dict(existing)
         for key, value in _as_json_dict(pre_llm_metric_scores).items():
             merged[key] = value
-        eval_row.metric_scores = merged
-        park_eval_row_for_batch(row_db, eval_row)
+        locked.metric_scores = merged
+        park_eval_row_for_batch(row_db, locked)
         if evaluation_id is not None:
             schedule_eval_batch_submit(evaluation_id)
         return {"status": "batch_wait", "eval_row_id": eval_row_id}

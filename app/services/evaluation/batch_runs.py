@@ -34,6 +34,7 @@ from app.services.evaluation.batch_schema import (
     ParsedBatchLine,
     batch_custom_id,
     bucket_key,
+    stored_bucket_key,
     build_response_schema,
     batch_meta_terminal,
     collecting_gate_from_counts,
@@ -720,6 +721,7 @@ def _flush_ingest_writes(
                 CallImportEvaluationRow.evaluation_id == evaluation.id,
                 CallImportEvaluationRow.status.in_(("pending", "running")),
             )
+            .populate_existing()
             .with_for_update()
             .first()
         )
@@ -904,17 +906,20 @@ def _recover_stuck_jobs(db: Session, now: datetime) -> None:
         .all()
     )
     for job in stuck:
-        if (
-            job.provider_batch_id
-            and job.submitted_at is not None
-            and job.submitted_at > provider_grace
-        ):
-            continue
         if job.status == "ingesting" and job.provider_batch_id:
             job.status = "in_progress"
             job.next_poll_at = now
             db.commit()
             _poll_one(db, job, now=now)
+            continue
+        # A recent submit may still be uploading. Do not cancel it.
+        # Ingesting jobs are local writes and are recovered above.
+        if (
+            job.status == "pending_submission"
+            and job.provider_batch_id
+            and job.submitted_at is not None
+            and job.submitted_at > provider_grace
+        ):
             continue
         if job.status == "pending_submission":
             if job.provider_batch_id:
@@ -1028,7 +1033,7 @@ def _build_and_submit(db: Session, evaluation: CallImportEvaluation, *, attempt:
         if not provider or not model:
             provider = provider or "openai"
             model = model or "gpt-4o"
-        key = bucket_key(provider, model, config_key, credential_id)
+        key = stored_bucket_key(bucket_key(provider, model, config_key, credential_id))
         try:
             submitted_chunks += _stream_bucket_chunks(
                 db,
@@ -1225,7 +1230,7 @@ def _submit_chunk_file(
         provider=provider,
         model=model,
         credential_id=UUID(stored_credential_id) if stored_credential_id else None,
-        llm_bucket_key=bucket_storage_key[:512],
+        llm_bucket_key=stored_bucket_key(bucket_storage_key),
         status="pending_submission",
         system_prompt_snapshot=system_prompt,
         response_schema_snapshot=schema,
@@ -1399,7 +1404,7 @@ def _iter_bucket_lines(
             session.commit()
         eval_row.metric_scores = note_planned_bucket(
             eval_row.metric_scores if isinstance(eval_row.metric_scores, dict) else {},
-            bucket_key(provider, model, config_key, credential_id),
+            stored_bucket_key(bucket_key(provider, model, config_key, credential_id)),
         )
         session.commit()
         if not prepared.messages:
@@ -1668,7 +1673,7 @@ def _covered_rows(db: Session, evaluation_id: UUID, bucket_key_value: str, attem
         db.query(EvalBatchJob)
         .filter(
             EvalBatchJob.evaluation_id == evaluation_id,
-            EvalBatchJob.llm_bucket_key == bucket_key_value[:512],
+            EvalBatchJob.llm_bucket_key == stored_bucket_key(bucket_key_value),
             EvalBatchJob.attempt == attempt,
             EvalBatchJob.status.notin_(("failed", "expired", "cancelled")),
         )
@@ -1733,7 +1738,9 @@ def _spent_attempts(
     rows = query.all()
     if not rows:
         return 0
-    return max(int(attempt or 1) for (attempt,) in rows)
+    # Count waves in this retry, not the global attempt number. A user retry
+    # starts at attempt 3+ and must still get MAX_BATCH_ATTEMPTS failures.
+    return len({int(attempt or 1) for (attempt,) in rows})
 
 
 def _next_batch_attempt(db: Session, evaluation_id: UUID) -> int:
@@ -1774,7 +1781,9 @@ def _bucket_for_job(db: Session, evaluation: CallImportEvaluation, key: str):
     )
     for config, groups in buckets.items():
         provider, model, config_key, credential_id = config
-        if bucket_key(provider or "openai", model or "gpt-4o", config_key, credential_id)[:512] == key:
+        if stored_bucket_key(
+            bucket_key(provider or "openai", model or "gpt-4o", config_key, credential_id)
+        ) == stored_bucket_key(key):
             return groups, flatten_metric_groups(groups)
     return None, metrics
 

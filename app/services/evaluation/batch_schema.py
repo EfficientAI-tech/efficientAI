@@ -65,6 +65,22 @@ def bucket_key(provider: str | None, model: str | None, config_key: str | None, 
     return json.dumps([provider, model, config_key, credential_id], separators=(",", ":"))
 
 
+def stored_bucket_key(raw: str | None) -> str:
+    """Stable id that fits ``eval_batch_jobs.llm_bucket_key`` (varchar 512).
+
+    Short keys are stored as-is. Longer llm_config payloads are hashed so the
+    value planned on the row matches the value saved on the job.
+    """
+    import hashlib
+
+    value = raw or ""
+    if value.startswith("sha256:") and len(value) == 71:
+        return value
+    if len(value) <= 512:
+        return value
+    return "sha256:" + hashlib.sha256(value.encode()).hexdigest()
+
+
 def batch_custom_id(eval_row_id: UUID | str, bucket_index: int) -> str:
     """OpenAI custom_id: 1-64 chars of ``[A-Za-z0-9_-]``."""
     row_id = str(eval_row_id)
