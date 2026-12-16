@@ -264,7 +264,7 @@ def _gemini_wait_file_active(api_key: str, file_name: str) -> None:
             params={"key": api_key},
             timeout=60,
         )
-    if response.status_code >= 400:
+        if response.status_code >= 400:
             raise RuntimeError(
                 f"Gemini file poll failed ({response.status_code}): {response.text[:1000]}"
             )
@@ -443,7 +443,7 @@ def _cancel_google(*, api_key: str, provider_batch_id: str) -> None:
         timeout=120,
     )
     if response.status_code >= 400 and response.status_code != 404:
-    raise RuntimeError(
+        raise RuntimeError(
             f"Gemini batch cancel failed ({response.status_code}): {response.text[:500]}"
         )
 
