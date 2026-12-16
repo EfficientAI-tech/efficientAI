@@ -313,6 +313,12 @@ def _submit_ready_evaluation_locked(db: Session, evaluation: CallImportEvaluatio
         return {"status": "skipped"}
     if _active_job_exists(db, evaluation_id):
         return {"status": "in_flight"}
+    # A rejected submit leaves rows parked. Close those before the gate,
+    # including runs that already used every retry.
+    terminal_error = _terminal_submit_failure(db, evaluation)
+    if terminal_error:
+        _close_rejected_batch(db, evaluation, terminal_error)
+        return {"status": "failed", "reason": "provider_rejected"}
     # A finished provider file can leave rows parked when the score was saved
     # but the row was not flipped. Close those before deciding to upload again.
     _finalize_stuck_batch_rows(db, evaluation)
@@ -328,11 +334,6 @@ def _submit_ready_evaluation_locked(db: Session, evaluation: CallImportEvaluatio
     if gate == "idle":
         stop_collecting(db, evaluation)
         return {"status": "idle"}
-    spent = _spent_attempts(db, evaluation_id, since=evaluation.started_at)
-    if spent >= MAX_BATCH_ATTEMPTS:
-        _fail_parked_rows(db, evaluation, "Batch inference failed after retrying the provider job.")
-        stop_collecting(db, evaluation)
-        return {"status": "failed"}
     return _build_and_submit(db, evaluation, attempt=_next_batch_attempt(db, evaluation_id))
 
 
@@ -1049,15 +1050,12 @@ def _build_and_submit(db: Session, evaluation: CallImportEvaluation, *, attempt:
                 attempt=attempt,
             )
         except Exception as exc:
-            from app.services.evaluation.batch_provider import gemini_batch_refusal_message
-
-            refusal = gemini_batch_refusal_message(str(exc))
-            if refusal:
-                _fail_parked_rows(db, evaluation, refusal)
-                stop_collecting(db, evaluation)
+            terminal_error = _terminal_submit_failure(db, evaluation)
+            if terminal_error:
+                _close_rejected_batch(db, evaluation, terminal_error)
             return {
                 "status": "failed",
-                "reason": "provider_rejected" if refusal else "submit",
+                "reason": "provider_rejected" if terminal_error else "submit",
                 "chunks": submitted_chunks,
             }
     if submitted_chunks == 0:
@@ -1490,6 +1488,63 @@ def _terminal_row(session, catalog_db, evaluation, eval_row, *, status: str, err
         previous_row_status=previous,
         catalog_db=catalog_db if session is not catalog_db else None,
     )
+
+
+def _terminal_submit_failure(db: Session, evaluation: CallImportEvaluation) -> str | None:
+    """Error text when this run must stop, or None while a retry is still allowed."""
+    from app.services.evaluation.batch_provider import (
+        gemini_batch_refusal_message,
+        submit_failure_is_permanent,
+    )
+
+    query = db.query(EvalBatchJob).filter(
+        EvalBatchJob.evaluation_id == evaluation.id,
+        EvalBatchJob.status.in_(("failed", "expired")),
+    )
+    if evaluation.started_at is not None:
+        query = query.filter(EvalBatchJob.created_at >= evaluation.started_at)
+    latest = query.order_by(EvalBatchJob.created_at.desc()).first()
+    if latest is None:
+        return None
+    message = (latest.error_message or "").strip()
+    if gemini_batch_refusal_message(message) or submit_failure_is_permanent(message):
+        return message or "The provider rejected this batch."
+    if _spent_attempts(db, evaluation.id, since=evaluation.started_at) >= MAX_BATCH_ATTEMPTS:
+        return message or "Batch inference failed after retrying the provider job."
+    return None
+
+
+def _close_rejected_batch(db: Session, evaluation: CallImportEvaluation, message: str) -> None:
+    """Fail rows still waiting on a batch the provider will not accept.
+
+    One update per shard, then a single parent recount. Per-row rollup of a
+    few hundred parked rows was leaving the run on "preparing" for minutes.
+    """
+    if _active_job_exists(db, evaluation.id):
+        return
+    detail = (message or "The provider rejected this batch.").strip().split("\n", 1)[0][:500]
+    now = datetime.now(timezone.utc)
+    for session in _iter_row_sessions(db):
+        session.query(CallImportEvaluationRow).filter(
+            CallImportEvaluationRow.evaluation_id == evaluation.id,
+            CallImportEvaluationRow.status.in_(("pending", "running")),
+            CallImportEvaluationRow.celery_task_id == BATCH_WAIT_TASK_ID,
+        ).update(
+            {
+                CallImportEvaluationRow.status: "failed",
+                CallImportEvaluationRow.error_message: detail,
+                CallImportEvaluationRow.celery_task_id: None,
+                CallImportEvaluationRow.finished_at: now,
+            },
+            synchronize_session=False,
+        )
+        session.commit()
+    stop_collecting(db, evaluation)
+    from app.workers.tasks.evaluate_call_import_row_core import (
+        finalize_evaluation_progress,
+    )
+
+    finalize_evaluation_progress(db, evaluation.id)
 
 
 def _fail_parked_rows(db: Session, evaluation: CallImportEvaluation, message: str) -> None:

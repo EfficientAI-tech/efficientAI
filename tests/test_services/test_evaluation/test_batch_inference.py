@@ -901,6 +901,18 @@ def test_openai_cached_tokens_are_not_priced_twice_at_the_batch_rate():
     assert cost.total_cost_micro_usd == 40
 
 
+def test_submit_failure_is_permanent_for_balance_and_auth():
+    from app.services.evaluation.batch_provider import submit_failure_is_permanent
+
+    assert submit_failure_is_permanent(
+        "Your available balance is $0.00, which cannot cover this batch."
+    )
+    assert submit_failure_is_permanent("API key not valid. Please pass a valid API key.")
+    assert submit_failure_is_permanent("Error code: 401 - Incorrect API key provided")
+    assert not submit_failure_is_permanent("connection reset by peer")
+    assert not submit_failure_is_permanent("")
+
+
 def test_next_poll_at_allows_polls_until_25_hours():
     from datetime import datetime, timedelta, timezone
 

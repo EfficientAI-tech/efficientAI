@@ -1266,6 +1266,36 @@ def cancel_batch(
         return
 
 
+def submit_failure_is_permanent(message: str | None) -> bool:
+    """True when retrying the same batch will not succeed.
+
+    Balance, auth, and billing errors are rejected before the provider
+    accepts the file. A later poll must close the run instead of leaving
+    rows parked in ``preparing``.
+    """
+    text = (message or "").lower()
+    if not text:
+        return False
+    needles = (
+        "available balance",
+        "cannot cover this batch",
+        "add credits",
+        "incorrect api key",
+        "invalid api key",
+        "api key not valid",
+        "unauthorized",
+        "failed_precondition",
+        "precondition check failed",
+        "billing",
+        "insufficient_quota",
+        "error code: 400",
+        "error code: 401",
+        "error code: 402",
+        "error code: 403",
+    )
+    return any(needle in text for needle in needles)
+
+
 def gemini_batch_refusal_message(message: str | None) -> str | None:
     """Permanent provider refusals (formerly Gemini-specific; kept for ingest UX)."""
     text = message or ""
