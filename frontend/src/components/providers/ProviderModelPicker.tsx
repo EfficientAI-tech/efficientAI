@@ -224,12 +224,20 @@ export default function ProviderModelPicker({
 
   const activeCredential = useMemo(() => {
     if (!value.provider) return undefined
-    return resolveActiveAIProvider(
-      aiProviders,
-      value.provider,
-      value.credential_id,
-    )
-  }, [aiProviders, value.provider, value.credential_id])
+    if (value.credential_id) {
+      const pinned = allCredentials.find(
+        (row) => row.is_active && row.id === value.credential_id,
+      )
+      // Voice and other Integration rows do not use an AIProvider allowlist.
+      // Falling back to the same-named AIProvider hid every STT model.
+      if (pinned?.source === 'integration') return undefined
+      if (pinned?.source === 'aiprovider') {
+        return aiProviders.find((row) => row.id === pinned.id)
+      }
+    }
+    if (kind === 'stt') return undefined
+    return resolveActiveAIProvider(aiProviders, value.provider, null)
+  }, [aiProviders, allCredentials, kind, value.provider, value.credential_id])
 
   const { data: modelOptions } = useQuery({
     queryKey: ['model-options', value.provider],

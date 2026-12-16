@@ -223,7 +223,7 @@ def _gemini_upload_jsonl(api_key: str, payload: bytes) -> str:
     }
     start = httpx.post(
         f"{GEMINI_UPLOAD_BASE}?key={api_key}",
-        headers=headers,
+            headers=headers,
         json={"file": {"display_name": "call-import-eval"}},
         timeout=120,
     )
@@ -264,7 +264,7 @@ def _gemini_wait_file_active(api_key: str, file_name: str) -> None:
             params={"key": api_key},
             timeout=60,
         )
-        if response.status_code >= 400:
+    if response.status_code >= 400:
             raise RuntimeError(
                 f"Gemini file poll failed ({response.status_code}): {response.text[:1000]}"
             )
@@ -394,7 +394,7 @@ def _download_anthropic_results(api_key: str, results_url: str | None) -> bytes:
         return b""
     response = httpx.get(
         results_url,
-        headers=_anthropic_headers(api_key),
+            headers=_anthropic_headers(api_key),
         timeout=600,
     )
     if response.status_code >= 400:
@@ -443,7 +443,7 @@ def _cancel_google(*, api_key: str, provider_batch_id: str) -> None:
         timeout=120,
     )
     if response.status_code >= 400 and response.status_code != 404:
-        raise RuntimeError(
+    raise RuntimeError(
             f"Gemini batch cancel failed ({response.status_code}): {response.text[:500]}"
         )
 
@@ -566,7 +566,7 @@ def _submit_bifrost(
             headers=headers,
             json=payload,
             timeout=300,
-        )
+            )
     else:
         payload_bytes = _read_jsonl_payload(jsonl, jsonl_path)
         upload = httpx.post(
@@ -974,7 +974,7 @@ def _map_openrouter_batch_status(raw: str) -> str:
         return "failed"
     if lowered in {"cancelled", "canceled", "cancelling", "canceling"}:
         return "cancelled"
-    return "in_progress"
+        return "in_progress"
 
 
 def _poll_litellm(
