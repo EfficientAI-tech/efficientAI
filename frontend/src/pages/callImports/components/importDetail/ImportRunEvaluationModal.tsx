@@ -1164,6 +1164,26 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                           'Finish the Evaluation LLM selection (pick a provider and model, or a Custom gateway credential, or clear both to use the default).',
                         )
                       }
+                      const startBatchBlockReason = batchInferenceBlockReason({
+                        runProvider: runLLM.provider,
+                        runModel: runLLM.model,
+                        runCredentialId: runLLM.credential_id,
+                        overrides: Object.fromEntries(
+                          Object.entries(metricLLMOverrides).filter(
+                            ([metricId, value]) =>
+                              overrideTargetIds.has(metricId) &&
+                              isLLMSelectionComplete(value, aiProviders),
+                          ),
+                        ),
+                        classification:
+                          hasClassificationSelected && hasStandardSelected
+                            ? null
+                            : hasClassificationSelected
+                              ? classificationLLM
+                              : null,
+                        aiProviders,
+                        hasLlmMetrics: llmEnabledMetrics.length > 0,
+                      })
                       const isDisabled =
                         disabledReasons.length > 0 ||
                         runEvaluationMutation.isPending
@@ -1186,7 +1206,7 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                             </div>
                           )}
 
-                          {useBatchInference && !batchBlockReason ? (
+                          {useBatchInference && !startBatchBlockReason ? (
                             <p
                               role="status"
                               className="text-[12px] text-amber-900"
