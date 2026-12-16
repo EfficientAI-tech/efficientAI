@@ -327,13 +327,13 @@ export function EvaluationRetryRerunModals({
                     overrides: evaluation.metric_llm_overrides ?? {},
                     aiProviders,
                   })
-                  const retryBatchDisabled = Boolean(retryBatchReason)
                   return (
                     <BatchInferenceOption
                       id="retry-failed-batch-inference"
-                      checked={retryUseBatchInference && !retryBatchDisabled}
-                      disabled={retryBatchDisabled}
+                      checked={retryUseBatchInference}
+                      disabled={false}
                       blockReason={retryBatchReason}
+                      rowCount={evaluation.total_rows}
                       onChange={setRetryUseBatchInference}
                     />
                   )

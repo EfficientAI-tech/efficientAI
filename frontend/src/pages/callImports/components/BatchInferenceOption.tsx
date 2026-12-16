@@ -1,12 +1,22 @@
 import { Clock } from 'lucide-react'
 
+const BATCH_SIZE_HINT = 1000
+
 export type BatchInferenceOptionProps = {
   id: string
   checked: boolean
   disabled: boolean
   blockReason: string | null
   onChange: (checked: boolean) => void
+  /** Import or run size. Hover mentions it when it is at or under the recommended size. */
+  rowCount?: number | null
   className?: string
+}
+
+function batchSizeHover(rowCount: number | null | undefined): string {
+  const base = `Best for more than ${BATCH_SIZE_HINT.toLocaleString()} rows.`
+  if (rowCount == null || rowCount > BATCH_SIZE_HINT) return base
+  return `${base} This import has ${rowCount.toLocaleString()}.`
 }
 
 export function BatchInferenceOption({
@@ -15,17 +25,18 @@ export function BatchInferenceOption({
   disabled,
   blockReason,
   onChange,
+  rowCount,
   className = '',
 }: BatchInferenceOptionProps) {
-  const active = checked && !disabled
+  const blocked = checked && Boolean(blockReason)
 
   return (
     <div
       className={[
         'rounded-lg border p-3 transition-colors',
-        disabled
-          ? 'border-gray-200 bg-gray-50/80'
-          : active
+        blocked
+          ? 'border-amber-300 bg-amber-50'
+          : checked
             ? 'border-amber-300 bg-amber-50'
             : 'border-amber-200 bg-amber-50/40',
         className,
@@ -33,16 +44,14 @@ export function BatchInferenceOption({
     >
       <label
         htmlFor={id}
-        className={[
-          'flex items-start gap-3',
-          disabled ? 'cursor-not-allowed' : 'cursor-pointer',
-        ].join(' ')}
+        title={batchSizeHover(rowCount)}
+        className="flex cursor-pointer items-start gap-3"
       >
         <input
           id={id}
           type="checkbox"
-          className="mt-0.5 h-4 w-4 rounded border-gray-300 text-amber-600 focus:ring-amber-500 disabled:opacity-50"
-          checked={active}
+          className="mt-0.5 h-4 w-4 rounded border-gray-300 text-amber-600 focus:ring-amber-500"
+          checked={checked}
           disabled={disabled}
           onChange={(event) => onChange(event.target.checked)}
         />
@@ -52,10 +61,10 @@ export function BatchInferenceOption({
             Provider batch inference
           </span>
           <span className="mt-1 block text-gray-600">
-            ~50% lower token cost; LLM scores in up to 24 hours (not live).
+            ~50% lower token cost. Scores are not immediate.
           </span>
-          {blockReason ? (
-            <span className="mt-1.5 block text-amber-900">{blockReason}</span>
+          {blocked ? (
+            <span className="mt-1.5 block text-amber-950">{blockReason}</span>
           ) : null}
         </span>
       </label>

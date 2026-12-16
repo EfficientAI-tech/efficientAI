@@ -115,9 +115,6 @@ export function useEvalRetryMutations({
     if (!retryConfirmOpen) return
     setRetryUseBatchInference(evaluation?.inference_mode === 'batch')
   }, [retryConfirmOpen, evaluation?.inference_mode])
-  useEffect(() => {
-    if (retryBatchBlocked) setRetryUseBatchInference(false)
-  }, [retryBatchBlocked])
   const [retryTelephonyProvider, setRetryTelephonyProvider] = useState('')
   const [retryTelephonyIntegrationId, setRetryTelephonyIntegrationId] =
     useState('')

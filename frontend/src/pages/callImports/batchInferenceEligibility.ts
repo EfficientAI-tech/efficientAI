@@ -36,10 +36,7 @@ function gatewayManagedReason(
   const row = aiProviders.find((item) => item.id === credentialId)
   if (!row?.gateway_managed) return null
   if (GATEWAY_BATCH_PROVIDERS.has(provider)) return null
-  return (
-    `${provider} batch inference is not available through the LLM gateway. ` +
-    'Use OpenAI, Azure, AWS, Anthropic, or Google with gateway routing, or add a direct API key.'
-  )
+  return `${providerLabel(provider)} cannot use batch inference through the LLM gateway.`
 }
 
 export type BatchInferenceEligibilityInput = {
@@ -56,6 +53,22 @@ export type BatchInferenceEligibilityInput = {
   hasLlmMetrics?: boolean
   /** Server-side catalog check for OpenRouter ``:batch`` models (optional). */
   openrouterBatchModelSlugs?: string[] | null
+}
+
+function providerLabel(provider: string): string {
+  const known: Record<string, string> = {
+    openai: 'OpenAI',
+    azure: 'Azure',
+    aws: 'AWS',
+    mistral: 'Mistral',
+    xai: 'xAI',
+    anthropic: 'Anthropic',
+    google: 'Google',
+    openrouter: 'OpenRouter',
+    fireworks: 'Fireworks',
+    together: 'Together',
+  }
+  return known[provider] || provider.charAt(0).toUpperCase() + provider.slice(1)
 }
 
 function openrouterBatchSlug(model: string): string {
@@ -123,14 +136,11 @@ export function batchInferenceBlockReason(
     )
     if (gateway) return gateway
     if (isJevOrTevModel(bucket.model)) {
-      return `${bucket.model} is a JEV/TEV classifier and cannot use batch inference.`
+      return `${bucket.model} cannot use batch inference.`
     }
     if (bucket.provider === OPENROUTER_PROVIDER) {
       if (!openrouterBatchAllowed(bucket.model, input.openrouterBatchModelSlugs)) {
-        return (
-          `${bucket.model} has no OpenRouter batch variant. ` +
-          'Pick a model that supports the OpenRouter Batch API.'
-        )
+        return `${bucket.model} has no OpenRouter batch model.`
       }
       continue
     }
@@ -138,7 +148,7 @@ export function batchInferenceBlockReason(
       !LITELLM_BATCH_PROVIDERS.has(bucket.provider) &&
       !NATIVE_BATCH_PROVIDERS.has(bucket.provider)
     ) {
-      return `${bucket.provider} does not support batch inference. Choose OpenAI, Azure, AWS, Mistral, xAI, Anthropic, Google, or OpenRouter.`
+      return `${providerLabel(bucket.provider)} does not support batch inference.`
     }
   }
   return null

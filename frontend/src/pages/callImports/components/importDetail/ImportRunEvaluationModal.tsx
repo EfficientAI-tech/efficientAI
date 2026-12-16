@@ -664,14 +664,14 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                       aiProviders,
                                       hasLlmMetrics: llmEnabledMetrics.length > 0,
                                     })
-                                    const batchDisabled = Boolean(blockReason)
                                     return (
                                       <BatchInferenceOption
                                         id="run-eval-batch-inference"
                                         className="mt-3"
-                                        checked={useBatchInference && !batchDisabled}
-                                        disabled={batchDisabled}
+                                        checked={useBatchInference}
+                                        disabled={false}
                                         blockReason={blockReason}
+                                        rowCount={data.total_rows}
                                         onChange={setUseBatchInference}
                                       />
                                     )
@@ -1186,7 +1186,7 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                             </div>
                           )}
 
-                          {useBatchInference ? (
+                          {useBatchInference && !batchBlockReason ? (
                             <p
                               role="status"
                               className="text-[12px] text-amber-900"
