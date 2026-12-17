@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from uuid import uuid4
 
 import pytest
@@ -309,3 +310,53 @@ def test_generate_production_prompt_forbidden_without_hosted_agents(unlicensed_c
     assert response.status_code == 403
     assert response.json()["detail"]["error"] == "enterprise_feature_required"
     assert response.json()["detail"]["feature"] == "hosted_agents"
+
+
+def test_generate_test_prompt_allowed_without_hosted_agents(
+    unlicensed_client, monkeypatch, make_ai_provider
+):
+    make_ai_provider(provider="openai")
+
+    llm_payload = {
+        "sections": [
+            {
+                "key": "complementary_goal",
+                "title": "Role and Goal",
+                "content": "You are a caller interacting with a support agent.",
+            },
+            {"key": "talking_style", "title": "Talking Style", "content": "Speak naturally."},
+            {"key": "questions_to_ask", "title": "Questions to Ask", "content": "Ask about your issue."},
+            {
+                "key": "information_to_relay",
+                "title": "Information to Relay",
+                "content": "Provide account details when asked.",
+            },
+            {"key": "constraints", "title": "Constraints", "content": "Stay realistic."},
+        ],
+        "first_message": {
+            "production_mode": "assistant_speaks_first",
+            "production_message": "Thank you for calling support.",
+        },
+    }
+    from app.services.testing.agent_test_setup_generation import llm_service
+
+    monkeypatch.setattr(
+        llm_service,
+        "generate_response",
+        lambda **_kwargs: {"text": json.dumps(llm_payload)},
+    )
+
+    response = unlicensed_client.post(
+        "/api/v1/agents/generate-test-prompt",
+        json={
+            "production_prompt": "You are a support agent. Greet callers and help with FAQs.",
+            "agent_name": "Support Bot",
+            "language": "en",
+            "call_type": "inbound",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["sections"]) == 5
+    assert "caller interacting with a support agent" in body["test_agent_prompt"]
+    assert body["provider"] == "openai"

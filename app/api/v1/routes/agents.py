@@ -440,7 +440,6 @@ async def generate_test_prompt(
     workspace_id: UUID = Depends(get_workspace_id),
     api_key: str = Depends(get_api_key),
     db: Session = Depends(get_db),
-    _: None = Depends(require_enterprise_feature("hosted_agents")),
 ):
     """Stage 1: generate foundational test agent prompt from production prompt."""
     from app.services.testing.agent_test_setup_generation import (
