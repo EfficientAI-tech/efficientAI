@@ -1,5 +1,10 @@
 /** Keys stored in ``metric_scores`` that are not real Metric IDs. */
-const RESERVED_METRIC_SCORE_KEYS = new Set(['_billing', '__discovered_metrics__'])
+const RESERVED_METRIC_SCORE_KEYS = new Set([
+  '_billing',
+  '_batch',
+  '_batch_sync',
+  '__discovered_metrics__',
+])
 
 export function isReservedMetricScoreKey(key: string): boolean {
   if (!key) return true

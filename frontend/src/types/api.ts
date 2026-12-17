@@ -1208,6 +1208,13 @@ export interface CallImportSourceRowSkip {
   message: string
 }
 
+/** UX phase of a provider batch evaluation run that is still in flight. */
+export type BatchRunPhase =
+  | 'preparing'
+  | 'submitting'
+  | 'at_provider'
+  | 'writing_scores'
+
 export interface CallImport {
   id: string
   organization_id: string
@@ -1287,6 +1294,9 @@ export interface CallImport {
   latest_evaluation_completed_rows?: number | null
   latest_evaluation_failed_rows?: number | null
   latest_evaluation_bulk_operation?: 'abort' | 'retry' | 'force_fail_pending' | null
+  latest_evaluation_inference_mode?: 'sync' | 'batch' | null
+  /** Server-derived phase of the latest run when it is batch mode and in flight. */
+  latest_evaluation_batch_phase?: BatchRunPhase | null
   /** Any eval on this import still running / bulk op / in-flight rows. */
   any_evaluation_poll_active?: boolean
   created_at: string
@@ -1548,6 +1558,25 @@ export interface CallImportEvaluation {
    * evaluation detail Flow tab.
    */
   discover_new_metrics?: boolean
+  /** ``sync`` (default) or opt-in provider batch inference. */
+  inference_mode?: 'sync' | 'batch'
+  /** Rows parked for the provider batch and not yet submitted. */
+  batch_queued_rows?: number | null
+  batch_jobs?: {
+    id: string
+    chunk_index: number
+    attempt: number
+    provider: string
+    model: string
+    bucket_key?: string
+    status: string
+    total_rows: number
+    succeeded_rows: number
+    failed_rows: number
+    error_message?: string | null
+    submitted_at?: string | null
+    completed_at?: string | null
+  }[]
   /**
    * Set while a bulk background operation (abort, force-fail, retry) is
    * still running. The UI disables other mutating actions until cleared.
@@ -2110,6 +2139,8 @@ export interface CallImportEvaluationRow {
   diarised_transcript_status?: string | null
   diarised_transcript_error?: string | null
   status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped'
+  /** Parked for provider batch (pending + batch-wait task). */
+  batch_waiting?: boolean
   metric_scores: Record<string, any>
   error_message: string | null
   started_at: string | null

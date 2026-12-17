@@ -17,6 +17,7 @@ from . import sweep_stale_evaluations
 from . import sweep_stuck_deletes
 from . import finalize_call_import_evaluation
 from . import flush_eval_progress
+from . import poll_eval_batch_jobs  # noqa: F401
 from . import transcribe_call_import_row
 from . import run_judge_alignment
 from . import generate_evaluation_user_insights

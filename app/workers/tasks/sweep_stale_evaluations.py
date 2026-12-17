@@ -26,6 +26,50 @@ def _as_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc)
 
 
+def _batch_run_is_within_provider_window(
+    db: Session,
+    evaluation_id: UUID,
+    *,
+    started_at: datetime | None,
+    now: datetime | None,
+) -> bool:
+    """A provider batch is allowed to outlive the normal 24-hour worker limit.
+
+    Transcription can consume part of that limit before submission. Active
+    provider jobs get 24 hours from their own submission, and a run still
+    collecting transcripts gets 48 hours from its start.
+    """
+    from app.models.database import EvalBatchJob
+
+    mode, collecting = (
+        db.query(
+            CallImportEvaluation.inference_mode,
+            CallImportEvaluation.batch_collecting,
+        )
+        .filter(CallImportEvaluation.id == evaluation_id)
+        .one_or_none()
+        or (None, False)
+    )
+    if (mode or "").strip().lower() != "batch":
+        return False
+    moment = _as_utc(now or datetime.now(timezone.utc))
+    latest_submit = (
+        db.query(func.max(EvalBatchJob.submitted_at))
+        .filter(
+            EvalBatchJob.evaluation_id == evaluation_id,
+            EvalBatchJob.status.in_(
+                ("pending_submission", "submitted", "in_progress", "ingesting")
+            ),
+        )
+        .scalar()
+    )
+    if latest_submit is not None and _as_utc(latest_submit) > moment - timedelta(hours=25):
+        return True
+    if collecting and started_at is not None:
+        return _as_utc(started_at) > moment - timedelta(hours=48)
+    return False
+
+
 def stale_cutoff(now: datetime | None = None) -> datetime:
     moment = _as_utc(now or datetime.now(timezone.utc))
     return moment - timedelta(hours=STALE_RUNNING_HOURS)
@@ -77,6 +121,13 @@ def evaluation_is_stale_running(
         return False
     status, started_at, created_at = row
     if (status or "").strip().lower() != "running":
+        return False
+    if _batch_run_is_within_provider_window(
+        db,
+        evaluation_id,
+        started_at=started_at or created_at,
+        now=now,
+    ):
         return False
     age = started_at or created_at
     if age is None:

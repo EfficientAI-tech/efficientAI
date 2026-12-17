@@ -62,6 +62,7 @@ from app.models.schemas import (
     CallImportEvaluationExportRequest,
     CallImportEvaluationListResponse,
     CallImportEvaluationResponse,
+    EvalBatchJobSummary,
     CallImportEvaluationRetryRequest,
     CallImportEvaluationRetryResponse,
     CallImportEvaluationRetrySkippedItem,
@@ -219,6 +220,13 @@ def _pick_evaluation_row_transcript(
     return raw or None
 
 
+def _eval_row_batch_waiting(eval_row_obj: CallImportEvaluationRow) -> bool:
+    task_id = (getattr(eval_row_obj, "celery_task_id", None) or "").strip()
+    if task_id != "batch-wait":
+        return False
+    return eval_row_obj.status in {"pending", "running"}
+
+
 def _to_evaluation_row_response(
     eval_row_obj: CallImportEvaluationRow,
     source_row: Optional[CallImportRow],
@@ -267,6 +275,7 @@ def _to_evaluation_row_response(
         finished_at=eval_row_obj.finished_at,
         created_at=eval_row_obj.created_at,
         updated_at=eval_row_obj.updated_at,
+        batch_waiting=_eval_row_batch_waiting(eval_row_obj),
     )
 
 
@@ -427,6 +436,7 @@ def _serialize_eval(
     *,
     sibling_evaluation_ids: Optional[List[UUID]] = None,
     user_emails: Optional[Dict[UUID, str]] = None,
+    include_batch_queue: bool = False,
 ) -> CallImportEvaluationResponse:
     from app.api.v1.routes.call_import_evaluations.clusters import (
         _metric_clusters_payload,
@@ -583,8 +593,76 @@ def _serialize_eval(
         discover_new_metrics=bool(
             getattr(row, "discover_new_metrics", False)
         ),
+        inference_mode=(
+            "batch"
+            if (getattr(row, "inference_mode", None) or "sync").strip().lower()
+            == "batch"
+            else "sync"
+        ),
+        batch_jobs=_batch_job_summaries(db, row),
+        batch_queued_rows=_batch_queued_rows(row) if include_batch_queue else None,
         bulk_operation=_evaluation_bulk_operation_for_response(row.id),
     )
+
+
+def _batch_queued_rows(row: CallImportEvaluation) -> Optional[int]:
+    mode = (getattr(row, "inference_mode", None) or "sync").strip().lower()
+    if mode != "batch" or not getattr(row, "batch_collecting", False):
+        return None
+    from app.services.evaluation.batch_runs import _parked_count
+
+    return _parked_count(row.id)
+
+
+def _batch_job_summaries(db: Session, row: CallImportEvaluation) -> list:
+    mode = (getattr(row, "inference_mode", None) or "sync").strip().lower()
+    if mode != "batch":
+        return []
+    from sqlalchemy.orm import load_only
+
+    from app.models.database import EvalBatchJob
+
+    jobs = (
+        db.query(EvalBatchJob)
+        .options(
+            load_only(
+                EvalBatchJob.id,
+                EvalBatchJob.chunk_index,
+                EvalBatchJob.attempt,
+                EvalBatchJob.provider,
+                EvalBatchJob.model,
+                EvalBatchJob.llm_bucket_key,
+                EvalBatchJob.status,
+                EvalBatchJob.total_rows,
+                EvalBatchJob.succeeded_rows,
+                EvalBatchJob.failed_rows,
+                EvalBatchJob.error_message,
+                EvalBatchJob.submitted_at,
+                EvalBatchJob.completed_at,
+            )
+        )
+        .filter(EvalBatchJob.evaluation_id == row.id)
+        .order_by(EvalBatchJob.chunk_index.asc(), EvalBatchJob.attempt.asc())
+        .all()
+    )
+    return [
+        EvalBatchJobSummary(
+            id=job.id,
+            chunk_index=int(job.chunk_index or 0),
+            attempt=int(job.attempt or 1),
+            provider=job.provider,
+            model=job.model,
+            bucket_key=job.llm_bucket_key or "",
+            status=job.status,
+            total_rows=int(job.total_rows or 0),
+            succeeded_rows=int(job.succeeded_rows or 0),
+            failed_rows=int(job.failed_rows or 0),
+            error_message=job.error_message,
+            submitted_at=job.submitted_at,
+            completed_at=job.completed_at,
+        )
+        for job in jobs
+    ]
 
 
 def _normalize_name(value: Optional[str]) -> Optional[str]:

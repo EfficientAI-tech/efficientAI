@@ -9,7 +9,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.auth import Principal
-from app.models.database import AIProvider, CallImportEvaluation, Metric
+from app.models.database import CallImportEvaluation, Metric
 from app.models.enums import ModelProvider
 from app.models.schemas import CallImportEvaluationCreate, CallImportEvaluationResponse
 from app.services.call_imports.audit import stamp_call_import_actor, stamp_evaluation_actor
@@ -190,23 +190,18 @@ def create_call_import_evaluations(
                 status_code=400, detail="llm_model cannot be empty."
             )
 
+    from app.services.credentials.resolver import aligned_credential_id
+
+    run_credential_id = payload.llm_credential_id
     if payload.llm_credential_id is not None:
-        cred = (
-            db.query(AIProvider)
-            .filter(
-                AIProvider.id == payload.llm_credential_id,
-                AIProvider.organization_id == organization_id,
-            )
-            .first()
+        run_credential_id, cred_error = aligned_credential_id(
+            db,
+            organization_id=organization_id,
+            credential_id=payload.llm_credential_id,
+            provider=llm_provider_norm,
         )
-        if not cred:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    "The provided llm_credential_id does not exist in this "
-                    "organization."
-                ),
-            )
+        if cred_error:
+            raise HTTPException(status_code=400, detail=cred_error)
 
     # Per-metric overrides: keys can be either a leaf metric id (applies
     # to that metric only) or a parent metric id (applies to every
@@ -277,7 +272,22 @@ def create_call_import_evaluations(
                     ),
                 )
             if override.credential_id is not None:
-                override_dict["credential_id"] = str(override.credential_id)
+                override_provider = override_dict.get("provider") or llm_provider_norm
+                aligned, cred_error = aligned_credential_id(
+                    db,
+                    organization_id=organization_id,
+                    credential_id=override.credential_id,
+                    provider=override_provider,
+                )
+                if cred_error:
+                    raise HTTPException(
+                        status_code=400,
+                        detail=(
+                            f"Override for metric {metric_id}: {cred_error}"
+                        ),
+                    )
+                if aligned is not None:
+                    override_dict["credential_id"] = str(aligned)
             if override.llm_config is not None:
                 override_dict["llm_config"] = override.llm_config
             if override_dict:
@@ -399,6 +409,27 @@ def create_call_import_evaluations(
             if isinstance(payload.diarization_prompt, str)
             else None
         ) or None
+
+    inference_mode = (getattr(payload, "inference_mode", None) or "sync").strip().lower()
+    if inference_mode not in {"sync", "batch"}:
+        inference_mode = "sync"
+    if inference_mode == "batch":
+        from app.services.evaluation.batch_runs import assert_batch_mode_allowed
+
+        # Reject an unsupported judge before a mapped import is moved to
+        # processing. Otherwise a 400 leaves the import looking busy.
+        assert_batch_mode_allowed(
+            db,
+            metric_rows,
+            organization_id=organization_id,
+            overrides=metric_overrides_payload,
+            run_provider=llm_provider_norm,
+            run_model=llm_model_norm,
+            run_llm_config=payload.llm_config,
+            run_credential_id=(
+                str(run_credential_id) if run_credential_id else None
+            ),
+        )
 
     from app.models.enums import CallImportParameterType, CallImportStatus
     from app.services.call_imports.bulk_ops import (
@@ -602,7 +633,7 @@ def create_call_import_evaluations(
             failed_rows=0,
             llm_provider=llm_provider_norm,
             llm_model=llm_model_norm,
-            llm_credential_id=payload.llm_credential_id,
+            llm_credential_id=run_credential_id,
             llm_config=payload.llm_config,
             metric_llm_overrides=metric_overrides_payload,
             stt_provider=stt_provider_norm,
@@ -621,6 +652,8 @@ def create_call_import_evaluations(
             discover_new_metrics=bool(
                 getattr(payload, "discover_new_metrics", False)
             ),
+            inference_mode=inference_mode,
+            batch_collecting=inference_mode == "batch",
         )
         stamp_evaluation_actor(evaluation, principal, creating=True)
         db.add(evaluation)

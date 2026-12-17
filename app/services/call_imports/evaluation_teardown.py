@@ -275,6 +275,11 @@ def execute_evaluation_delete_chunk(
         clear_eval_delete_lock(evaluation_id)
         return {"status": "skipped", "reason": "not_deleting"}
 
+    from app.services.evaluation.batch_runs import cancel_evaluation_batches
+
+    cancel_evaluation_batches(catalog_db, evaluation_id)
+    catalog_db.refresh(evaluation)
+
     try:
         from app.services.call_imports.discovered_running_cache import (
             clear_discovered_running_cache,

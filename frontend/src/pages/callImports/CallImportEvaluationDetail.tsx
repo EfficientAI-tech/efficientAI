@@ -39,7 +39,7 @@ import Button from '../../components/Button'
 import ConfirmModal from '../../components/ConfirmModal'
 import { type ProviderModelValue } from '../../components/providers/ProviderModelPicker'
 import { useWorkspaceStore } from '../../store/workspaceStore'
-import StatusBadge from '../../components/shared/StatusBadge'
+import EvaluationStatusBadge from '../../components/shared/EvaluationStatusBadge'
 import { EvaluationAuditMeta } from '../../components/callImports/AuditMetaChips'
 import CallImportProgressBar from './components/CallImportProgressBar'
 import { type CallImportEvaluationRowSidePanelTabId } from './components/CallImportEvaluationRowSidePanelContent'
@@ -57,6 +57,7 @@ import {
   evaluationBackgroundJobPollMs,
   type BulkEvaluationOperation,
 } from './evaluationBulkOperation'
+import { deriveBatchRunPhase, primaryActiveBatchProvider } from './batchRunPhase'
 import { importHeaderPollMs } from './importPolling'
 import { isReservedMetricScoreKey } from './metricScoresMeta'
 import { classificationFacetColumnsForMetric } from './classificationScoreDisplay'
@@ -85,6 +86,10 @@ import { EvaluationResultsTabSwitcher } from './components/evalDetail/Evaluation
 import { EvaluationRowsTable } from './components/evalDetail/EvaluationRowsTable'
 import { EvaluationRetryRerunModals } from './components/evalDetail/EvaluationRetryRerunModals'
 import { EvaluationPdfWizard } from './components/evalDetail/EvaluationPdfWizard'
+import {
+  BatchInferenceSection,
+  evaluationProgressBatchCaption,
+} from './components/evalDetail/BatchInferenceSection'
 import {
   formatDateTime,
   formatRecordingDate,
@@ -947,9 +952,9 @@ export default function CallImportEvaluationDetail() {
       const facets = classificationFacetColumnsForMetric(
         meta
           ? {
-              custom_data_type: meta.custom_data_type,
-              custom_config: meta.custom_config,
-            }
+            custom_data_type: meta.custom_data_type,
+            custom_config: meta.custom_config,
+          }
           : undefined,
         sampleScore,
       )
@@ -1485,7 +1490,11 @@ export default function CallImportEvaluationDetail() {
               {evaluation.id}
             </div>
             <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 min-w-0 max-w-full text-sm text-gray-600">
-              <StatusBadge status={evaluation.status} />
+              <EvaluationStatusBadge
+                status={evaluation.status}
+                batchPhase={deriveBatchRunPhase(evaluation)}
+                provider={primaryActiveBatchProvider(evaluation.batch_jobs ?? [])}
+              />
               <span
                 className={
                   'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ' +
@@ -1519,6 +1528,9 @@ export default function CallImportEvaluationDetail() {
                 formatDate={formatDateTime}
               />
             </div>
+            {evaluation.inference_mode === 'batch' && (
+              <BatchInferenceSection evaluation={evaluation} />
+            )}
           </div>
 
           <div
@@ -1631,6 +1643,12 @@ export default function CallImportEvaluationDetail() {
                   </div>
                 </div>
               </div>
+              {evaluation.inference_mode === 'batch' &&
+                evaluationProgressBatchCaption(evaluation) && (
+                  <p className="mt-2 text-[11px] text-emerald-900/80 text-center">
+                    {evaluationProgressBatchCaption(evaluation)}
+                  </p>
+                )}
             </div>
           </div>
         </div>
@@ -1954,8 +1972,8 @@ export default function CallImportEvaluationDetail() {
                 const renderAggregate = (m: CallImportMetricAggregate) => {
                   const hasClassificationViz = Boolean(
                     m.classification_facets?.yes_no?.length ||
-                      m.classification_facets?.choice?.length ||
-                      m.classification_facets?.level?.length,
+                    m.classification_facets?.choice?.length ||
+                    m.classification_facets?.level?.length,
                   )
                   // For multi-label parents, the visualization "active"
                   // state is driven by the flowFilter (we route bar
@@ -2459,7 +2477,9 @@ export default function CallImportEvaluationDetail() {
           const lines = [
             `“${headerLabel}” will be permanently deleted, along with all ${evaluation.total_rows} per-row score records.`,
             evaluation.status === 'pending' || evaluation.status === 'running'
-              ? 'This run is still in flight — pending tasks will be revoked before deletion.'
+              ? evaluation.inference_mode === 'batch'
+                ? 'This run is still in flight — provider batch jobs will be cancelled before deletion.'
+                : 'This run is still in flight — pending tasks will be revoked before deletion.'
               : '',
             'The underlying CSV import stays intact; you can re-run the evaluation later.',
             'This cannot be undone.',

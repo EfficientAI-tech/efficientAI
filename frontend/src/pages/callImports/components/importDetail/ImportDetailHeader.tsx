@@ -11,6 +11,8 @@ import {
 } from 'lucide-react'
 import Button from '../../../../components/Button'
 import StatusBadge from '../../../../components/shared/StatusBadge'
+import EvaluationStatusBadge from '../../../../components/shared/EvaluationStatusBadge'
+import { latestEvaluationBatchPhase } from '../../batchRunPhase'
 import { CallImportAuditMeta } from '../../../../components/callImports/AuditMetaChips'
 import CallImportProgressBar from '../CallImportProgressBar'
 import { platformImportLabel, platformSkipLines } from '../../platformImportLabel'
@@ -206,7 +208,10 @@ export function ImportDetailHeader({
                 {data.latest_evaluation_status ? (
                   <>
                     <span className="text-xs text-gray-500">Latest evaluation</span>
-                    <StatusBadge status={data.latest_evaluation_status} />
+                    <EvaluationStatusBadge
+                      status={data.latest_evaluation_status}
+                      batchPhase={latestEvaluationBatchPhase(data)}
+                    />
                   </>
                 ) : (
                   <StatusBadge status={data.status} />

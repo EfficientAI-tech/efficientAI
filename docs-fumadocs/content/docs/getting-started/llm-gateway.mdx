@@ -69,6 +69,14 @@ EfficientAI sends a harmless placeholder `api_key` to satisfy LiteLLM's OpenAI c
 
 Voice agents and non-LiteLLM paths still require direct provider credentials.
 
+### Gateway-managed batch inference
+
+Call-import **async batch inference** (the opt-in 50% Batch API path) works through the same Bifrost or LiteLLM Proxy when the selected AI Provider credential routes via the gateway. Supported providers: **OpenAI, Azure, AWS (Bedrock), Anthropic, and Google (Gemini)**. EfficientAI uploads OpenAI-shaped JSONL, then talks to Bifrost's `/openai/v1/files` + `/v1/batches` APIs (with per-request `provider` routing) or LiteLLM Proxy batch endpoints with `custom_llm_provider=litellm_proxy`.
+
+Gateway-managed credentials without a stored API key are allowed for those providers. Mistral, xAI, and OpenRouter batch still need a direct key or their dedicated batch transports.
+
+Direct API keys on **Direct API key** routing continue to use provider-native batch (LiteLLM in-process, OpenRouter, or native Anthropic/Gemini) as before.
+
 ## Organization overrides (Integrations UI)
 
 On **Configurations → Integrations**, open **LLM Gateway** to configure per-organization settings:
@@ -137,8 +145,9 @@ Only providers supported by **both** LiteLLM and your gateway deployment work th
 
 ## Known limitations
 
-- **Gemini Files API uploads** (`litellm.create_file` used during LLM diarisation for large audio) go directly to Google. Only the subsequent `litellm.completion` diarisation call is proxied.
+- **Gemini Files API uploads** (`litellm.create_file` used during LLM diarisation for large audio) go directly to Google. Only the subsequent `litellm.completion` diarisation call is proxied. Eval **batch** scoring for Gemini through the gateway uses Bifrost/Proxy batch instead of direct Google upload.
 - **Voice agents** are not routed through the LLM gateway.
+- **Gateway batch** does not cover Mistral, xAI, or OpenRouter batch catalogs.
 
 ## Example call shapes
 

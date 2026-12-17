@@ -34,6 +34,12 @@ import {
   USAGE_SECTION_SOURCE_PREFIX,
 } from './usageProductHints'
 import { usageModelDisplayLabel, type UsageModelLabelContext } from './usageModelLabel'
+import InferenceModeBadge from './InferenceModeBadge'
+import {
+  isExactInferenceDrillFilter,
+  parseInferenceModeApiParam,
+  type InferenceMode,
+} from './inferenceMode'
 
 type DrillGroupBy =
   | 'workspace'
@@ -99,6 +105,7 @@ type BreakdownRow = {
   tts_cost_micro_usd?: number
   total_cost_micro_usd?: number
   costs?: UsageCosts
+  inference_mode?: InferenceMode | null
 }
 
 type WorkspaceSourceRow = BreakdownRow & {
@@ -409,6 +416,18 @@ function rowLabel(groupBy: DrillGroupBy, row: BreakdownRow, options?: FilterOpti
   return row.usage_kind || '—'
 }
 
+function showBatchInferenceBadge(
+  groupBy: DrillGroupBy,
+  row: BreakdownRow,
+): row is BreakdownRow & { inference_mode: 'batch' | 'openrouter_batch' } {
+  const mode = row.inference_mode
+  if (mode !== 'batch' && mode !== 'openrouter_batch') return false
+  if (groupBy === 'resource') {
+    return row.resource_type === 'call_import_evaluation'
+  }
+  return groupBy === 'model' || groupBy === 'usage_kind'
+}
+
 function tableRowLabel(
   groupBy: DrillGroupBy,
   row: TableRow,
@@ -582,6 +601,9 @@ export default function Usage({
   const model = searchParams.get('model') || ''
   const usageKind = (searchParams.get('usage_kind') as Kind) || ''
   const productSection = searchParams.get('product_section') || ''
+  const inferenceModeApi = parseInferenceModeApiParam(
+    searchParams.get('inference_mode'),
+  )
   const { usagePolicy, isLoaded: licenseLoaded, fetchLicense } = useLicenseStore()
   const showOssUsageNotice = licenseLoaded && !usagePolicy.extended_history
   const maxHistoryDays = !licenseLoaded
@@ -632,7 +654,7 @@ export default function Usage({
 
   useEffect(() => {
     if (!model) setDrilledModelContext(undefined)
-  }, [model])
+  }, [model, inferenceModeApi])
 
   const showWorkspaceComposite =
     Boolean(workspaceId) &&
@@ -669,6 +691,7 @@ export default function Usage({
     usage_kind: usageKind || undefined,
     model: model || undefined,
     resource_id: evaluationId || undefined,
+    inference_mode: inferenceModeApi || undefined,
   }
 
   const dataParams = {
@@ -689,6 +712,7 @@ export default function Usage({
     model,
     usageKind,
     productSection,
+    inferenceModeApi,
     groupBy,
     showWorkspaceComposite ? '1' : '0',
   ].join('|')
@@ -994,12 +1018,16 @@ export default function Usage({
 
   const modelLabelContext = useMemo((): UsageModelLabelContext | undefined => {
     if (!model) return undefined
-    const fromBreakdown = breakdown?.rows?.find((row) => row.model === model)
+    const fromBreakdown = breakdown?.rows?.find(
+      (row) =>
+        row.model === model &&
+        (!inferenceModeApi || row.inference_mode === inferenceModeApi),
+    )
     if (fromBreakdown) return fromBreakdown
     if (drilledModelContext) return drilledModelContext
     if (usageKind) return { usage_kind: usageKind }
     return undefined
-  }, [breakdown?.rows, drilledModelContext, model, usageKind])
+  }, [breakdown?.rows, drilledModelContext, model, usageKind, inferenceModeApi])
 
   const modelDisplayLabel = model
     ? usageModelDisplayLabel(model, modelLabelContext)
@@ -1046,6 +1074,7 @@ export default function Usage({
               model: null,
               usage_kind: null,
               product_section: null,
+              inference_mode: null,
             })
           : undefined,
     },
@@ -1062,6 +1091,7 @@ export default function Usage({
                   model: null,
                   usage_kind: null,
                   product_section: null,
+                  inference_mode: null,
                 })
               : undefined,
         },
@@ -1090,6 +1120,7 @@ export default function Usage({
                   model: null,
                   usage_kind: null,
                   product_section: null,
+                  inference_mode: null,
                 })
               : undefined,
         },
@@ -1116,6 +1147,7 @@ export default function Usage({
       model: null,
       usage_kind: null,
       product_section: null,
+      inference_mode: null,
     })
   }
 
@@ -1126,6 +1158,7 @@ export default function Usage({
       model: null,
       usage_kind: null,
       product_section: null,
+      inference_mode: null,
     })
   }
 
@@ -1139,6 +1172,7 @@ export default function Usage({
       usage_kind: null,
       model: null,
       product_section: null,
+      inference_mode: null,
     })
   }
 
@@ -1151,6 +1185,7 @@ export default function Usage({
           model: null,
           usage_kind: null,
           product_section: null,
+          inference_mode: null,
         })
         return
       }
@@ -1173,6 +1208,7 @@ export default function Usage({
         model: null,
         usage_kind: null,
         product_section: null,
+        inference_mode: null,
       })
       return
     }
@@ -1183,6 +1219,7 @@ export default function Usage({
         model: null,
         usage_kind: null,
         product_section: null,
+        inference_mode: null,
       })
       return
     }
@@ -1193,6 +1230,7 @@ export default function Usage({
         resource_id: null,
         model: null,
         usage_kind: null,
+        inference_mode: null,
       })
       return
     }
@@ -1202,6 +1240,7 @@ export default function Usage({
         model: null,
         usage_kind: null,
         product_section: null,
+        inference_mode: null,
       })
       return
     }
@@ -1213,7 +1252,15 @@ export default function Usage({
         call_count: row.call_count,
         usage_kind: row.usage_kind,
       })
-      setParams({ model: row.model, usage_kind: null })
+      const tier =
+        row.inference_mode && isExactInferenceDrillFilter(row.inference_mode)
+          ? row.inference_mode
+          : null
+      setParams({
+        model: row.model,
+        usage_kind: null,
+        inference_mode: tier,
+      })
     }
   }
 
@@ -1384,6 +1431,7 @@ export default function Usage({
         tagId={tagId}
         usageKind={usageKind}
         model={model}
+        inferenceModeApi={inferenceModeApi}
         productSection={productSection}
         options={filterOptions}
         filtersLoading={filtersLoading}
@@ -1404,6 +1452,7 @@ export default function Usage({
             resource_id: null,
           })
         }
+        onInferenceModeChange={(v) => setParams({ inference_mode: v || null })}
         onEvaluationChange={(id) => {
           if (id.startsWith(USAGE_SECTION_SOURCE_PREFIX)) {
             const section = id.slice(USAGE_SECTION_SOURCE_PREFIX.length)
@@ -1413,6 +1462,7 @@ export default function Usage({
               call_import_id: null,
               model: null,
               usage_kind: null,
+              inference_mode: null,
             })
             return
           }
@@ -1424,10 +1474,13 @@ export default function Usage({
             product_section: id ? resource?.product_section || null : null,
             model: null,
             usage_kind: null,
+            inference_mode: null,
           })
         }}
         onUsageKindChange={(k) => setParams({ usage_kind: k || null })}
-        onModelChange={(v) => setParams({ model: v || null })}
+        onModelChange={(v) =>
+          setParams({ model: v || null, inference_mode: null })
+        }
         onClearAll={handleClearAll}
         maxHistoryDays={maxHistoryDays}
       />
@@ -1490,7 +1543,7 @@ export default function Usage({
                           : true
                       return (
                         <tr
-                          key={idx}
+                          key={`${idx}-${'inference_mode' in row ? row.inference_mode ?? '' : ''}-${'model' in row ? row.model ?? '' : ''}`}
                           className={
                             drillable
                               ? 'hover:bg-[#fefce8]/60 cursor-pointer group'
@@ -1507,8 +1560,12 @@ export default function Usage({
                                   </span>
                                 ) : null}
                                 {showRowTitle ? (
-                                  <span className="truncate block font-medium">
-                                    {rowTitle}
+                                  <span className="flex min-w-0 items-baseline font-medium">
+                                    <span className="truncate">{rowTitle}</span>
+                                    {!('rowKind' in row) &&
+                                      showBatchInferenceBadge(groupBy, row) ? (
+                                      <InferenceModeBadge mode={row.inference_mode} />
+                                    ) : null}
                                   </span>
                                 ) : !('rowKind' in row) ? (
                                   <span className="truncate block">{rowTitle}</span>

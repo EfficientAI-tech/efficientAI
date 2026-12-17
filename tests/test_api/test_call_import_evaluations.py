@@ -20,6 +20,7 @@ from app.models.database import (
     CallImportEvaluation,
     CallImportEvaluationRow,
     CallImportRow,
+    EvalBatchJob,
     Metric,
     Organization,
     TelephonyIntegration,
@@ -341,6 +342,54 @@ def test_create_evaluation_happy_path(authenticated_client, db_session, org_id, 
     assert body["selected_metric_ids"] == [str(metric.id)]
     # Diarised is the only supported transcript source now.
     assert body["transcript_source"] == "diarised"
+    assert body["inference_mode"] == "sync"
+    assert body["batch_jobs"] == []
+
+
+def test_create_evaluation_rejects_non_batch_providers(
+    authenticated_client, db_session, org_id, seed_org
+):
+    metric = _make_metric(db_session, org_id)
+    call_import, _rows = _make_call_import(db_session, org_id, rows=1)
+
+    together = authenticated_client.post(
+        f"/api/v1/call-imports/{call_import.id}/evaluations",
+        json=_eval_body(
+            [metric.id],
+            inference_mode="batch",
+            llm_provider="together",
+            llm_model="llama-3",
+        ),
+    )
+    assert together.status_code == 400, together.text
+    assert "together" in together.text
+
+    jev = authenticated_client.post(
+        f"/api/v1/call-imports/{call_import.id}/evaluations",
+        json=_eval_body(
+            [metric.id],
+            inference_mode="batch",
+            llm_provider="openai",
+            llm_model="tev1-judge",
+        ),
+    )
+    assert jev.status_code == 400, jev.text
+    assert "JEV/TEV" in jev.text
+
+    override = authenticated_client.post(
+        f"/api/v1/call-imports/{call_import.id}/evaluations",
+        json=_eval_body(
+            [metric.id],
+            inference_mode="batch",
+            llm_provider="openai",
+            llm_model="gpt-4o",
+            metric_llm_overrides={
+                str(metric.id): {"provider": "anthropic", "model": "claude-3-5-sonnet"}
+            },
+        ),
+    )
+    assert override.status_code == 400, override.text
+    assert "OpenRouter" in override.text or "anthropic" in override.text.lower()
 
 
 def test_create_evaluation_rejects_foreign_metric(
@@ -1744,6 +1793,80 @@ def test_call_import_without_evaluation_has_null_latest_eval_progress(
     assert body["latest_evaluation_total_rows"] is None
     assert body["latest_evaluation_completed_rows"] is None
     assert body["latest_evaluation_failed_rows"] is None
+    assert body["latest_evaluation_inference_mode"] is None
+    assert body["latest_evaluation_batch_phase"] is None
+
+
+def test_call_import_latest_evaluation_batch_phase(
+    authenticated_client, db_session, org_id, seed_org
+):
+    metric = _make_metric(db_session, org_id)
+    call_import, _rows = _make_call_import(db_session, org_id, rows=1)
+
+    created = authenticated_client.post(
+        f"/api/v1/call-imports/{call_import.id}/evaluations",
+        json=_eval_body([metric.id], transcript_sources=["production"], auto_transcribe=False),
+    )
+    assert created.status_code == 202, created.text
+    eval_id = UUID(created.json()["id"])
+
+    def latest_fields():
+        detail = authenticated_client.get(f"/api/v1/call-imports/{call_import.id}")
+        assert detail.status_code == 200, detail.text
+        body = detail.json()
+        return body["latest_evaluation_inference_mode"], body["latest_evaluation_batch_phase"]
+
+    assert latest_fields() == ("sync", None)
+
+    evaluation = (
+        db_session.query(CallImportEvaluation)
+        .filter(CallImportEvaluation.id == eval_id)
+        .one()
+    )
+    evaluation.inference_mode = "batch"
+    evaluation.status = "running"
+    db_session.commit()
+    assert latest_fields() == ("batch", "preparing")
+
+    job = EvalBatchJob(
+        evaluation_id=eval_id,
+        provider="openai",
+        model="gpt-5-nano",
+        status="in_progress",
+        total_rows=1,
+    )
+    db_session.add(job)
+    db_session.commit()
+    assert latest_fields() == ("batch", "at_provider")
+
+    listed = authenticated_client.get("/api/v1/call-imports", params={"page": 1, "page_size": 50})
+    assert listed.status_code == 200, listed.text
+    item = next(i for i in listed.json()["items"] if i["id"] == str(call_import.id))
+    assert item["latest_evaluation_batch_phase"] == "at_provider"
+
+    job.status = "ingesting"
+    db_session.commit()
+    assert latest_fields() == ("batch", "writing_scores")
+
+    job.status = "completed"
+    evaluation.status = "completed"
+    db_session.commit()
+    assert latest_fields() == ("batch", None)
+
+
+def test_batch_phase_from_job_statuses():
+    from app.services.call_imports.bulk_ops import _batch_phase_from_job_statuses
+
+    assert _batch_phase_from_job_statuses(set()) == "preparing"
+    assert _batch_phase_from_job_statuses({"pending_submission"}) == "submitting"
+    assert (
+        _batch_phase_from_job_statuses({"pending_submission", "in_progress"})
+        == "at_provider"
+    )
+    assert (
+        _batch_phase_from_job_statuses({"submitted", "ingesting"})
+        == "writing_scores"
+    )
 
 
 def test_materialized_evaluation_has_started_at(

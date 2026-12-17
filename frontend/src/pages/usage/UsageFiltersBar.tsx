@@ -6,6 +6,11 @@ import UsageDateRangePicker from './UsageDateRangePicker'
 import { usageTheme } from './usageTheme'
 import { CALL_IMPORT_PRODUCT_SECTIONS, USAGE_SECTION_SOURCE_PREFIX } from './usageProductHints'
 import { usageModelDisplayLabel } from './usageModelLabel'
+import {
+  INFERENCE_MODE_FILTER_OPTIONS,
+  inferenceModeChipLabel,
+  parseInferenceFilterForBar,
+} from './inferenceMode'
 
 type Kind = '' | 'llm' | 'stt' | 'tts'
 
@@ -33,6 +38,7 @@ type UsageFiltersBarProps = {
   tagId: string
   usageKind: Kind
   model: string
+  inferenceModeApi: string
   productSection?: string
   options?: FilterOptions
   filtersLoading?: boolean
@@ -44,6 +50,7 @@ type UsageFiltersBarProps = {
   onEvaluationChange: (id: string) => void
   onUsageKindChange: (v: Kind) => void
   onModelChange: (v: string) => void
+  onInferenceModeChange: (v: string) => void
   onClearAll: () => void
   maxHistoryDays?: number | null
   /** Currency and cost breakdown — aligned to the right of the timeline row. */
@@ -67,6 +74,7 @@ export default function UsageFiltersBar({
   tagId,
   usageKind,
   model,
+  inferenceModeApi,
   productSection = '',
   options,
   filtersLoading,
@@ -78,6 +86,7 @@ export default function UsageFiltersBar({
   onEvaluationChange,
   onUsageKindChange,
   onModelChange,
+  onInferenceModeChange,
   onClearAll,
   maxHistoryDays = null,
   trailing,
@@ -110,6 +119,8 @@ export default function UsageFiltersBar({
   const sourceSelectValue =
     evaluationId ||
     (productSection ? `${USAGE_SECTION_SOURCE_PREFIX}${productSection}` : '')
+
+  const inferenceModeFilter = parseInferenceFilterForBar(inferenceModeApi || null)
 
   const activeChips = useMemo((): ActiveChip[] => {
     const chips: ActiveChip[] = []
@@ -169,6 +180,16 @@ export default function UsageFiltersBar({
         onClear: () => onModelChange(''),
       })
     }
+    if (inferenceModeApi) {
+      chips.push({
+        key: 'inference',
+        label:
+          (inferenceModeFilter
+            ? INFERENCE_MODE_FILTER_OPTIONS.find((o) => o.id === inferenceModeFilter)?.label
+            : undefined) ?? inferenceModeChipLabel(inferenceModeApi),
+        onClear: () => onInferenceModeChange(''),
+      })
+    }
     return chips
   }, [
     workspaceId,
@@ -193,6 +214,9 @@ export default function UsageFiltersBar({
     onEvaluationChange,
     onUsageKindChange,
     onModelChange,
+    inferenceModeApi,
+    inferenceModeFilter,
+    onInferenceModeChange,
   ])
 
   const hasActiveScope = Boolean(
@@ -203,7 +227,8 @@ export default function UsageFiltersBar({
     evaluationId ||
     model ||
     usageKind ||
-    productSection,
+    productSection ||
+    inferenceModeApi,
   )
   const hasScopeFilters = activeChips.length > 0
 
@@ -337,6 +362,23 @@ export default function UsageFiltersBar({
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-gray-500 shrink-0">Inference</span>
+              {INFERENCE_MODE_FILTER_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id || 'all'}
+                  type="button"
+                  onClick={() => onInferenceModeChange(opt.id)}
+                  className={`rounded-full px-3 py-1 text-xs font-medium transition-colors border ${inferenceModeFilter === opt.id
+                    ? usageTheme.pillActive
+                    : usageTheme.pillInactive
+                    }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-medium text-gray-500 shrink-0">Kind</span>
               {KIND_OPTIONS.map((k) => {
                 const disabled = k.id !== '' && !availableKinds.has(k.id)
@@ -349,10 +391,10 @@ export default function UsageFiltersBar({
                     title={hint}
                     onClick={() => !disabled && onUsageKindChange(k.id)}
                     className={`rounded-full px-3 py-1 text-xs font-medium transition-colors border ${usageKind === k.id && !disabled
-                        ? usageTheme.pillActive
-                        : disabled
-                          ? 'border-transparent text-gray-400 cursor-not-allowed opacity-60'
-                          : usageTheme.pillInactive
+                      ? usageTheme.pillActive
+                      : disabled
+                        ? 'border-transparent text-gray-400 cursor-not-allowed opacity-60'
+                        : usageTheme.pillInactive
                       }`}
                   >
                     {k.label}

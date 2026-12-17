@@ -213,7 +213,9 @@ def _resolve_alias(alias_map: Dict[str, str], key: str) -> str:
 # in ``app/workers/tasks/helpers/llm_evaluation.py`` — kept local here to
 # avoid a worker import cycle from the routes module.
 DISCOVERED_METRICS_KEY = "__discovered_metrics__"
-METRIC_SCORES_META_KEYS = frozenset({DISCOVERED_METRICS_KEY, "_billing"})
+METRIC_SCORES_META_KEYS = frozenset(
+    {DISCOVERED_METRICS_KEY, "_billing", "_batch", "_batch_sync"}
+)
 
 
 def _is_metric_scores_meta_key(key: str) -> bool:

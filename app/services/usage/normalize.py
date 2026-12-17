@@ -73,13 +73,23 @@ def normalize_llm_usage(raw_response: Any = None, *, usage: Any = None) -> Usage
             usage_obj = getattr(raw_response, "usage", None)
 
     data = _usage_mapping(usage_obj)
-    prompt_tokens = _as_int(data.get("prompt_tokens") or data.get("input_tokens"))
+    prompt_tokens = _as_int(
+        data.get("prompt_tokens")
+        or data.get("input_tokens")
+        or data.get("promptTokenCount")
+    )
     completion_tokens = _as_int(
-        data.get("completion_tokens") or data.get("output_tokens")
+        data.get("completion_tokens")
+        or data.get("output_tokens")
+        or data.get("candidatesTokenCount")
     )
 
-    cache_read = _as_int(data.get("cache_read_input_tokens"))
-    cache_creation = _as_int(data.get("cache_creation_input_tokens"))
+    cache_read = _as_int(
+        data.get("cache_read_input_tokens") or data.get("cachedContentTokenCount")
+    )
+    cache_creation = _as_int(
+        data.get("cache_creation_input_tokens") or data.get("cacheCreationInputTokens")
+    )
 
     prompt_details = _details_dict(data, "prompt_tokens_details")
     if not cache_read:

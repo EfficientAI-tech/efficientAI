@@ -490,6 +490,42 @@ def evaluate_call_import_row_audio_task(
             )
 
             if needs_llm:
+                from app.services.evaluation.batch_runs import (
+                    park_eval_row_for_batch,
+                    schedule_eval_batch_submit,
+                    should_park_for_batch,
+                )
+
+                if should_park_for_batch(
+                    evaluation, restricted_metric_ids, eval_row=eval_row
+                ):
+                    from app.workers.tasks.evaluate_call_import_row_core import (
+                        row_needs_computed_phase,
+                    )
+
+                    # Do not chain the live judge. Computed metrics still need
+                    # the row worker, so hand the row back to dispatch.
+                    if row_needs_computed_phase(
+                        catalog_db,
+                        evaluation,
+                        source_row,
+                        restricted_metric_ids=restricted_metric_ids,
+                        eval_row=eval_row,
+                    ):
+                        eval_row.status = "pending"
+                        eval_row.celery_task_id = None
+                        row_db.commit()
+                        return {
+                            "status": "batch_local_pending",
+                            "eval_row_id": eval_row_id,
+                        }
+                    park_eval_row_for_batch(row_db, eval_row)
+                    schedule_eval_batch_submit(evaluation.id)
+                    return {
+                        "status": "batch_wait",
+                        "eval_row_id": eval_row_id,
+                    }
+
                 from uuid import uuid4
 
                 mine = str(self.request.id or "")

@@ -717,6 +717,8 @@ export class CallImportsApi {
        * panel on the evaluation detail Flow tab.
        */
       discover_new_metrics?: boolean
+      /** ``sync`` (default) or opt-in provider ``batch`` inference. */
+      inference_mode?: 'sync' | 'batch'
       /** Telephony credentials when starting from a mapped batch. */
       provider?: string | null
       telephony_integration_id?: string | null
@@ -1439,6 +1441,7 @@ export class CallImportsApi {
        * map. Used to route classification metrics to a System 1 model.
        */
       metricLlmOverrides?: Record<string, CallImportEvaluationLLMOverride>
+      inferenceMode?: 'sync' | 'batch'
     },
   ): Promise<CallImportEvaluationRetryResponse> {
     const body: Record<string, unknown> = {}
@@ -1494,6 +1497,9 @@ export class CallImportsApi {
     }
     if (options?.includeCompleted) {
       body.include_completed = true
+    }
+    if (options?.inferenceMode) {
+      body.inference_mode = options.inferenceMode
     }
     const response = await this.client.post(
       `/api/v1/call-imports/${callImportId}/evaluations/${evaluationId}/retry`,

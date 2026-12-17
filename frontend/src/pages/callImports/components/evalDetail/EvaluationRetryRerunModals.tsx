@@ -8,6 +8,7 @@ import {
 import Button from '../../../../components/Button'
 import ProviderModelPicker from '../../../../components/providers/ProviderModelPicker'
 import {
+  credentialIdForProvider,
   isLLMSelectionComplete,
   isStandardJudgeModel,
 } from '../../../../lib/llmModelOptions'
@@ -17,6 +18,8 @@ import TelephonyCredentialPicker, {
   isCredentialSelectionValid,
 } from '../TelephonyCredentialPicker'
 import { STT_PROVIDER_ALLOWLIST, type useEvalRetryMutations } from '../../hooks/useEvalRetryMutations'
+import { batchInferenceBlockReason } from '../../batchInferenceEligibility'
+import { BatchInferenceOption } from '../BatchInferenceOption'
 
 type RetryApi = ReturnType<typeof useEvalRetryMutations>
 
@@ -75,6 +78,8 @@ export function EvaluationRetryRerunModals({
     retryClassificationLLM,
     setRetryClassificationLLM,
     retryAllFailedMutation,
+    retryUseBatchInference,
+    setRetryUseBatchInference,
     rerunMetricsOpen,
     setRerunMetricsOpen,
     rerunMetricIds,
@@ -87,6 +92,19 @@ export function EvaluationRetryRerunModals({
     setRerunError,
     rerunMetricsMutation,
   } = retry
+  const retryBatchReason = batchInferenceBlockReason({
+    runProvider: retryLLM.provider ?? evaluation.llm_provider,
+    runModel: retryLLM.model ?? evaluation.llm_model,
+    runCredentialId: credentialIdForProvider(
+      aiProviders,
+      retryLLM.provider ?? evaluation.llm_provider,
+      retryLLM.credential_id,
+    ),
+    overrides: evaluation.metric_llm_overrides ?? {},
+    aiProviders,
+  })
+  const retryBatchChoiceBlocked =
+    retryUseBatchInference && Boolean(retryBatchReason)
   return (
     <>
       {retryConfirmOpen &&
@@ -224,8 +242,8 @@ export function EvaluationRetryRerunModals({
                         aria-pressed={retryTranscribeMode === 'llm_only'}
                         onClick={() => setRetryTranscribeMode('llm_only')}
                         className={`px-3 py-1 text-[11px] font-medium rounded-md transition ${retryTranscribeMode === 'llm_only'
-                            ? 'bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-200'
-                            : 'text-gray-600 hover:text-gray-900'
+                          ? 'bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-200'
+                          : 'text-gray-600 hover:text-gray-900'
                           }`}
                       >
                         LLM only (audio in)
@@ -236,8 +254,8 @@ export function EvaluationRetryRerunModals({
                         aria-pressed={retryTranscribeMode === 'stt_llm'}
                         onClick={() => setRetryTranscribeMode('stt_llm')}
                         className={`px-3 py-1 text-[11px] font-medium rounded-md transition inline-flex items-center gap-1.5 ${retryTranscribeMode === 'stt_llm'
-                            ? 'bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-200'
-                            : 'text-gray-600 hover:text-gray-900'
+                          ? 'bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-200'
+                          : 'text-gray-600 hover:text-gray-900'
                           }`}
                       >
                         STT + LLM diariser
@@ -314,6 +332,15 @@ export function EvaluationRetryRerunModals({
                   </div>
                 )}
 
+                <BatchInferenceOption
+                  id="retry-failed-batch-inference"
+                  checked={retryUseBatchInference}
+                  disabled={false}
+                  blockReason={retryBatchReason}
+                  rowCount={evaluation.total_rows}
+                  onChange={setRetryUseBatchInference}
+                />
+
                 <div className="rounded-md bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
                   Completed rows and rows currently in progress are
                   left alone, so this is safe to run mid-evaluation.
@@ -347,13 +374,18 @@ export function EvaluationRetryRerunModals({
                   variant="primary"
                   leftIcon={<RotateCw className="h-4 w-4" />}
                   onClick={() => {
-                    if (!retryAllFailedMutation.isPending) {
-                      retryAllFailedMutation.mutate()
-                    }
+                    if (retryAllFailedMutation.isPending || retryBatchChoiceBlocked) return
+                    retryAllFailedMutation.mutate()
                   }}
                   isLoading={retryAllFailedMutation.isPending}
+                  title={
+                    retryBatchChoiceBlocked
+                      ? 'Uncheck batch inference or pick a supported model.'
+                      : undefined
+                  }
                   disabled={
                     retryAllFailedMutation.isPending ||
+                    retryBatchChoiceBlocked ||
                     !isLLMSelectionComplete(retryLLM, aiProviders) ||
                     !retryClassificationReady ||
                     !isCredentialSelectionValid(
@@ -407,6 +439,13 @@ export function EvaluationRetryRerunModals({
                         metrics; other metrics' values stay
                         byte-identical.
                       </p>
+                      {evaluation.inference_mode === 'batch' && (
+                        <p className="text-xs text-amber-800 mt-1.5">
+                          This run used provider batch inference. Re-run
+                          scores rows live at full token price, not the
+                          batch discount.
+                        </p>
+                      )}
                     </div>
                     <button
                       type="button"

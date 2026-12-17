@@ -41,7 +41,6 @@ from app.services.call_imports.audit import (
 )
 from app.services.workspace_rbac import resolve_workspace_capabilities
 from app.models.database import (
-    AIProvider,
     CallImport,
     CallImportEvaluation,
     CallImportEvaluationReportSnapshot,
@@ -269,6 +268,7 @@ def _reset_eval_row_for_retry(
     metric_ids: Optional[List[UUID]] = None,
     skip_revoke: bool = False,
     skip_chain: bool = False,
+    force_sync_judge: bool = False,
 ) -> None:
     """Wipe per-row state so the worker can re-run it cleanly.
 
@@ -300,6 +300,10 @@ def _reset_eval_row_for_retry(
         eval_row.metric_scores,
         metric_ids,
     )
+    if force_sync_judge:
+        scores = dict(eval_row.metric_scores or {})
+        scores["_batch_sync"] = True
+        eval_row.metric_scores = scores
     eval_row.started_at = None
     eval_row.finished_at = None
     task_id = (eval_row.celery_task_id or "").strip()
@@ -449,24 +453,31 @@ def _apply_retry_overrides(
         evaluation.llm_model = new_model
 
     # --- LLM credential pin ---
-    if payload.llm_credential_id is not None:
-        cred = (
-            db.query(AIProvider)
-            .filter(
-                AIProvider.id == payload.llm_credential_id,
-                AIProvider.organization_id == organization_id,
-            )
-            .first()
+    # A pin left over from another provider (for example an OpenRouter key on
+    # an OpenAI run) is dropped. The retry then uses that provider's own key.
+    from app.services.credentials.resolver import aligned_credential_id
+
+    def _aligned_pin(credential_id, provider: str | None):
+        pin, cred_error = aligned_credential_id(
+            db,
+            organization_id=organization_id,
+            credential_id=credential_id,
+            provider=provider,
         )
-        if not cred:
-            raise HTTPException(
-                status_code=400,
-                detail=(
-                    "The provided llm_credential_id does not exist in "
-                    "this organization."
-                ),
-            )
-        evaluation.llm_credential_id = payload.llm_credential_id
+        if cred_error:
+            raise HTTPException(status_code=400, detail=cred_error)
+        return pin
+
+    if payload.llm_credential_id is not None:
+        evaluation.llm_credential_id = _aligned_pin(
+            payload.llm_credential_id,
+            evaluation.llm_provider,
+        )
+    elif evaluation.llm_credential_id is not None:
+        evaluation.llm_credential_id = _aligned_pin(
+            evaluation.llm_credential_id,
+            evaluation.llm_provider,
+        )
 
     if payload.llm_config is not None:
         evaluation.llm_config = payload.llm_config
@@ -522,7 +533,12 @@ def _apply_retry_overrides(
                     ),
                 )
             if override.credential_id is not None:
-                override_dict["credential_id"] = str(override.credential_id)
+                override_provider = (
+                    override_dict.get("provider") or evaluation.llm_provider
+                )
+                aligned = _aligned_pin(override.credential_id, override_provider)
+                if aligned is not None:
+                    override_dict["credential_id"] = str(aligned)
             if override.llm_config is not None:
                 override_dict["llm_config"] = override.llm_config
             if override_dict:
@@ -948,6 +964,38 @@ async def retry_call_import_evaluation(
             payload=payload,
         )
 
+    retry_inference_mode = None
+    if payload is not None and payload.inference_mode is not None:
+        retry_inference_mode = payload.inference_mode.strip().lower()
+    elif metric_ids is None and not requested_ids:
+        run_mode = (getattr(evaluation, "inference_mode", None) or "sync").strip().lower()
+        if run_mode == "batch":
+            retry_inference_mode = "batch"
+    if retry_inference_mode == "batch" and metric_ids is None:
+        from app.services.evaluation.batch_runs import assert_batch_mode_allowed
+        from app.workers.tasks.evaluate_call_import_row_core import load_enabled_metrics
+
+        metric_rows = load_enabled_metrics(db, evaluation)
+        overrides = (
+            evaluation.metric_llm_overrides
+            if isinstance(evaluation.metric_llm_overrides, dict)
+            else {}
+        )
+        assert_batch_mode_allowed(
+            db,
+            metric_rows,
+            organization_id=organization_id,
+            overrides=overrides,
+            run_provider=evaluation.llm_provider,
+            run_model=evaluation.llm_model,
+            run_llm_config=(
+                evaluation.llm_config if isinstance(evaluation.llm_config, dict) else None
+            ),
+            run_credential_id=(
+                str(evaluation.llm_credential_id) if evaluation.llm_credential_id else None
+            ),
+        )
+
     _mark_evaluation_running_for_retry(evaluation)
 
     _claim_evaluation_bulk_operation(eval_id, "retry")
@@ -969,6 +1017,7 @@ async def retry_call_import_evaluation(
             "transcribe_overwrite": transcribe_overwrite,
             "retry_search_term": retry_search or None,
             "retry_status_filter": retry_status,
+            "inference_mode": retry_inference_mode,
         },
     )
 
@@ -1060,19 +1109,33 @@ async def retry_call_import_evaluation_row(
             _shard_id,
         ):
             _prepare_source_row_for_retry(source_row, transcribe_overwrite=False)
-            _reset_eval_row_for_retry(eval_row)
+            _reset_eval_row_for_retry(
+                eval_row,
+                force_sync_judge=(
+                    (getattr(evaluation, "inference_mode", None) or "") == "batch"
+                ),
+            )
             row_db.commit()
             targets = [(eval_row, source_row)]
     else:
         for er, source_row in targets:
             _prepare_source_row_for_retry(source_row, transcribe_overwrite=False)
-            _reset_eval_row_for_retry(er)
+            _reset_eval_row_for_retry(
+                er,
+                force_sync_judge=(
+                    (getattr(evaluation, "inference_mode", None) or "") == "batch"
+                ),
+            )
 
     _mark_evaluation_running_for_retry(evaluation)
     db.flush()
     _rollup_evaluation_status(evaluation, db)
     stamp_evaluation_actor(evaluation, principal)
     db.commit()
+    if (getattr(evaluation, "inference_mode", None) or "") == "batch":
+        from app.services.call_imports.eval_settings_version import bump_settings_version
+
+        bump_settings_version([evaluation.id])
 
     try:
         _enqueue_eval_rows_with_optional_transcribe(db, evaluation, targets)

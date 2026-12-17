@@ -1366,6 +1366,7 @@ def _latest_evaluation_progress_for_ui(
                 CallImportEvaluation.total_rows,
                 CallImportEvaluation.completed_rows,
                 CallImportEvaluation.failed_rows,
+                CallImportEvaluation.inference_mode,
             )
         )
         .filter(CallImportEvaluation.call_import_id == call_import_id)
@@ -1380,6 +1381,8 @@ def _latest_evaluation_progress_for_ui(
             "latest_evaluation_completed_rows": None,
             "latest_evaluation_failed_rows": None,
             "latest_evaluation_bulk_operation": None,
+            "latest_evaluation_inference_mode": None,
+            "latest_evaluation_batch_phase": None,
         }
     ui_completed_raw, ui_failed_raw = merge_eval_counters_for_ui(row)
     total = int(row.total_rows or 0)
@@ -1393,6 +1396,26 @@ def _latest_evaluation_progress_for_ui(
         get_evaluation_bulk_operation,
     )
 
+    inference_raw = (getattr(row, "inference_mode", None) or "sync").strip().lower()
+    inference_mode = "batch" if inference_raw == "batch" else "sync"
+    batch_phase = None
+    if inference_mode == "batch" and status in {"pending", "running"}:
+        from app.models.database import EvalBatchJob
+
+        active_job_statuses = {
+            job_status
+            for (job_status,) in db.query(EvalBatchJob.status)
+            .filter(
+                EvalBatchJob.evaluation_id == row.id,
+                EvalBatchJob.status.in_(
+                    ("pending_submission", "submitted", "in_progress", "ingesting")
+                ),
+            )
+            .distinct()
+            .all()
+        }
+        batch_phase = _batch_phase_from_job_statuses(active_job_statuses)
+
     return {
         "latest_evaluation_status": status,
         "latest_evaluation_transcript_source": transcript_source,
@@ -1400,7 +1423,24 @@ def _latest_evaluation_progress_for_ui(
         "latest_evaluation_completed_rows": ui_completed,
         "latest_evaluation_failed_rows": ui_failed,
         "latest_evaluation_bulk_operation": get_evaluation_bulk_operation(row.id),
+        "latest_evaluation_inference_mode": inference_mode,
+        "latest_evaluation_batch_phase": batch_phase,
     }
+
+
+def _batch_phase_from_job_statuses(active_job_statuses: set[str]) -> str:
+    """Batch run phase from active provider job statuses.
+
+    Mirrors ``deriveBatchRunPhase`` in the frontend, minus the parked-row
+    count (a cross-shard count the list endpoint does not compute).
+    """
+    if "ingesting" in active_job_statuses:
+        return "writing_scores"
+    if active_job_statuses & {"submitted", "in_progress"}:
+        return "at_provider"
+    if "pending_submission" in active_job_statuses:
+        return "submitting"
+    return "preparing"
 
 
 def _any_evaluation_needs_ui_poll(db: Session, call_import_id: UUID) -> bool:
@@ -1821,6 +1861,11 @@ def execute_evaluation_cancel(
                 "mode": mode,
             }
 
+        from app.services.evaluation.batch_runs import cancel_evaluation_batches
+
+        cancel_evaluation_batches(db, evaluation_id)
+        db.refresh(evaluation)
+
         cancelled_total = 0
         if is_sharding_enabled():
             cancelled_total = _cancel_evaluation_rows_all_shards(
@@ -1868,9 +1913,13 @@ def execute_evaluation_cancel(
 
 
 def _append_task_ids(task_ids: List[str], seen: set, rows) -> None:
+    from app.services.evaluation.batch_schema import BATCH_WAIT_TASK_ID
+
     for row in rows:
         task_id = row.celery_task_id if isinstance(row.celery_task_id, str) else ""
         task_id = task_id.strip()
+        if task_id == BATCH_WAIT_TASK_ID:
+            continue
         if task_id and task_id not in seen:
             seen.add(task_id)
             task_ids.append(task_id)
@@ -2164,10 +2213,20 @@ def _apply_source_retry_updates(
         )
 
 
+def _with_sync_judge_marker(scores: dict, enabled: bool) -> dict:
+    if not enabled:
+        return scores
+    marked = dict(scores or {})
+    marked["_batch_sync"] = True
+    return marked
+
+
 def _apply_metric_score_resets(
     session: Session,
     page: List[Tuple[CallImportEvaluationRow, Optional[CallImportRow]]],
     metric_ids: List[UUID],
+    *,
+    force_sync_judge: bool = False,
 ) -> None:
     """Write trimmed score documents. Postgres does this as one UPDATE per page."""
     from sqlalchemy import bindparam, text
@@ -2179,7 +2238,10 @@ def _apply_metric_score_resets(
     payloads = [
         (
             eval_row.id,
-            _metric_scores_for_retry(eval_row.metric_scores, metric_ids),
+            _with_sync_judge_marker(
+                _metric_scores_for_retry(eval_row.metric_scores, metric_ids),
+                force_sync_judge,
+            ),
         )
         for eval_row, _source_row in page
     ]
@@ -2226,6 +2288,7 @@ def _write_retry_page(
     *,
     metric_ids: Optional[List[UUID]] = None,
     transcribe_overwrite: bool = False,
+    force_sync_judge: bool = False,
 ) -> None:
     """Reset one page with bulk updates, then drop the objects from the session."""
     from app.db_sharding.row_ops import shard_row_write_context
@@ -2242,7 +2305,12 @@ def _write_retry_page(
     sources = [source_row for _eval_row, source_row in page if source_row is not None]
     with shard_row_write_context(session):
         if metric_ids:
-            _apply_metric_score_resets(session, page, metric_ids)
+            _apply_metric_score_resets(
+                session,
+                page,
+                metric_ids,
+                force_sync_judge=force_sync_judge,
+            )
         else:
             eval_ids = [eval_row.id for eval_row, _source_row in page]
             session.execute(
@@ -2251,7 +2319,7 @@ def _write_retry_page(
                 .values(
                     status="pending",
                     error_message=None,
-                    metric_scores={},
+                    metric_scores={"_batch_sync": True} if force_sync_judge else {},
                     started_at=None,
                     finished_at=None,
                     celery_task_id=None,
@@ -2441,6 +2509,7 @@ def execute_evaluation_retry(
     transcribe_overwrite: bool = False,
     retry_search_term: str = "",
     retry_status_filter: Optional[str] = None,
+    inference_mode: Optional[str] = None,
 ) -> dict:
     """Page failed rows, bulk-reset them, then start throttled dispatch."""
     from app.api.v1.routes.call_import_evaluations import _rollup_evaluation_status
@@ -2477,6 +2546,30 @@ def execute_evaluation_retry(
         statuses = [retry_status_filter.strip().lower()]
     search_term = (retry_search_term or "").strip()
     restricted = [str(mid) for mid in metric_ids] if metric_ids else None
+    retry_mode = (inference_mode or "").strip().lower()
+    run_mode = (getattr(evaluation, "inference_mode", None) or "sync").strip().lower()
+    bulk_full_row_retry = not restricted
+    if bulk_full_row_retry and not retry_mode and run_mode == "batch":
+        retry_mode = "batch"
+    if restricted:
+        force_sync_judge = True
+    elif retry_mode == "batch":
+        force_sync_judge = False
+        from app.services.evaluation.batch_runs import cancel_evaluation_batches
+
+        cancel_evaluation_batches(db, evaluation_id)
+        db.refresh(evaluation)
+        evaluation.inference_mode = "batch"
+        evaluation.batch_collecting = True
+        evaluation.started_at = datetime.now(timezone.utc)
+        from app.services.call_imports.eval_settings_version import bump_settings_version
+
+        bump_settings_version([evaluation.id])
+        db.commit()
+    elif run_mode == "batch":
+        force_sync_judge = True
+    else:
+        force_sync_judge = False
     eval_pk = evaluation.id
     import_id = evaluation.call_import_id
     eval_only = 0
@@ -2545,6 +2638,7 @@ def execute_evaluation_retry(
             fresh,
             metric_ids=metric_ids,
             transcribe_overwrite=transcribe_overwrite,
+            force_sync_judge=force_sync_judge,
         )
         eval_only += page_eval_only
         transcribe += page_transcribe
@@ -2665,6 +2759,10 @@ def execute_evaluation_retry(
         clear_evaluation_bulk_operation(evaluation_id)
         if dispatch_after_release:
             schedule_fair_dispatch(max_workspace_turns=999)
+            if retry_mode == "batch" and not restricted:
+                from app.services.evaluation.batch_runs import schedule_eval_batch_submit
+
+                schedule_eval_batch_submit(evaluation_id)
 
 
 _IMPORT_RETRY_COLUMNS = (

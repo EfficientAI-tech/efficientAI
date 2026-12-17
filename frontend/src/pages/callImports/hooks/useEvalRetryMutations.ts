@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiClient } from '../../../lib/api'
 import {
+  credentialIdForProvider,
   isLLMSelectionComplete,
   resolveLLMModelForSubmit,
   isClassificationCapableModel,
@@ -20,6 +21,7 @@ import {
 } from '../components/TelephonyCredentialPicker'
 import { formatApiErrorDetail } from '../metricScoresMeta'
 import type { BulkEvaluationOperation } from '../evaluationBulkOperation'
+import { batchInferenceBlockReason } from '../batchInferenceEligibility'
 
 export const STT_PROVIDER_ALLOWLIST = [
   'deepgram',
@@ -96,6 +98,24 @@ export function useEvalRetryMutations({
   const [retryDiarisationPrompt, setRetryDiarisationPrompt] = useState('')
   const [retryTranscribeOverwrite, setRetryTranscribeOverwrite] =
     useState(false)
+  const [retryUseBatchInference, setRetryUseBatchInference] = useState(false)
+  const retryBatchBlocked = useMemo(
+    () =>
+      Boolean(
+        batchInferenceBlockReason({
+          runProvider: retryLLM.provider ?? evaluation?.llm_provider,
+          runModel: retryLLM.model ?? evaluation?.llm_model,
+          runCredentialId: retryLLM.credential_id ?? evaluation?.llm_credential_id,
+          overrides: evaluation?.metric_llm_overrides ?? {},
+          aiProviders,
+        }),
+      ),
+    [retryLLM, evaluation, aiProviders],
+  )
+  useEffect(() => {
+    if (!retryConfirmOpen) return
+    setRetryUseBatchInference(evaluation?.inference_mode === 'batch')
+  }, [retryConfirmOpen, evaluation?.inference_mode])
   const [retryTelephonyProvider, setRetryTelephonyProvider] = useState('')
   const [retryTelephonyIntegrationId, setRetryTelephonyIntegrationId] =
     useState('')
@@ -141,7 +161,11 @@ export function useEvalRetryMutations({
   const classificationOverrideSelection = (value: ProviderModelValue) => ({
     provider: value.provider,
     model: resolveLLMModelForSubmit(value, aiProviders) ?? value.model,
-    credential_id: value.credential_id ?? null,
+    credential_id: credentialIdForProvider(
+      aiProviders,
+      value.provider,
+      value.credential_id,
+    ),
     llm_config: value.llm_config ?? null,
   })
 
@@ -193,6 +217,11 @@ export function useEvalRetryMutations({
           (callImport?.provider ?? null) ||
         (telephonySelection.telephonyIntegrationId ?? null) !==
           (callImport?.telephony_integration_id ?? null)
+      if (retryUseBatchInference && retryBatchBlocked) {
+        throw new Error(
+          'Uncheck batch inference or pick a model that supports it.',
+        )
+      }
 
       // Classification metrics are routed to the System 1 model through
       // per-metric overrides; standard metrics keep the run-level LLM.
@@ -220,7 +249,13 @@ export function useEvalRetryMutations({
               undefined
             : undefined,
         llmCredentialId:
-          llmChanged && llmComplete ? retryLLM.credential_id ?? null : undefined,
+          llmChanged && llmComplete
+            ? credentialIdForProvider(
+                aiProviders,
+                retryLLM.provider,
+                retryLLM.credential_id,
+              )
+            : undefined,
         llmConfig: llmChanged ? retryLLM.llm_config ?? null : undefined,
         metricLlmOverrides: retryClassificationOverrides,
         sttProvider:
@@ -250,7 +285,11 @@ export function useEvalRetryMutations({
             : undefined,
         diarizationLlmCredentialId:
           diariserChanged && diariserComplete
-            ? retryDiariserLLM.credential_id ?? null
+            ? credentialIdForProvider(
+                aiProviders,
+                retryDiariserLLM.provider,
+                retryDiariserLLM.credential_id,
+              )
             : undefined,
         diarizationPrompt: diarisationPromptChanged
           ? retryDiarisationPrompt.trim() || null
@@ -260,6 +299,7 @@ export function useEvalRetryMutations({
         telephonyIntegrationId: telephonyChanged
           ? telephonySelection.telephonyIntegrationId
           : undefined,
+        inferenceMode: retryUseBatchInference ? 'batch' : 'sync',
       })
     },
     onMutate: () => {
@@ -303,7 +343,11 @@ export function useEvalRetryMutations({
     setRetryLLM({
       provider: evaluation.llm_provider ?? null,
       model: evaluation.llm_model ?? null,
-      credential_id: evaluation.llm_credential_id ?? null,
+      credential_id: credentialIdForProvider(
+        aiProviders,
+        evaluation.llm_provider,
+        evaluation.llm_credential_id,
+      ),
     })
     setRetrySTT({
       provider: evaluation.stt_provider ?? null,
@@ -314,27 +358,41 @@ export function useEvalRetryMutations({
     setRetryDiariserLLM({
       provider: evaluation.diarisation_llm_provider ?? null,
       model: evaluation.diarisation_llm_model ?? null,
-      credential_id: evaluation.diarisation_llm_credential_id ?? null,
+      credential_id: credentialIdForProvider(
+        aiProviders,
+        evaluation.diarisation_llm_provider,
+        evaluation.diarisation_llm_credential_id,
+      ),
     })
     setRetryDiarisationPrompt(evaluation.diarisation_prompt ?? '')
     setRetryTranscribeOverwrite(false)
     const telephonyInitial = initialTelephonySelection(callImport)
     setRetryTelephonyProvider(telephonyInitial.provider)
     setRetryTelephonyIntegrationId(telephonyInitial.integrationId)
-    setRetryClassificationLLM(
-      seedClassificationLLM(
-        (evaluation.selected_metric_ids ?? []).filter((mid) =>
-          classificationMetricIdSet.has(mid),
-        ),
-        evaluation.metric_llm_overrides,
-        {
-          provider: evaluation.llm_provider ?? null,
-          model: evaluation.llm_model ?? null,
-          credential_id: evaluation.llm_credential_id ?? null,
-          llm_config: evaluation.llm_config ?? null,
-        },
+    const seededClassification = seedClassificationLLM(
+      (evaluation.selected_metric_ids ?? []).filter((mid) =>
+        classificationMetricIdSet.has(mid),
       ),
+      evaluation.metric_llm_overrides,
+      {
+        provider: evaluation.llm_provider ?? null,
+        model: evaluation.llm_model ?? null,
+        credential_id: credentialIdForProvider(
+          aiProviders,
+          evaluation.llm_provider,
+          evaluation.llm_credential_id,
+        ),
+        llm_config: evaluation.llm_config ?? null,
+      },
     )
+    setRetryClassificationLLM({
+      ...seededClassification,
+      credential_id: credentialIdForProvider(
+        aiProviders,
+        seededClassification.provider,
+        seededClassification.credential_id,
+      ),
+    })
     setRetryError(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retryConfirmOpen])
@@ -350,25 +408,39 @@ export function useEvalRetryMutations({
     setRerunLLM({
       provider: evaluation.llm_provider ?? null,
       model: evaluation.llm_model ?? null,
-      credential_id: evaluation.llm_credential_id ?? null,
+      credential_id: credentialIdForProvider(
+        aiProviders,
+        evaluation.llm_provider,
+        evaluation.llm_credential_id,
+      ),
       llm_config: evaluation.llm_config ?? null,
     })
     setRerunMetricIds(new Set())
     setRerunError(null)
-    setRerunClassificationLLM(
-      seedClassificationLLM(
-        (evaluation.selected_metric_ids ?? []).filter((mid) =>
-          classificationMetricIdSet.has(mid),
-        ),
-        evaluation.metric_llm_overrides,
-        {
-          provider: evaluation.llm_provider ?? null,
-          model: evaluation.llm_model ?? null,
-          credential_id: evaluation.llm_credential_id ?? null,
-          llm_config: evaluation.llm_config ?? null,
-        },
+    const seededRerunClassification = seedClassificationLLM(
+      (evaluation.selected_metric_ids ?? []).filter((mid) =>
+        classificationMetricIdSet.has(mid),
       ),
+      evaluation.metric_llm_overrides,
+      {
+        provider: evaluation.llm_provider ?? null,
+        model: evaluation.llm_model ?? null,
+        credential_id: credentialIdForProvider(
+          aiProviders,
+          evaluation.llm_provider,
+          evaluation.llm_credential_id,
+        ),
+        llm_config: evaluation.llm_config ?? null,
+      },
     )
+    setRerunClassificationLLM({
+      ...seededRerunClassification,
+      credential_id: credentialIdForProvider(
+        aiProviders,
+        seededRerunClassification.provider,
+        seededRerunClassification.credential_id,
+      ),
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rerunMetricsOpen])
 
@@ -417,7 +489,13 @@ export function useEvalRetryMutations({
               undefined
             : undefined,
         llmCredentialId:
-          llmChanged && llmComplete ? rerunLLM.credential_id ?? null : undefined,
+          llmChanged && llmComplete
+            ? credentialIdForProvider(
+                aiProviders,
+                rerunLLM.provider,
+                rerunLLM.credential_id,
+              )
+            : undefined,
         llmConfig: llmChanged ? rerunLLM.llm_config ?? null : undefined,
         metricLlmOverrides: rerunClassificationOverrides,
       })
@@ -506,6 +584,8 @@ export function useEvalRetryMutations({
     setRetryDiarisationPrompt,
     retryTranscribeOverwrite,
     setRetryTranscribeOverwrite,
+    retryUseBatchInference,
+    setRetryUseBatchInference,
     retryTelephonyProvider,
     setRetryTelephonyProvider,
     retryTelephonyIntegrationId,

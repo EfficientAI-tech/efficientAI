@@ -8,7 +8,8 @@ import type {
   CallImportEvaluationListResponse,
 } from '../../../types/api'
 import Button from '../../../components/Button'
-import StatusBadge from '../../../components/shared/StatusBadge'
+import EvaluationStatusBadge from '../../../components/shared/EvaluationStatusBadge'
+import { deriveBatchRunPhase, primaryActiveBatchProvider } from '../batchRunPhase'
 import {
   evaluationBulkOperationLabel,
   evaluationHasActiveBulkOperation,
@@ -100,9 +101,8 @@ export default function ImportEvaluationsTab({
                     )
                   }
                   className="text-amber-700 hover:text-amber-800 hover:bg-amber-50"
-                  title={`Abort ${cancellableSelected.length} in-progress run${
-                    cancellableSelected.length === 1 ? '' : 's'
-                  }`}
+                  title={`Abort ${cancellableSelected.length} in-progress run${cancellableSelected.length === 1 ? '' : 's'
+                    }`}
                 >
                   Abort selected ({cancellableSelected.length})
                 </Button>
@@ -213,132 +213,144 @@ export default function ImportEvaluationsTab({
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-          {itemsOf<CallImportEvaluation>(evaluationsData).map((evaluation) => {
-            const isSelected = selectedEvalIds.has(evaluation.id)
-            const isDeleting = evaluation.status === 'deleting'
-            const bulkOperationActive = evaluationHasActiveBulkOperation(
-              evaluation,
-            )
-            const headerLabel = evaluation.name?.trim()
-              ? evaluation.name
-              : `Evaluation ${evaluation.id.slice(0, 8)}`
-            const runBy = evaluation.created_by_email?.trim() || '—'
-            const lastUpdatedBy = evaluation.last_updated_by_email?.trim() || '—'
-            return (
-              <tr
-                key={evaluation.id}
-                role="link"
-                tabIndex={0}
-                onClick={() =>
-                  navigate(
-                    `/call-imports/${importId}/evaluations/${evaluation.id}`,
-                  )
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    navigate(
-                      `/call-imports/${importId}/evaluations/${evaluation.id}`,
-                    )
-                  }
-                }}
-                className={`group hover:bg-gray-50 ${
-                  isDeleting
-                    ? 'opacity-60 pointer-events-none'
-                    : 'cursor-pointer'
-                } ${isSelected ? 'bg-primary-50/40' : ''}`}
-              >
-                <td
-                  className="px-3 py-4 align-middle"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <input
-                    type="checkbox"
-                    aria-label={`Select ${headerLabel}`}
-                    checked={isSelected}
-                    onChange={(e) => {
-                      setSelectedEvalIds((prev) => {
-                        const next = new Set(prev)
-                        if (e.target.checked) next.add(evaluation.id)
-                        else next.delete(evaluation.id)
-                        return next
-                      })
+              {itemsOf<CallImportEvaluation>(evaluationsData).map((evaluation) => {
+                const isSelected = selectedEvalIds.has(evaluation.id)
+                const isDeleting = evaluation.status === 'deleting'
+                const bulkOperationActive = evaluationHasActiveBulkOperation(
+                  evaluation,
+                )
+                const headerLabel = evaluation.name?.trim()
+                  ? evaluation.name
+                  : `Evaluation ${evaluation.id.slice(0, 8)}`
+                const runBy = evaluation.created_by_email?.trim() || '—'
+                const lastUpdatedBy = evaluation.last_updated_by_email?.trim() || '—'
+                return (
+                  <tr
+                    key={evaluation.id}
+                    role="link"
+                    tabIndex={0}
+                    onClick={() =>
+                      navigate(
+                        `/call-imports/${importId}/evaluations/${evaluation.id}`,
+                      )
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        navigate(
+                          `/call-imports/${importId}/evaluations/${evaluation.id}`,
+                        )
+                      }
                     }}
-                    onClick={(e) => e.stopPropagation()}
-                  />
-                </td>
-                <td className="px-4 py-4 align-top min-w-[10rem]">
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium text-gray-900 truncate group-hover:text-primary-700">
-                      {headerLabel}
-                    </div>
-                    <div className="text-xs text-gray-400 font-mono mt-0.5">
-                      {evaluation.id.slice(0, 8)}
-                    </div>
-                  </div>
-                </td>
-                <td className="px-4 py-4 align-top text-sm text-gray-700 max-w-[12rem]">
-                  <span className="break-all">{runBy}</span>
-                </td>
-                <td className="px-4 py-4 align-top text-sm text-gray-700 max-w-[12rem]">
-                  <span className="break-all">{lastUpdatedBy}</span>
-                </td>
-                <td className="px-4 py-4 align-top whitespace-nowrap text-sm text-gray-600">
-                  {evaluation.completed_rows}/{evaluation.total_rows} rows
-                </td>
-                <td className="px-4 py-4 align-top whitespace-nowrap">
-                  <StatusBadge status={evaluation.status} size="sm" />
-                  {isDeleting && (
-                    <p className="text-[11px] text-gray-500 mt-1 italic">
-                      Removing…
-                    </p>
-                  )}
-                  {evaluation.bulk_operation && (
-                    <p className="text-[11px] text-amber-700 mt-1 flex items-center gap-1">
-                      <Loader2 className="h-3 w-3 animate-spin shrink-0" />
-                      {evaluationBulkOperationLabel(evaluation.bulk_operation)}
-                    </p>
-                  )}
-                </td>
-                <td
-                  className="px-2 py-4 align-top text-right whitespace-nowrap"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {(evaluation.status === 'pending' ||
-                    evaluation.status === 'running') && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      leftIcon={<XCircle className="h-4 w-4" />}
-                      isLoading={
-                        bulkOperationActive ||
-                        (cancellingEvalId === evaluation.id &&
-                          cancelEvaluationMutation.isPending)
-                      }
-                      disabled={
-                        bulkOperationActive ||
-                        (cancellingEvalId === evaluation.id &&
-                          cancelEvaluationMutation.isPending)
-                      }
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        if (bulkOperationActive) return
-                        cancelEvaluationMutation.mutate(evaluation.id)
-                      }}
-                      className="text-amber-700 hover:text-amber-800 hover:bg-amber-50"
-                      title={
-                        bulkOperationActive
-                          ? 'Wait for the current bulk operation to finish'
-                          : 'Abort this evaluation run'
-                      }
+                    className={`group hover:bg-gray-50 ${isDeleting
+                        ? 'opacity-60 pointer-events-none'
+                        : 'cursor-pointer'
+                      } ${isSelected ? 'bg-primary-50/40' : ''}`}
+                  >
+                    <td
+                      className="px-3 py-4 align-middle"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      Abort
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            )
-          })}
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${headerLabel}`}
+                        checked={isSelected}
+                        onChange={(e) => {
+                          setSelectedEvalIds((prev) => {
+                            const next = new Set(prev)
+                            if (e.target.checked) next.add(evaluation.id)
+                            else next.delete(evaluation.id)
+                            return next
+                          })
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    </td>
+                    <td className="px-4 py-4 align-top min-w-[10rem]">
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium text-gray-900 truncate group-hover:text-primary-700">
+                          {headerLabel}
+                        </div>
+                        <div className="text-xs text-gray-400 font-mono mt-0.5">
+                          {evaluation.id.slice(0, 8)}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-4 align-top text-sm text-gray-700 max-w-[12rem]">
+                      <span className="break-all">{runBy}</span>
+                    </td>
+                    <td className="px-4 py-4 align-top text-sm text-gray-700 max-w-[12rem]">
+                      <span className="break-all">{lastUpdatedBy}</span>
+                    </td>
+                    <td className="px-4 py-4 align-top whitespace-nowrap text-sm text-gray-600">
+                      {evaluation.completed_rows}/{evaluation.total_rows} rows
+                    </td>
+                    <td className="px-4 py-4 align-top whitespace-nowrap">
+                      <EvaluationStatusBadge
+                        status={evaluation.status}
+                        batchPhase={deriveBatchRunPhase(evaluation)}
+                        provider={primaryActiveBatchProvider(evaluation.batch_jobs ?? [])}
+                        size="sm"
+                      />
+                      {evaluation.inference_mode === 'batch' && (
+                        <span
+                          className="ml-1.5 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-900 ring-1 ring-inset ring-amber-200"
+                          title="Provider batch inference: about half the token price, up to 24 hours."
+                        >
+                          Batch
+                        </span>
+                      )}
+                      {isDeleting && (
+                        <p className="text-[11px] text-gray-500 mt-1 italic">
+                          Removing…
+                        </p>
+                      )}
+                      {evaluation.bulk_operation && (
+                        <p className="text-[11px] text-amber-700 mt-1 flex items-center gap-1">
+                          <Loader2 className="h-3 w-3 animate-spin shrink-0" />
+                          {evaluationBulkOperationLabel(evaluation.bulk_operation)}
+                        </p>
+                      )}
+                    </td>
+                    <td
+                      className="px-2 py-4 align-top text-right whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {(evaluation.status === 'pending' ||
+                        evaluation.status === 'running') && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            leftIcon={<XCircle className="h-4 w-4" />}
+                            isLoading={
+                              bulkOperationActive ||
+                              (cancellingEvalId === evaluation.id &&
+                                cancelEvaluationMutation.isPending)
+                            }
+                            disabled={
+                              bulkOperationActive ||
+                              (cancellingEvalId === evaluation.id &&
+                                cancelEvaluationMutation.isPending)
+                            }
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              if (bulkOperationActive) return
+                              cancelEvaluationMutation.mutate(evaluation.id)
+                            }}
+                            className="text-amber-700 hover:text-amber-800 hover:bg-amber-50"
+                            title={
+                              bulkOperationActive
+                                ? 'Wait for the current bulk operation to finish'
+                                : 'Abort this evaluation run'
+                            }
+                          >
+                            Abort
+                          </Button>
+                        )}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>

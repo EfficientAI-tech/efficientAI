@@ -241,6 +241,7 @@ def retry_call_import_evaluation_task(
             transcribe_overwrite=bool(payload_dict.get("transcribe_overwrite", False)),
             retry_search_term=str(payload_dict.get("retry_search_term") or ""),
             retry_status_filter=payload_dict.get("retry_status_filter"),
+            inference_mode=payload_dict.get("inference_mode"),
         )
     finally:
         db.close()

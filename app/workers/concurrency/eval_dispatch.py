@@ -35,7 +35,7 @@ AUDIO_METRICS_QUEUE = "audio-metrics"
 DISPATCH_QUEUE = "evaluations"
 
 DispatchSingleRowResult = Literal[
-    "dispatched", "skip", "at_capacity", "credential_throttled"
+    "dispatched", "parked", "skip", "at_capacity", "credential_throttled"
 ]
 
 
@@ -794,6 +794,7 @@ def _try_dispatch_single_row(
             evaluation,
             source_row,
             restricted_metric_ids=restricted_metric_ids,
+            eval_row=eval_row,
         ):
 
             def _enqueue_audio(reserved_task_id: str):
@@ -815,6 +816,31 @@ def _try_dispatch_single_row(
             ):
                 return EvalDispatchOutcome("dispatched")
             return EvalDispatchOutcome("at_capacity")
+
+        from app.services.evaluation.batch_runs import (
+            park_eval_row_for_batch,
+            schedule_eval_batch_submit,
+            should_park_for_batch,
+        )
+        from app.workers.tasks.evaluate_call_import_row_core import (
+            row_needs_computed_phase,
+        )
+
+        if should_park_for_batch(
+            evaluation, restricted_metric_ids, eval_row=eval_row
+        ):
+            # WER/CER still runs on the row worker. That task skips the live
+            # LLM call and parks the row when judge metrics remain.
+            if not row_needs_computed_phase(
+                catalog_db,
+                evaluation,
+                source_row,
+                restricted_metric_ids=restricted_metric_ids,
+                eval_row=eval_row,
+            ):
+                park_eval_row_for_batch(mutate_db, eval_row)
+                schedule_eval_batch_submit(evaluation.id)
+                return EvalDispatchOutcome("parked")
 
         def _enqueue_eval(reserved_task_id: str):
             kwargs = {"_eval_slot_task_id": reserved_task_id}

@@ -11,7 +11,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import Pagination from '../../../../components/Pagination'
-import StatusBadge from '../../../../components/shared/StatusBadge'
+import EvalRowStatusBadge from '../../../../components/shared/EvalRowStatusBadge'
 import DiariseStatusPill from '../../../../components/callImports/DiariseStatusPill'
 import { itemsOf } from '../../../../lib/safeData'
 import type { CallImportEvaluation, CallImportEvaluationRow } from '../../../../types/api'
@@ -838,7 +838,7 @@ export function EvaluationRowsTable(props: EvaluationRowsTableProps) {
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5 flex-wrap">
-                            <StatusBadge status={row.status} size="sm" />
+                            <EvalRowStatusBadge row={row} size="sm" />
                             <DiariseStatusPill
                               status={row.diarised_transcript_status}
                             />
@@ -971,7 +971,9 @@ export function EvaluationRowsTable(props: EvaluationRowsTableProps) {
                                 title={
                                   bulkOperationActive
                                     ? 'Wait for the current bulk operation to finish'
-                                    : 'Abort this row'
+                                    : row.batch_waiting
+                                      ? 'Removes this row from the batch. If it was already sent, the provider may still bill it.'
+                                      : 'Abort this row'
                                 }
                                 aria-label="Abort evaluation row"
                               >
@@ -1001,7 +1003,9 @@ export function EvaluationRowsTable(props: EvaluationRowsTableProps) {
                                 title={
                                   bulkOperationActive
                                     ? 'Wait for the current bulk operation to finish'
-                                    : 'Retry evaluation on this row'
+                                    : evaluation.inference_mode === 'batch'
+                                      ? 'Retry this row with live scoring at full token price'
+                                      : 'Retry evaluation on this row'
                                 }
                                 aria-label="Retry evaluation row"
                               >
@@ -1059,7 +1063,7 @@ export function EvaluationRowsTable(props: EvaluationRowsTableProps) {
                 }
                 headerMeta={
                   <>
-                    <StatusBadge status={detailRow.status} size="sm" />
+                    <EvalRowStatusBadge row={detailRow} size="sm" />
                     <DiariseStatusPill status={detailRow.diarised_transcript_status} />
                     {detailRow.row_index !== null && (
                       <span className="text-xs text-gray-500">

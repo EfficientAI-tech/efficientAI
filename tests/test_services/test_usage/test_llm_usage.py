@@ -712,6 +712,7 @@ def test_upsert_bucket_matches_legacy_resource_context_key(monkeypatch):
     legacy_sql = str(db.execute.call_args_list[1][0][0])
     assert "context->>'resource_id'" in legacy_sql
     assert "context->>'resource_type'" in legacy_sql
+    assert "context->>'billing_tier'" in legacy_sql
 
 
 def test_upsert_bucket_increments_cost_on_update(monkeypatch):
@@ -749,6 +750,22 @@ def test_upsert_bucket_increments_cost_on_update(monkeypatch):
     update_sql = str(db.execute.call_args[0][0])
     assert "input_cost_micro_usd = input_cost_micro_usd + :input_cost_micro_usd" in update_sql
     assert "total_cost_micro_usd = total_cost_micro_usd + :total_cost_micro_usd" in update_sql
+
+
+def test_reported_openrouter_cost_is_a_stamp_input():
+    """Redis flush and the Postgres fallback both read this helper."""
+    fields = usage_mod._openrouter_reported_cost_fields(
+        {"context": {"openrouter_cost_micro_usd": "1500", "billing_tier": "openrouter_batch"}}
+    )
+    assert fields is not None
+    assert fields["total_cost_micro_usd"] == 1500
+    assert fields["pricing_rate_source"] == "openrouter_reported"
+    import inspect
+
+    stamp_source = inspect.getsource(usage_mod._openrouter_reported_cost_fields)
+    assert "openrouter_cost_micro_usd" in stamp_source
+    module_source = inspect.getsource(usage_mod)
+    assert module_source.count("_openrouter_reported_cost_fields(") >= 3
 
 
 def test_record_llm_usage_skips_zero_token_snapshot(fake_redis, monkeypatch):

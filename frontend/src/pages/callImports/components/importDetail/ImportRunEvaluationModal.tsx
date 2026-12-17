@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, X } from 'lucide-react'
 import Button from '../../../../components/Button'
@@ -15,6 +15,7 @@ import TelephonyCredentialPicker, {
 import {
   isClassificationCapableModel,
   isClassificationMetric,
+  credentialIdForProvider,
   isLLMSelectionComplete,
   isLLMSelectionPartial,
   isStandardJudgeModel,
@@ -32,6 +33,9 @@ import {
   isTranscriptAgreementMetric,
 } from '../../callImportMetricList'
 import type { ImportRunEvaluationModalProps } from './importRunEvaluationModalProps'
+import { batchInferenceBlockReason } from '../../batchInferenceEligibility'
+import { BatchInferenceOption } from '../BatchInferenceOption'
+import { formatApiErrorDetail } from '../../metricScoresMeta'
 
 export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
   const {
@@ -82,6 +86,10 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
     setPartialsImportTarget,
     openSavePartialModal,
   } = props
+  const [useBatchInference, setUseBatchInference] = useState(false)
+  useEffect(() => {
+    if (open) setUseBatchInference(false)
+  }, [open])
 
   const { data: agents = [] } = useQuery({
     queryKey: ['agents', 'call-import-metric-scope'],
@@ -228,8 +236,11 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                 '',
               )
             const runError = runEvaluationMutation.isError
-              ? (runEvaluationMutation.error as any)?.response?.data?.detail ||
-              'Failed to start evaluation.'
+              ? formatApiErrorDetail(
+                (runEvaluationMutation.error as { response?: { data?: { detail?: unknown } } })
+                  ?.response?.data?.detail,
+                'Failed to start evaluation.',
+              )
               : null
             return (
               <div className="fixed inset-0 bg-gray-500 bg-opacity-75 flex items-center justify-center z-[9999]">
@@ -250,7 +261,7 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                     <div className="flex items-start justify-between gap-3">
                       <p className="text-sm text-gray-600">
                         Fetches recordings, diarizes, and scores each row in this
-                        batch. Pick metrics and models below
+                        import. Pick metrics and models below
                         {data.status === 'mapped'
                           ? ', plus telephony credentials for recording fetch.'
                           : '.'}
@@ -631,6 +642,41 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                       </span>
                                     </p>
                                   )}
+
+                                  {(() => {
+                                    const selectedOverrides = Object.fromEntries(
+                                      Object.entries(metricLLMOverrides).filter(
+                                        ([metricId, value]) =>
+                                          overrideTargetIds.has(metricId) &&
+                                          isLLMSelectionComplete(value, aiProviders),
+                                      ),
+                                    )
+                                    const blockReason = batchInferenceBlockReason({
+                                      runProvider: runLLM.provider,
+                                      runModel: runLLM.model,
+                                      runCredentialId: runLLM.credential_id,
+                                      overrides: selectedOverrides,
+                                      classification:
+                                        hasClassificationSelected && hasStandardSelected
+                                          ? null
+                                          : hasClassificationSelected
+                                            ? classificationLLM
+                                            : null,
+                                      aiProviders,
+                                      hasLlmMetrics: llmEnabledMetrics.length > 0,
+                                    })
+                                    return (
+                                      <BatchInferenceOption
+                                        id="run-eval-batch-inference"
+                                        className="mt-3"
+                                        checked={useBatchInference}
+                                        disabled={false}
+                                        blockReason={blockReason}
+                                        rowCount={data.total_rows}
+                                        onChange={setUseBatchInference}
+                                      />
+                                    )
+                                  })()}
 
                                   {overrideTargets.length > 0 && (
                                     <div className="pt-2 border-t border-gray-200">
@@ -1119,6 +1165,29 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                           'Finish the Evaluation LLM selection (pick a provider and model, or a Custom gateway credential, or clear both to use the default).',
                         )
                       }
+                      const startBatchBlockReason = batchInferenceBlockReason({
+                        runProvider: runLLM.provider,
+                        runModel: runLLM.model,
+                        runCredentialId: runLLM.credential_id,
+                        overrides: Object.fromEntries(
+                          Object.entries(metricLLMOverrides).filter(
+                            ([metricId, value]) =>
+                              overrideTargetIds.has(metricId) &&
+                              isLLMSelectionComplete(value, aiProviders),
+                          ),
+                        ),
+                        classification:
+                          hasClassificationSelected && hasStandardSelected
+                            ? null
+                            : hasClassificationSelected
+                              ? classificationLLM
+                              : null,
+                        aiProviders,
+                        hasLlmMetrics: llmEnabledMetrics.length > 0,
+                      })
+                      if (useBatchInference && startBatchBlockReason) {
+                        disabledReasons.push(startBatchBlockReason)
+                      }
                       const isDisabled =
                         disabledReasons.length > 0 ||
                         runEvaluationMutation.isPending
@@ -1141,6 +1210,15 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                             </div>
                           )}
 
+                          {useBatchInference && !startBatchBlockReason ? (
+                            <p
+                              role="status"
+                              className="text-[12px] text-amber-900"
+                            >
+                              This run uses batch inference (scores not immediate).
+                            </p>
+                          ) : null}
+
                           <div className="flex gap-2 pt-2">
                             <Button
                               variant="outline"
@@ -1160,6 +1238,7 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                   : 'Start this evaluation run'
                               }
                               onClick={() => {
+                                if (useBatchInference && startBatchBlockReason) return
                                 // Build a clean overrides payload — drop any
                                 // entries that didn't end up with a complete
                                 // LLM selection so the API doesn't 400 on
@@ -1182,7 +1261,11 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                       model:
                                         resolveLLMModelForSubmit(val, aiProviders) ??
                                         val.model!,
-                                      credential_id: val.credential_id || null,
+                                      credential_id: credentialIdForProvider(
+                                        aiProviders,
+                                        val.provider,
+                                        val.credential_id,
+                                      ),
                                       llm_config: val.llm_config || null,
                                     }
                                   } else if (val.llm_config) {
@@ -1205,7 +1288,11 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                       model:
                                         resolveLLMModelForSubmit(classificationLLM, aiProviders) ??
                                         classificationLLM.model,
-                                      credential_id: classificationLLM.credential_id,
+                                      credential_id: credentialIdForProvider(
+                                        aiProviders,
+                                        classificationLLM.provider,
+                                        classificationLLM.credential_id,
+                                      ),
                                       llm_config: classificationLLM.llm_config,
                                     }
                                   }
@@ -1227,7 +1314,11 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                     null
                                     : null,
                                   llm_credential_id: runLLMComplete
-                                    ? runLevelLLM.credential_id || null
+                                    ? credentialIdForProvider(
+                                      aiProviders,
+                                      runLevelLLM.provider,
+                                      runLevelLLM.credential_id,
+                                    )
                                     : null,
                                   llm_config: runLLMComplete
                                     ? runLevelLLM.llm_config || null
@@ -1264,12 +1355,17 @@ export function ImportRunEvaluationModal(props: ImportRunEvaluationModalProps) {
                                           aiProviders,
                                         ) ?? evalDiariserLLM.model,
                                       diarization_llm_credential_id:
-                                        evalDiariserLLM.credential_id || null,
+                                        credentialIdForProvider(
+                                          aiProviders,
+                                          evalDiariserLLM.provider,
+                                          evalDiariserLLM.credential_id,
+                                        ),
                                       diarization_prompt:
                                         evalDiarisationPrompt.trim() || null,
                                     }
                                     : {}),
                                   discover_new_metrics: false,
+                                  inference_mode: useBatchInference ? 'batch' : 'sync',
                                   ...(data.status === 'mapped'
                                     ? (() => {
                                       const cred = credentialSelectionFromState(

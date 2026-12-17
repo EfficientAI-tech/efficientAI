@@ -50,6 +50,7 @@ def test_platform_beat_schedule_includes_platform_and_trace_tasks():
         "flush-eval-progress-counters",
         "sweep-stale-running-evaluations",
         "sweep-stuck-deletes",
+        "poll-eval-batch-jobs",
         "bootstrap-platform-import-discovery",
         "dispatch-fair-diarization-rows",
         "dispatch-fair-platform-import-rows",

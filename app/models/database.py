@@ -3294,6 +3294,17 @@ class CallImportEvaluation(Base):
     # Visualizations tab load.
     cached_period_deltas = Column(JSON, nullable=True)
 
+    # ``sync`` keeps the live per-row judge. ``batch`` submits provider Batch
+    # APIs after transcription and is opt-in per run.
+    inference_mode = Column(
+        String(16), nullable=False, default="sync", server_default="sync"
+    )
+    # True only while the initial dispatch should park rows for one batch
+    # submit. Cleared on retry so re-runs stay on the live judge.
+    batch_collecting = Column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+
     status = Column(String(20), nullable=False, default="pending", index=True)
 
     total_rows = Column(Integer, nullable=False, default=0)
@@ -3330,6 +3341,67 @@ class CallImportEvaluation(Base):
         back_populates="evaluation",
         cascade="all, delete-orphan",
     )
+    batch_jobs = relationship(
+        "EvalBatchJob",
+        back_populates="evaluation",
+        cascade="all, delete-orphan",
+    )
+
+
+class EvalBatchJob(Base):
+    """One provider Batch API chunk for a call-import evaluation run."""
+
+    __tablename__ = "eval_batch_jobs"
+    __table_args__ = (
+        UniqueConstraint(
+            "evaluation_id",
+            "llm_bucket_key",
+            "chunk_index",
+            "attempt",
+            name="uq_eval_batch_job_chunk",
+        ),
+        Index(
+            "ix_eval_batch_jobs_status_next_poll",
+            "status",
+            "next_poll_at",
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    evaluation_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("call_import_evaluations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    chunk_index = Column(Integer, nullable=False, default=0)
+    attempt = Column(Integer, nullable=False, default=1, server_default="1")
+    provider = Column(String(50), nullable=False)
+    model = Column(String(100), nullable=False)
+    credential_id = Column(UUID(as_uuid=True), nullable=True)
+    llm_bucket_key = Column(String(512), nullable=False, default="")
+    provider_batch_id = Column(String(255), nullable=True)
+    input_file_id = Column(String(255), nullable=True)
+    output_file_id = Column(String(255), nullable=True)
+    error_file_id = Column(String(255), nullable=True)
+    status = Column(String(32), nullable=False, default="pending_submission", index=True)
+    system_prompt_snapshot = Column(Text, nullable=True)
+    response_schema_snapshot = Column(JSON, nullable=True)
+    metric_ids = Column(JSON, nullable=False, default=list)
+    row_ids = Column(JSON, nullable=False, default=list)
+    total_rows = Column(Integer, nullable=False, default=0)
+    succeeded_rows = Column(Integer, nullable=False, default=0)
+    failed_rows = Column(Integer, nullable=False, default=0)
+    error_message = Column(Text, nullable=True)
+    submitted_at = Column(DateTime(timezone=True), nullable=True)
+    next_poll_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    evaluation = relationship("CallImportEvaluation", back_populates="batch_jobs")
 
 
 class CallImportEvaluationRow(Base):

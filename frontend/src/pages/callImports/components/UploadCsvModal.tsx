@@ -200,10 +200,10 @@ export default function UploadCsvModal({ open, onClose }: UploadCsvModalProps) {
                 if (file) handleFile(file)
               }}
               className={`border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition ${isDragOver
-                  ? 'border-primary-400 bg-primary-50'
-                  : selectedFile
-                    ? 'border-green-300 bg-green-50'
-                    : 'border-gray-300 hover:border-gray-400 bg-gray-50'
+                ? 'border-primary-400 bg-primary-50'
+                : selectedFile
+                  ? 'border-green-300 bg-green-50'
+                  : 'border-gray-300 hover:border-gray-400 bg-gray-50'
                 }`}
             >
               <input
@@ -302,8 +302,8 @@ export default function UploadCsvModal({ open, onClose }: UploadCsvModalProps) {
                         )
                       }
                       className={`px-2.5 py-1 text-xs rounded-full border transition-colors ${active
-                          ? 'bg-primary-600 border-primary-600 text-white'
-                          : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
+                        ? 'bg-primary-600 border-primary-600 text-white'
+                        : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
                         }`}
                       style={
                         !active && tag.color
@@ -371,6 +371,13 @@ export default function UploadCsvModal({ open, onClose }: UploadCsvModalProps) {
         </div>
 
         <div className="px-6 py-4 border-t border-gray-200 flex items-center justify-end gap-3">
+          {!canSubmit && !createMutation.isPending && (
+            <p className="mr-auto text-xs text-gray-500">
+              {!selectedFile
+                ? 'Choose a .csv, .xlsx, or .xlsm file to continue.'
+                : 'Enter a dataset name to continue.'}
+            </p>
+          )}
           <Button
             variant="outline"
             onClick={onClose}
@@ -384,6 +391,13 @@ export default function UploadCsvModal({ open, onClose }: UploadCsvModalProps) {
             onClick={() => createMutation.mutate()}
             isLoading={createMutation.isPending}
             disabled={!canSubmit}
+            title={
+              !selectedFile
+                ? 'Choose a file first'
+                : !dataset.trim()
+                  ? 'Enter a dataset name first'
+                  : 'Upload the file and open column mapping'
+            }
           >
             Upload &amp; continue
           </Button>

@@ -226,6 +226,7 @@ def cost_fields_from_deltas(
     usage_date: date,
     db: Session,
     resolver: Optional["PricingResolver"] = None,
+    rate_multiplier: float = 1.0,
 ) -> Dict[str, Any]:
     """Compute persisted cost columns for one pending-buffer delta row."""
     pricing = resolver or PricingResolver(db)
@@ -235,7 +236,9 @@ def cost_fields_from_deltas(
         usage_kind=usage_kind,
         usage_date=usage_date,
     )
-    costs = compute_cost(metrics_from_deltas(deltas), rate)
+    costs = compute_cost(
+        metrics_from_deltas(deltas), rate, rate_multiplier=rate_multiplier
+    )
     return {
         "input_cost_micro_usd": costs.input_cost_micro_usd,
         "output_cost_micro_usd": costs.output_cost_micro_usd,
@@ -252,22 +255,51 @@ def cost_fields_from_deltas(
     }
 
 
-def compute_cost(metrics: UsageMetrics, rate: Optional[RateCard]) -> CostBreakdown:
+def rate_multiplier_for_context(context: Any) -> float:
+    """Batch provider list price is half the synchronous token rate."""
+    if not isinstance(context, dict):
+        return 1.0
+    if str(context.get("billing_tier") or "") == "batch":
+        return 0.5
+    return 1.0
+
+
+def _apply_rate_multiplier(amount: int, rate_multiplier: float) -> int:
+    if rate_multiplier == 1.0:
+        return amount
+    return int(amount * rate_multiplier)
+
+
+def compute_cost(
+    metrics: UsageMetrics,
+    rate: Optional[RateCard],
+    *,
+    rate_multiplier: float = 1.0,
+) -> CostBreakdown:
     if rate is None:
         return CostBreakdown()
 
-    input_cost = _scaled_cost(metrics.prompt_tokens, rate.input_micro_usd_per_million)
-    output_cost = _scaled_cost(
-        metrics.completion_tokens, rate.output_micro_usd_per_million
+    input_cost = _apply_rate_multiplier(
+        _scaled_cost(metrics.prompt_tokens, rate.input_micro_usd_per_million),
+        rate_multiplier,
     )
-    cache_read_cost = _scaled_cost(
-        metrics.cache_read_tokens, rate.cache_read_micro_usd_per_million
+    output_cost = _apply_rate_multiplier(
+        _scaled_cost(metrics.completion_tokens, rate.output_micro_usd_per_million),
+        rate_multiplier,
     )
-    cache_creation_cost = _scaled_cost(
-        metrics.cache_creation_tokens, rate.cache_creation_micro_usd_per_million
+    cache_read_cost = _apply_rate_multiplier(
+        _scaled_cost(metrics.cache_read_tokens, rate.cache_read_micro_usd_per_million),
+        rate_multiplier,
     )
-    reasoning_cost = _scaled_cost(
-        metrics.reasoning_tokens, rate.reasoning_micro_usd_per_million
+    cache_creation_cost = _apply_rate_multiplier(
+        _scaled_cost(
+            metrics.cache_creation_tokens, rate.cache_creation_micro_usd_per_million
+        ),
+        rate_multiplier,
+    )
+    reasoning_cost = _apply_rate_multiplier(
+        _scaled_cost(metrics.reasoning_tokens, rate.reasoning_micro_usd_per_million),
+        rate_multiplier,
     )
     audio_cost = 0
     if metrics.audio_seconds and rate.audio_micro_usd_per_second:
@@ -812,6 +844,7 @@ def apply_cost_to_bucket(
             tts_characters=_int(row["tts_characters"]),
         ),
         rate,
+        rate_multiplier=rate_multiplier_for_context(context),
     )
     update_params = {
         **exact_params,

@@ -41,6 +41,7 @@ def stub_worker_task_modules():
 
     fake_core = types.ModuleType("app.workers.tasks.evaluate_call_import_row_core")
     fake_core.row_needs_audio_phase = lambda *_a, **_kw: False
+    fake_core.row_needs_computed_phase = lambda *_a, **_kw: False
     fake_core.EVAL_CANCELLED_BY_USER_ERROR = "Evaluation cancelled by user"
 
     def _is_eval_row_user_cancelled(eval_row):

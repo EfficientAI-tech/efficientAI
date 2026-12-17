@@ -3921,6 +3921,19 @@ class CallImportResponse(BaseModel):
         None,
         description="In-flight bulk op on the latest evaluation (retry, abort, etc.).",
     )
+    latest_evaluation_inference_mode: Optional[Literal["sync", "batch"]] = Field(
+        None,
+        description="inference_mode of the most recent evaluation run.",
+    )
+    latest_evaluation_batch_phase: Optional[
+        Literal["preparing", "submitting", "at_provider", "writing_scores"]
+    ] = Field(
+        None,
+        description=(
+            "Batch phase of the latest evaluation, from its active provider "
+            "jobs. Null unless the run is batch mode and pending/running."
+        ),
+    )
     any_evaluation_poll_active: bool = Field(
         False,
         description=(
@@ -4472,6 +4485,16 @@ class CallImportEvaluationCreate(BaseModel):
             "callers retain previous behaviour."
         ),
     )
+    inference_mode: Literal["sync", "batch"] = Field(
+        default="sync",
+        description=(
+            "``sync`` (default) scores each row with a live LLM call. "
+            "``batch`` submits OpenAI, Anthropic, or Gemini Batch APIs "
+            "after transcription. About half the token price; results "
+            "can take up to 24 hours. Rejected when any judge model is "
+            "not one of those providers, or is a JEV/TEV classifier."
+        ),
+    )
     # Telephony credentials for unified pipeline (required when batch is mapped).
     provider: Optional[str] = Field(
         default=None,
@@ -4697,6 +4720,14 @@ class CallImportEvaluationRetryRequest(BaseModel):
             "default; pass None to leave the existing value untouched."
         ),
     )
+    inference_mode: Optional[Literal["sync", "batch"]] = Field(
+        default=None,
+        description=(
+            "Bulk full-row retries may opt into provider batch inference. "
+            "When omitted on a batch run, bulk retry defaults to batch. "
+            "Metric-subset and single-row retries always execute live (sync)."
+        ),
+    )
     transcribe_overwrite: bool = Field(
         default=False,
         description=(
@@ -4849,6 +4880,24 @@ class CallImportMetricSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class EvalBatchJobSummary(BaseModel):
+    """One provider batch chunk on an evaluation run."""
+
+    id: UUID
+    chunk_index: int = 0
+    attempt: int = 1
+    provider: str
+    model: str
+    bucket_key: str = ""
+    status: str
+    total_rows: int = 0
+    succeeded_rows: int = 0
+    failed_rows: int = 0
+    error_message: Optional[str] = None
+    submitted_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+
+
 class CallImportEvaluationResponse(BaseModel):
     """Parent record describing one evaluation run over a batch."""
 
@@ -4925,6 +4974,15 @@ class CallImportEvaluationResponse(BaseModel):
     # Run Evaluation modal. The frontend uses this to gate the
     # "Discovered metrics" panel on the Flow tab.
     discover_new_metrics: bool = False
+    inference_mode: Literal["sync", "batch"] = "sync"
+    batch_jobs: List[EvalBatchJobSummary] = Field(default_factory=list)
+    batch_queued_rows: Optional[int] = Field(
+        default=None,
+        description=(
+            "Rows lined up for the provider batch and not yet submitted. "
+            "Null on synchronous runs."
+        ),
+    )
     bulk_operation: Optional[
         Literal["abort", "force_fail_pending", "retry"]
     ] = Field(
@@ -4980,6 +5038,13 @@ class CallImportEvaluationRowResponse(BaseModel):
     finished_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
+    batch_waiting: bool = Field(
+        False,
+        description=(
+            "Row is parked for provider batch inference "
+            "(pending with celery_task_id batch-wait)."
+        ),
+    )
 
     model_config = ConfigDict(from_attributes=True)
 
