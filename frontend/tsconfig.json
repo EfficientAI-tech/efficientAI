@@ -25,6 +25,10 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@enterprise/*": [
+        "./src/enterprise/*",
+        "./src/_fallbacks/enterprise/*"
       ]
     }
   },

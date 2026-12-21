@@ -7,7 +7,7 @@ import Layout from './components/Layout'
 // Auth
 import Login from './pages/auth/Login'
 import InviteAccept from './pages/auth/InviteAccept'
-import LoginCallback from './pages/auth/LoginCallback'
+import LoginCallback from '@enterprise/LoginCallback'
 import SelectOrganization from './pages/auth/SelectOrganization'
 import PlatformLogin from './pages/platform/PlatformLogin'
 import PlatformAdmin from './pages/platform/PlatformAdmin'
