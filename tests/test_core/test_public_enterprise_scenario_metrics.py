@@ -37,6 +37,10 @@ def test_public_frontend_uses_scenario_metrics_fallbacks():
     assert "@enterprise/scenario_metrics" in scenarios_source
     assert "./ScenarioMetricsFromScenariosModal" not in scenarios_source
     assert (fallback_root / "scenario_metrics" / "index.ts").exists()
-    assert (
+    fallback_modal = (
         fallback_root / "scenario_metrics" / "ScenarioMetricsFromScenariosModal.tsx"
-    ).exists()
+    )
+    assert fallback_modal.exists()
+    fallback_source = fallback_modal.read_text(encoding="utf-8")
+    assert "onClose" in fallback_source
+    assert "onClick={onClose}" in fallback_source
