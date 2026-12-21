@@ -28,7 +28,6 @@ from . import generate_evaluation_prompt_improvements
 from . import agent_flowchart_jobs
 from . import initiate_vobiz_outbound
 from . import finalize_telephony_recording
-from . import evaluate_studio_run_item
 from . import call_import_bulk_ops
 from . import flush_usage_counters
 from . import recompute_usage_costs
@@ -71,7 +70,6 @@ __all__ = [
     "dispatch_evaluation_rows_task",
     "dispatch_fair_eval_rows_task",
     "dispatch_fair_diarization_rows_task",
-    "evaluate_studio_run_item_task",
     "dispatch_fair_import_rows_task",
     "dispatch_fair_platform_import_rows_task",
     "discover_platform_slice_task",
@@ -141,9 +139,6 @@ materialize_call_import_rows_task = (
     call_import_bulk_ops.materialize_call_import_rows_task
 )
 delete_call_import_task = call_import_bulk_ops.delete_call_import_task
-evaluate_studio_run_item_task = (
-    evaluate_studio_run_item.evaluate_studio_run_item_task
-)
 materialize_call_import_evaluation_task = (
     call_import_bulk_ops.materialize_call_import_evaluation_task
 )

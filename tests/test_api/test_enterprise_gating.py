@@ -47,10 +47,9 @@ def test_alerts_absent_from_public_api(unlicensed_client):
     assert response.status_code == 404
 
 
-def test_metric_studio_forbidden_without_license(unlicensed_client):
+def test_metric_studio_absent_from_public_api(unlicensed_client):
     response = unlicensed_client.get("/api/v1/metric-studio/runs")
-    assert response.status_code == 403
-    assert response.json()["detail"]["feature"] == "metric_studio"
+    assert response.status_code == 404
 
 
 def test_scenario_metrics_forbidden_without_license(unlicensed_client):
