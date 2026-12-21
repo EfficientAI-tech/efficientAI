@@ -15,6 +15,7 @@ from app.config import settings, validate_auth_configuration
 from app.core.security_settings import finalize_security_settings
 from app.core.auth.rbac import require_admin
 from app.core.api_rate_limit import check_health_rate_limit
+from app.core.edition import get_edition
 from app.core.health import build_liveness_status, build_readiness_status
 from app.core.operational_access_middleware import is_operational_access_allowed
 from app.core.migration_middleware import MigrationCheckMiddleware
@@ -248,6 +249,8 @@ def create_app() -> FastAPI:
                 "Voice WebSockets co-located on API (unset MEDIA_WS_BASE_URL to "
                 "keep this mode; set it to ws://host:8001 when running eai telephony-worker)"
             )
+
+    get_edition().register(app)
 
     @app.get("/health")
     async def health_check(request: Request):

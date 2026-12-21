@@ -231,6 +231,7 @@ def _is_license_behavior_test_module(module_name: str) -> bool:
         "test_oss_quotas",
         "test_oss_quotas_org_members",
         "test_usage_entitlement",
+        "test_edition",
     }
 
 _FAKE_DEPLOYMENT_LICENSE = {
