@@ -88,7 +88,7 @@ class ProviderRegistry:
 
 
 _registry_singleton: Optional[ProviderRegistry] = None
-_registry_signature: Optional[tuple[str, ...]] = None
+_registry_signature: Optional[tuple] = None
 
 
 def get_provider_registry() -> ProviderRegistry:
@@ -103,30 +103,35 @@ def get_provider_registry() -> ProviderRegistry:
     from app.config import settings
     from app.core.auth.api_key import ApiKeyProvider
     from app.core.auth.local import LocalPasswordProvider
-    from app.core.auth.external_oidc import ExternalOIDCProvider
+    from app.core.edition import get_edition
 
     enabled = {p.strip().lower() for p in (settings.AUTH_PROVIDERS or []) if p}
     if not enabled:
         enabled = {"api_key"}
-    enabled_signature = tuple(sorted(enabled))
+    edition = get_edition()
+    enabled_signature = tuple(sorted(enabled)) + (
+        type(edition).__module__,
+        type(edition).__name__,
+        str(edition.enterprise),
+    )
 
     # Rebuild when the configured providers change (e.g. monkeypatched tests).
     if _registry_singleton is not None and _registry_signature == enabled_signature:
         return _registry_singleton
 
     # Fixed priority order: API keys first (deterministic machine path), then
-    # the local-password bearer (which self-identifies by its `iss` claim),
-    # then external OIDC which consumes any remaining bearer token.
+    # the local-password bearer (which self-identifies by its `iss` claim).
+    # Enterprise providers, such as external OIDC, are appended by the edition.
     ordered = [
         ("api_key", ApiKeyProvider),
         ("local_password", LocalPasswordProvider),
-        ("external_oidc", ExternalOIDCProvider),
     ]
 
     providers: List[AuthProvider] = []
     for name, builder in ordered:
         if name in enabled:
             providers.append(builder())
+    providers.extend(edition.extra_auth_providers())
 
     _registry_singleton = ProviderRegistry(providers)
     _registry_signature = enabled_signature

@@ -564,7 +564,6 @@ _PLACEHOLDER_SECRETS = frozenset({
 
 def validate_auth_configuration() -> None:
     """Fail fast when auth or session signing is misconfigured."""
-    from app.core.license import has_auth_feature
     from app.core.security_settings import finalize_security_settings
 
     finalize_security_settings()
@@ -580,8 +579,6 @@ def validate_auth_configuration() -> None:
             "in non-debug deployments."
         )
 
-    providers = {p.strip().lower() for p in (settings.AUTH_PROVIDERS or [])}
-
     if not settings.DEBUG:
         trusted = [h.strip() for h in (settings.TRUSTED_HOSTS or []) if h and str(h).strip()]
         if not trusted:
@@ -594,30 +591,9 @@ def validate_auth_configuration() -> None:
                 "TRUSTED_HOSTS must not contain '*' in non-debug deployments."
             )
 
-    if "external_oidc" not in providers:
-        return
-    # Listing external_oidc in providers alone does not activate SSO — the
-    # enterprise license must include oidc_sso (same gate as ExternalOIDCProvider).
-    if not has_auth_feature("oidc_sso"):
-        return
-    missing = []
-    if not settings.AUTH_OIDC_ISSUER:
-        missing.append("AUTH_OIDC_ISSUER")
-    if not settings.AUTH_OIDC_AUDIENCE:
-        missing.append("AUTH_OIDC_AUDIENCE")
-    if missing:
-        raise RuntimeError(
-            f"external_oidc is enabled but required settings are missing: {', '.join(missing)}"
-        )
+    from app.core.edition import get_edition
 
-    if not settings.DEBUG:
-        frontend = (settings.FRONTEND_BASE_URL or "").strip()
-        if not frontend.startswith(("http://", "https://")):
-            raise RuntimeError(
-                "FRONTEND_BASE_URL must be set to a valid http(s) URL in non-debug deployments "
-                "when external_oidc is enabled (app.frontend_base_url in config.yml or "
-                "FRONTEND_BASE_URL env)."
-            )
+    get_edition().validate_auth_configuration()
 
 
 def apply_service_mode(mode: str) -> None:

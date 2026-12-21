@@ -67,7 +67,8 @@ from app.core.auth.tokens import (
     decode_access_token,
     decode_access_token_allow_expired,
 )
-from app.core.license import get_enabled_features, has_auth_feature
+from app.core.edition import get_edition
+from app.core.license import get_enabled_features
 from app.core.password import hash_password, validate_password_strength, verify_password
 from app.database import get_db
 from app.dependencies import get_api_key
@@ -242,23 +243,7 @@ def get_auth_config() -> AuthConfigResponse:
         ),
     ]
 
-    if "external_oidc" in enabled and has_auth_feature("oidc_sso"):
-        issuer = (settings.AUTH_OIDC_ISSUER or "").rstrip("/") or None
-        providers.append(
-            AuthProviderConfig(
-                name="external_oidc",
-                enabled=bool(issuer),
-                display_name="Single Sign-On",
-                description="Sign in through your enterprise identity provider (Okta, Azure AD, Google Workspace, Cognito, etc.).",
-                oidc_issuer=issuer,
-                oidc_client_id=settings.AUTH_OIDC_CLIENT_ID,
-                # Every OIDC-compliant IdP advertises its authorize endpoint
-                # at `/.well-known/openid-configuration`. The SPA fetches
-                # that on demand instead of us guessing a path here, which
-                # differs between Okta, Azure AD, Google, Cognito, Auth0, etc.
-                oidc_authorize_url=None,
-            )
-        )
+    providers = get_edition().extend_auth_config(providers, enabled)
 
     return AuthConfigResponse(
         providers=providers,
@@ -851,58 +836,6 @@ def login(
         organization_id=target_organization_id,
         role_value=role_value,
         authenticated_org_ids=authenticated_org_ids,
-    )
-
-
-@router.post("/oidc/session", response_model=TokenResponse)
-def establish_oidc_session(
-    response: Response,
-    principal: Principal = Depends(get_principal),
-    db: Session = Depends(get_db),
-) -> TokenResponse:
-    """Exchange a validated external OIDC access token for an app session."""
-    if principal.auth_method != AuthMethod.EXTERNAL_OIDC:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="A valid external OIDC access token is required.",
-        )
-    if not principal.user_id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No user is attached to this credential.",
-        )
-
-    user = db.query(User).filter(User.id == principal.user_id).first()
-    if user is None or not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User account is not active.",
-        )
-
-    membership = (
-        db.query(OrganizationMember)
-        .filter(
-            OrganizationMember.user_id == user.id,
-            OrganizationMember.organization_id == principal.organization_id,
-        )
-        .first()
-    )
-    if membership is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You are not a member of this organization.",
-        )
-    role_value = membership.role.value if hasattr(membership.role, "value") else membership.role
-
-    user.last_login_at = datetime.now(timezone.utc)
-    db.commit()
-
-    return _respond_with_session(
-        response,
-        db,
-        user=user,
-        organization_id=principal.organization_id,
-        role_value=role_value,
     )
 
 
