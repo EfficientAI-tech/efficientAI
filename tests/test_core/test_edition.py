@@ -175,6 +175,12 @@ def test_metric_studio_route_absent_from_public_api():
     assert not (REPO_ROOT / "app" / "api" / "v1" / "routes" / "metric_studio.py").exists()
 
 
+def test_scenario_metrics_route_absent_from_public_api():
+    api_source = (REPO_ROOT / "app" / "api" / "v1" / "api.py").read_text(encoding="utf-8")
+    assert "include_router(scenario_metrics.router)" not in api_source
+    assert not (REPO_ROOT / "app" / "api" / "v1" / "routes" / "scenario_metrics.py").exists()
+
+
 def test_create_app_registers_installed_edition(monkeypatch):
     from app.core.edition import Edition, install_edition
 

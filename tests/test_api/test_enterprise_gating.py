@@ -52,15 +52,14 @@ def test_metric_studio_absent_from_public_api(unlicensed_client):
     assert response.status_code == 404
 
 
-def test_scenario_metrics_forbidden_without_license(unlicensed_client):
+def test_scenario_metrics_absent_from_public_api(unlicensed_client):
     payload = {
         "agent_name": "Agent",
         "production_prompt": "Help users.",
         "scenarios": [{"name": "S1", "description": "Test scenario"}],
     }
     response = unlicensed_client.post("/api/v1/metrics/generate-from-scenarios", json=payload)
-    assert response.status_code == 403
-    assert response.json()["detail"]["feature"] == "scenario_metrics"
+    assert response.status_code == 405
 
 
 def test_prompt_optimization_allowed_without_license(unlicensed_client, make_agent):
