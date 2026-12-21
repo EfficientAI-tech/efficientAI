@@ -125,10 +125,6 @@ def _platform_beat_schedule() -> dict:
             "task": "dispatch_cron_jobs",
             "schedule": _cron_dispatch_beat_seconds(),
         },
-        "evaluate-alerts": {
-            "task": "evaluate_alerts",
-            "schedule": crontab(minute="*/5"),
-        },
         "refresh-fx-rates": {
             "task": "refresh_fx_rates",
             "schedule": crontab(hour=6, minute=0),

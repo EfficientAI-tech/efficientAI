@@ -163,13 +163,10 @@ def _stub_create_app_startup(monkeypatch) -> None:
     monkeypatch.setattr(settings, "TRUSTED_HOSTS_EXPLICIT", [])
 
 
-def test_alerts_route_still_present_on_public_api():
+def test_alerts_route_absent_from_public_api():
     api_source = (REPO_ROOT / "app" / "api" / "v1" / "api.py").read_text(encoding="utf-8")
-    alerts_source = (REPO_ROOT / "app" / "api" / "v1" / "routes" / "alerts.py").read_text(
-        encoding="utf-8"
-    )
-    assert "include_router(alerts.router)" in api_source
-    assert 'prefix="/alerts"' in alerts_source
+    assert "include_router(alerts.router)" not in api_source
+    assert not (REPO_ROOT / "app" / "api" / "v1" / "routes" / "alerts.py").exists()
 
 
 def test_create_app_registers_installed_edition(monkeypatch):
