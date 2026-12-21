@@ -75,9 +75,7 @@ import TestInsights from './pages/test-insights/TestInsights'
 import CallTraceDetail from './pages/test-insights/CallTraceDetail'
 
 // Alerting
-import Alerts from './pages/alerting/Alerts'
-import AlertDetail from './pages/alerting/AlertDetail'
-import AlertHistory from './pages/alerting/AlertHistory'
+import { AlertDetail, AlertHistory, Alerts } from '@enterprise/alerting'
 
 // Configurations
 import DataSources from './pages/configurations/DataSources'

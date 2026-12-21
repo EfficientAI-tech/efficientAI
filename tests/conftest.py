@@ -1006,7 +1006,6 @@ def _build_session_api_app():
     from app.api.v1.routes import (
         aiproviders,
         agents,
-        alerts,
         audio,
         auth,
         llm_gateway,
@@ -1082,7 +1081,6 @@ def _build_session_api_app():
     app.include_router(test_agents.router, prefix="/api/v1")
     app.include_router(manual_evaluations.router, prefix="/api/v1")
     app.include_router(conversation_evaluations.router, prefix="/api/v1")
-    app.include_router(alerts.router, prefix="/api/v1")
     app.include_router(model_config.router, prefix="/api/v1")
     app.include_router(data_sources.router, prefix="/api/v1")
     app.include_router(chat.router, prefix="/api/v1")

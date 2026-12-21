@@ -27,7 +27,7 @@ def test_beat_schedule_includes_platform_tasks():
     schedule = getattr(celery_app.conf, "beat_schedule", None) or {}
     assert schedule["flush-usage-counters"]["task"] == "flush_usage_counters"
     assert schedule["dispatch-cron-jobs"]["task"] == "dispatch_cron_jobs"
-    assert schedule["evaluate-alerts"]["task"] == "evaluate_alerts"
+    assert "evaluate-alerts" not in schedule
     assert schedule["refresh-fx-rates"]["task"] == "refresh_fx_rates"
     assert schedule["prune-oss-usage-history"]["task"] == "prune_oss_usage_history"
 

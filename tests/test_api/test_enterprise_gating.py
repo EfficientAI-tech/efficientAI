@@ -33,7 +33,7 @@ def unlicensed_client(authenticated_client, monkeypatch):
     license_module.reset_license_cache()
 
 
-def test_alerts_forbidden_without_license(unlicensed_client):
+def test_alerts_absent_from_public_api(unlicensed_client):
     payload = {
         "name": "OSS Alert",
         "metric_type": "number_of_calls",
@@ -44,8 +44,7 @@ def test_alerts_forbidden_without_license(unlicensed_client):
         "notify_frequency": "immediate",
     }
     response = unlicensed_client.post("/api/v1/alerts", json=payload)
-    assert response.status_code == 403
-    assert response.json()["detail"]["feature"] == "alerts"
+    assert response.status_code == 404
 
 
 def test_metric_studio_forbidden_without_license(unlicensed_client):

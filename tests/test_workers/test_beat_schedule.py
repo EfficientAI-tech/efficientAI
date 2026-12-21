@@ -42,7 +42,6 @@ def test_platform_beat_schedule_includes_platform_and_trace_tasks():
     expected = {
         "flush-usage-counters",
         "dispatch-cron-jobs",
-        "evaluate-alerts",
         "refresh-fx-rates",
         "prune-oss-usage-history",
         "sweep-idle-traces",

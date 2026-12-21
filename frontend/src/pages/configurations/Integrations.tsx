@@ -22,7 +22,7 @@ import {
   getTelephonyProviderLogo,
 } from '../../config/providers'
 import WalkthroughToggleButton from '../../components/walkthrough/WalkthroughToggleButton'
-import AlertingSyncSettingsCard from '../../components/integrations/AlertingSyncSettingsCard'
+import AlertingSyncSettingsCard from '@enterprise/integrations/AlertingSyncSettingsCard'
 import { useIsAdmin } from '../../hooks/useRole'
 import { useLicenseStore } from '../../store/licenseStore'
 import AIProviderEnabledModelsStep from './AIProviderEnabledModelsStep'
