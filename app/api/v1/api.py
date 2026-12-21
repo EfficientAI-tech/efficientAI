@@ -53,7 +53,6 @@ from app.api.v1.routes import (
     call_import_tags,
     call_import_evaluations,
     judge_alignment,
-    metric_studio,
     workspaces,
     workspace_iam,
     dashboard,
@@ -123,7 +122,6 @@ api_router.include_router(call_import_schemas.router)
 api_router.include_router(call_import_tags.router)
 api_router.include_router(call_import_evaluations.router)
 api_router.include_router(judge_alignment.router)
-api_router.include_router(metric_studio.router)
 api_router.include_router(workspaces.router)
 api_router.include_router(workspace_iam.router)
 api_router.include_router(dashboard.router)

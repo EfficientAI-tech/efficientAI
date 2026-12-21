@@ -35,11 +35,6 @@ METRICS_AI_ASSIST_WIRED = {
     "metrics.ai_assist": "app/api/v1/routes/metrics.py",
 }
 
-METRIC_STUDIO_WIRED = {
-    "metric_studio.item_evaluated": "app/workers/tasks/evaluate_studio_run_item.py",
-    "metric_studio.run_completed": "app/services/metric_studio/run_rollup.py",
-}
-
 SCENARIO_AI_WIRED = {
     "scenario.ai_text_generated": [
         "app/api/v1/routes/chat.py",
@@ -121,15 +116,6 @@ def test_metrics_ai_assist_events_are_wired():
         assert _file_contains(path, "record_metrics_llm_assist"), (
             f"{event_name} missing record_metrics_llm_assist in {path}"
         )
-
-
-def test_metric_studio_events_are_wired():
-    for event_name, path in METRIC_STUDIO_WIRED.items():
-        record_fn = {
-            "metric_studio.item_evaluated": "record_metric_studio_item_evaluated",
-            "metric_studio.run_completed": "record_metric_studio_run_completed",
-        }[event_name]
-        assert _file_contains(path, record_fn), f"{event_name} missing {record_fn} in {path}"
 
 
 def test_scenario_ai_text_events_are_wired():

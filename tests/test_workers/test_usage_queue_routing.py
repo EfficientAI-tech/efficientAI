@@ -35,5 +35,6 @@ def test_beat_schedule_includes_platform_tasks():
 def test_platform_tasks_route_to_platform_queue():
     routes = celery_app.conf.task_routes
     assert routes["evaluate_alerts"]["queue"] == PLATFORM_WORKER_QUEUE
+    assert routes["evaluate_studio_run_item"]["queue"] == "evaluations"
     assert routes["refresh_fx_rates"]["queue"] == PLATFORM_WORKER_QUEUE
     assert routes["prune_oss_usage_history"]["queue"] == PLATFORM_WORKER_QUEUE

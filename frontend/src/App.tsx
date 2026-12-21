@@ -38,8 +38,7 @@ import { ToolsHub } from './pages/toolConnections'
 // Metrics
 import MetricsLayout from './pages/metrics/MetricsLayout'
 import MetricsManagement from './pages/metrics/MetricsManagement'
-import MetricsStudio from './pages/metrics/MetricsStudio'
-import MetricsStudioRunDetail from './pages/metrics/MetricsStudioRunDetail'
+import { MetricsStudio, MetricsStudioRunDetail } from '@enterprise/metric_studio'
 
 // Playground - Agent
 import AgentPlayground from './pages/playground/agent/AgentPlayground'
