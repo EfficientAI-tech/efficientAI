@@ -1069,7 +1069,7 @@ def start_all(
                 prefix="[WORKER-USAGE]",
             )
 
-        from app.workers.config import TRACES_WORKER_QUEUE
+        from app.workers.config import LANGFUSE_IMPORT_QUEUE, TRACES_WORKER_QUEUE
 
         worker_traces_process = _spawn_worker(
             [
@@ -1079,7 +1079,7 @@ def start_all(
                 "worker",
                 f"--loglevel={worker_loglevel}",
                 "-Q",
-                TRACES_WORKER_QUEUE,
+                f"{TRACES_WORKER_QUEUE},{LANGFUSE_IMPORT_QUEUE}",
                 "-P",
                 "threads",
                 "-c",

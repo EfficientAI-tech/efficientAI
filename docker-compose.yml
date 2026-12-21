@@ -306,7 +306,7 @@ services:
       - ./uploads:/app/uploads
       - ./.data:/app/.data
       - ./config.docker.yml:/app/config.yml:ro
-    command: eai worker --config /app/config.yml --loglevel info --queues traces --pool threads --concurrency 8
+    command: eai worker --config /app/config.yml --loglevel info --queues traces,langfuse-import --pool threads --concurrency 8
 
   # Harbor simulation runs (test agent ↔ production agent). Harbor needs Python 3.12,
   # so this worker builds its own image. Each task runs one Harbor job subprocess that

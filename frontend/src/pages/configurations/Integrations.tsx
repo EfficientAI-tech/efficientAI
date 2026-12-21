@@ -23,12 +23,22 @@ import {
 } from '../../config/providers'
 import WalkthroughToggleButton from '../../components/walkthrough/WalkthroughToggleButton'
 import AlertingSyncSettingsCard from '../../components/integrations/AlertingSyncSettingsCard'
+import LangfuseIntegrationForm, { type LangfuseFormValue } from '../../components/integrations/LangfuseIntegrationForm'
 import { useIsAdmin } from '../../hooks/useRole'
 import { useLicenseStore } from '../../store/licenseStore'
 import AIProviderEnabledModelsStep from './AIProviderEnabledModelsStep'
 import { GATEWAY_FIELD_COPY, GATEWAY_TYPE_LABELS, type ResolvedGatewayType } from '../../lib/gatewayRouting'
 
 type IntegrationType = 'voice_platform' | 'ai_provider' | 'telephony_provider' | null
+
+const EMPTY_LANGFUSE_FORM: LangfuseFormValue = {
+  name: '',
+  secretKey: '',
+  publicKey: '',
+  projectId: '',
+  region: 'eu',
+  host: 'https://cloud.langfuse.com',
+}
 
 type TelephonyConfigFieldKey = 'auth_id' | 'auth_token' | 'verify_app_uuid' | 'voice_app_id' | 'sip_domain'
 
@@ -107,13 +117,14 @@ export default function Integrations() {
   const [integrationType, setIntegrationType] = useState<IntegrationType>(null)
   const [selectedIntegration, setSelectedIntegration] = useState<Integration | null>(null)
   const [selectedAIProvider, setSelectedAIProvider] = useState<AIProvider | null>(null)
-  const [selectedPlatform, setSelectedPlatform] = useState<'retell' | 'vapi' | 'cartesia' | 'elevenlabs' | 'deepgram' | 'murf' | 'sarvam' | 'voicemaker' | 'smallest' | null>(null)
+  const [selectedPlatform, setSelectedPlatform] = useState<IntegrationPlatform | null>(null)
   const [selectedProvider, setSelectedProvider] = useState<ModelProvider | null>(null)
   const [showProviderDropdown, setShowProviderDropdown] = useState(false)
   const [showPlatformDropdown, setShowPlatformDropdown] = useState(false)
   const [apiKey, setApiKey] = useState('')
   const [publicKey, setPublicKey] = useState('')
   const [elevenLabsApiBaseUrl, setElevenLabsApiBaseUrl] = useState('')
+  const [langfuseForm, setLangfuseForm] = useState<LangfuseFormValue>(EMPTY_LANGFUSE_FORM)
   const [name, setName] = useState('')
   const [azureEndpointUrl, setAzureEndpointUrl] = useState('')
   const [credentialRoutingMode, setCredentialRoutingMode] = useState<CredentialRoutingMode>('direct')
@@ -292,10 +303,15 @@ export default function Integrations() {
     (selectedPlatform === IntegrationPlatform.ELEVENLABS ||
       selectedIntegration?.platform === IntegrationPlatform.ELEVENLABS)
 
+  const isLangfusePlatform =
+    integrationType === 'voice_platform' &&
+    (selectedPlatform === IntegrationPlatform.LANGFUSE ||
+      selectedIntegration?.platform === IntegrationPlatform.LANGFUSE)
+
   const integrationModalMaxWidthClass =
     aiProviderUsesModelsStep && aiProviderWizardStep === 2
       ? 'max-w-2xl'
-      : isElevenLabsVoicePlatform
+      : isElevenLabsVoicePlatform || isLangfusePlatform
         ? 'max-w-lg'
         : 'max-w-md'
 
@@ -501,6 +517,7 @@ export default function Integrations() {
     setAiProviderWizardStep(1); setEnabledModels([])
     setSelectedTelephonyProvider(null); setTelephonyAuthId(''); setTelephonyAuthToken(''); setTelephonyVerifyAppUuid(''); setTelephonyVoiceAppId(''); setTelephonySipDomain('')
     setEditingTelephonyConfigId(null); setTelephonyName('')
+    setLangfuseForm(EMPTY_LANGFUSE_FORM)
   }
 
   const resetForm = () => {
@@ -514,9 +531,25 @@ export default function Integrations() {
   }
 
   const handleEdit = (integration: Integration) => {
+    if (integration.platform === IntegrationPlatform.LANGFUSE) {
+      setIntegrationType('voice_platform')
+      setSelectedIntegration(integration)
+      setSelectedPlatform(IntegrationPlatform.LANGFUSE)
+      setLangfuseForm({
+        name: integration.name || '',
+        secretKey: '',
+        publicKey: integration.public_key || '',
+        projectId: String(integration.settings?.project_id || ''),
+        region: String(integration.settings?.region || 'eu'),
+        host: integration.api_base_url || 'https://cloud.langfuse.com',
+      })
+      setIsEditMode(true)
+      setShowModal(true)
+      return
+    }
     setIntegrationType('voice_platform')
     setSelectedIntegration(integration)
-    setSelectedPlatform(integration.platform as 'retell' | 'vapi' | 'cartesia' | 'elevenlabs' | 'deepgram' | 'murf' | 'sarvam' | 'voicemaker' | 'smallest')
+    setSelectedPlatform(integration.platform)
     setName(integration.name || '')
     setApiKey('') // Don't pre-fill API key for security
     setPublicKey(integration.public_key || '')
@@ -555,6 +588,34 @@ export default function Integrations() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (integrationType === 'voice_platform') {
+      if (isLangfusePlatform) {
+        if (!langfuseForm.projectId.trim()) return
+        if (!isEditMode && !langfuseForm.secretKey.trim()) return
+        const payload = {
+          platform: IntegrationPlatform.LANGFUSE,
+          api_key: langfuseForm.secretKey,
+          public_key: langfuseForm.publicKey || undefined,
+          api_base_url: langfuseForm.host || undefined,
+          name: langfuseForm.name || undefined,
+          settings: {
+            project_id: langfuseForm.projectId.trim(),
+            region: langfuseForm.region,
+          },
+        }
+        if (isEditMode && selectedIntegration) {
+          const updateData: Partial<IntegrationCreate> = {
+            name: langfuseForm.name || undefined,
+            public_key: langfuseForm.publicKey || undefined,
+            api_base_url: langfuseForm.host || null,
+            settings: payload.settings,
+          }
+          if (langfuseForm.secretKey) updateData.api_key = langfuseForm.secretKey
+          updateIntegrationMutation.mutate({ id: selectedIntegration.id, data: updateData })
+        } else {
+          createIntegrationMutation.mutate(payload)
+        }
+        return
+      }
       if (isEditMode && selectedIntegration) {
         const updateData: Partial<IntegrationCreate> = {}
         if (name !== (selectedIntegration.name || '')) updateData.name = name || undefined
@@ -692,15 +753,15 @@ export default function Integrations() {
           endpoint_url: selectedProvider === ModelProvider.AZURE ? azureEndpointUrl.trim() : undefined,
           ...(gatewayRoutingAllowed
             ? {
-                gateway_model: gatewayModel.trim() || undefined,
-                gateway_type: gatewayType,
-                gateway_interface: gatewayInterface,
-                gateway_base_url: gatewayBaseUrl.trim() || undefined,
-                gateway_auth_header: gatewayAuthHeader.trim() || undefined,
-                gateway_auth_secret_env: gatewayAuthSecretEnv.trim() || undefined,
-                gateway_auth_secret: gatewayAuthSecret.trim() || undefined,
-                gateway_extra_headers: parsedGatewayExtraHeaders || undefined,
-              }
+              gateway_model: gatewayModel.trim() || undefined,
+              gateway_type: gatewayType,
+              gateway_interface: gatewayInterface,
+              gateway_base_url: gatewayBaseUrl.trim() || undefined,
+              gateway_auth_header: gatewayAuthHeader.trim() || undefined,
+              gateway_auth_secret_env: gatewayAuthSecretEnv.trim() || undefined,
+              gateway_auth_secret: gatewayAuthSecret.trim() || undefined,
+              gateway_extra_headers: parsedGatewayExtraHeaders || undefined,
+            }
             : {}),
           enabled_models: resolvedEnabledModels || undefined,
         })
@@ -772,6 +833,12 @@ export default function Integrations() {
       description: 'Connect your Smallest Atoms, Pulse STT, and Lightning TTS',
       image: '/smallest.jpeg',
     },
+    {
+      id: IntegrationPlatform.LANGFUSE,
+      name: 'Langfuse',
+      description: 'Import historical Langfuse traces for analysis',
+      image: '/langfuse.svg',
+    },
   ]
 
   // Multiple credentials per platform are supported. When editing we lock
@@ -792,8 +859,9 @@ export default function Integrations() {
   const aiIntegrationProviders = (aiproviders as AIProvider[]).filter((p) =>
     AI_INTEGRATION_PROVIDERS.includes(p.provider as ModelProvider)
   )
+  const platformIntegrations = integrations as Integration[]
   const hasConfiguredIntegrations =
-    integrations.length > 0 ||
+    platformIntegrations.length > 0 ||
     aiIntegrationProviders.length > 0 ||
     hasTelephony
 
@@ -818,19 +886,18 @@ export default function Integrations() {
               !licenseLoaded
                 ? 'Checking license…'
                 : gatewayRoutingAllowed
-                ? 'Configure organization LLM gateway routing'
-                : 'LLM gateway routing requires a valid EFFICIENTAI_LICENSE key'
+                  ? 'Configure organization LLM gateway routing'
+                  : 'LLM gateway routing requires a valid EFFICIENTAI_LICENSE key'
             }
             leftIcon={<Network className="h-5 w-5" />}
           >
             LLM Gateway
             {gatewayRoutingAllowed && llmGatewaySettings ? (
               <span
-                className={`ml-1.5 px-1.5 py-0.5 text-xs font-medium rounded ${
-                  llmGatewaySettings.effective_routing !== 'direct'
-                    ? 'bg-indigo-100 text-indigo-700'
-                    : 'bg-gray-100 text-gray-600'
-                }`}
+                className={`ml-1.5 px-1.5 py-0.5 text-xs font-medium rounded ${llmGatewaySettings.effective_routing !== 'direct'
+                  ? 'bg-indigo-100 text-indigo-700'
+                  : 'bg-gray-100 text-gray-600'
+                  }`}
               >
                 {llmGatewayRoutingLabel(llmGatewaySettings.effective_routing)}
               </span>
@@ -853,18 +920,20 @@ export default function Integrations() {
             <p className="text-sm text-gray-600 mt-1">These integrations are ready to use</p>
           </div>
           <div>
-            {integrations.length > 0 && (
+            {platformIntegrations.length > 0 && (
               <div className="border-b border-gray-200">
                 <div className="px-6 py-3 bg-blue-50 border-b border-blue-100">
                   <div className="flex items-center gap-2">
                     <Plug className="h-4 w-4 text-blue-600" />
-                    <h3 className="text-sm font-semibold text-blue-900">Voice Platforms</h3>
-                    <span className="px-2 py-0.5 text-xs font-medium bg-blue-100 text-blue-700 rounded-full">{integrations.length}</span>
+                    <h3 className="text-sm font-semibold text-blue-900">Platforms</h3>
+                    <span className="px-2 py-0.5 text-xs font-medium bg-blue-100 text-blue-700 rounded-full">{platformIntegrations.length}</span>
                   </div>
+                  <p className="mt-1 text-xs text-blue-800/80">Voice platforms and Langfuse observability credentials</p>
                 </div>
                 <div className="divide-y divide-gray-200">
-                  {integrations.map((integration: Integration) => {
+                  {platformIntegrations.map((integration: Integration) => {
                     const platformInfo = getPlatformInfo(integration.platform)
+                    const isLangfuse = integration.platform === IntegrationPlatform.LANGFUSE
                     return (
                       <div key={integration.id} className="px-6 py-4 hover:bg-gray-50 transition-colors">
                         <div className="flex items-center gap-4">
@@ -877,7 +946,12 @@ export default function Integrations() {
                           </div>
                           {/* Type */}
                           <div className="flex-shrink-0 min-w-[120px]">
-                            <span className="px-2 py-0.5 text-xs font-medium bg-blue-100 text-blue-700 rounded-full whitespace-nowrap">Voice Platform</span>
+                            <span
+                              className={`px-2 py-0.5 text-xs font-medium rounded-full whitespace-nowrap ${isLangfuse ? 'bg-slate-100 text-slate-700' : 'bg-blue-100 text-blue-700'
+                                }`}
+                            >
+                              {isLangfuse ? 'Observability' : 'Voice Platform'}
+                            </span>
                           </div>
                           {/* Logo + Provider */}
                           <div className="flex items-start gap-3 flex-1 min-w-0">
@@ -893,23 +967,28 @@ export default function Integrations() {
                                 <h3 className="text-base font-semibold text-gray-900 whitespace-nowrap">
                                   {platformInfo?.name || integration.platform}
                                 </h3>
-                                {integration.is_default && (
+                                {!isLangfuse && integration.is_default && (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-700 rounded">
                                     <Star className="h-3 w-3 fill-current" /> Default
                                   </span>
                                 )}
-                                {integration.routing_mode && integration.routing_mode !== 'inherit' && (
+                                {!isLangfuse && integration.routing_mode && integration.routing_mode !== 'inherit' && (
                                   <span className="px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-700 rounded">
                                     {integration.routing_mode === 'gateway' ? 'Gateway' : 'Direct'}
                                   </span>
                                 )}
-                                {integration.effective_routing && integration.effective_routing !== 'direct' && (
+                                {!isLangfuse && integration.effective_routing && integration.effective_routing !== 'direct' && (
                                   <span className="px-2 py-0.5 text-xs font-medium bg-indigo-100 text-indigo-700 rounded">
                                     {credentialRoutingLabel(integration.effective_routing)}
                                   </span>
                                 )}
                                 {!integration.is_active && <span className="px-2 py-0.5 text-xs font-medium bg-gray-100 text-gray-600 rounded">Inactive</span>}
                               </div>
+                              {isLangfuse && (
+                                <p className="text-xs text-gray-500 mt-1 break-all">
+                                  Project {String(integration.settings?.project_id || '—')} · {integration.api_base_url || 'Langfuse Cloud'}
+                                </p>
+                              )}
                               {integration.platform === IntegrationPlatform.ELEVENLABS && integration.api_base_url && (
                                 <p className="text-xs text-gray-500 mt-1 break-all" title={integration.api_base_url}>
                                   API: {integration.api_base_url}
@@ -919,7 +998,7 @@ export default function Integrations() {
                           </div>
                           {/* Actions */}
                           <div className="flex items-center gap-2 flex-shrink-0">
-                            {!integration.is_default && integration.is_active && (
+                            {!isLangfuse && !integration.is_default && integration.is_active && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -1070,70 +1149,70 @@ export default function Integrations() {
                 </div>
                 <div className="divide-y divide-gray-200">
                   {allTelephonyConfigs.map((cfg) => (
-                  <div key={cfg.id} className="px-6 py-4 hover:bg-gray-50 transition-colors">
-                    <div className="flex items-center gap-4">
-                      {/* Name */}
-                      <div className="flex flex-col min-w-[160px] max-w-[240px] flex-shrink-0">
-                        <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Name</span>
-                        <span className={`text-sm mt-0.5 truncate ${cfg.name ? 'font-semibold text-gray-900' : 'text-gray-400 italic'}`} title={cfg.name || ''}>
-                          {cfg.name || '—'}
-                        </span>
-                      </div>
-                      {/* Type */}
-                      <div className="flex-shrink-0 min-w-[120px]">
-                        <span className="px-2 py-0.5 text-xs font-medium bg-green-100 text-green-700 rounded-full whitespace-nowrap">Telephony</span>
-                      </div>
-                      {/* Logo + Provider */}
-                      <div className="flex items-center gap-3 flex-1 min-w-0">
-                        <div className="flex-shrink-0">
-                          {getTelephonyProviderLogo(cfg.provider as TelephonyProvider) ? (
-                            <div className="w-12 h-12 bg-white rounded-lg flex items-center justify-center border border-gray-200 p-2">
-                              <img
-                                src={getTelephonyProviderLogo(cfg.provider as TelephonyProvider)!}
-                                alt={getTelephonyProviderLabel(cfg.provider as TelephonyProvider)}
-                                className="w-full h-full object-contain"
-                              />
-                            </div>
-                          ) : (
-                            <div className="w-12 h-12 bg-gradient-to-br from-green-100 to-green-200 rounded-lg flex items-center justify-center"><Phone className="h-6 w-6 text-green-600" /></div>
-                          )}
+                    <div key={cfg.id} className="px-6 py-4 hover:bg-gray-50 transition-colors">
+                      <div className="flex items-center gap-4">
+                        {/* Name */}
+                        <div className="flex flex-col min-w-[160px] max-w-[240px] flex-shrink-0">
+                          <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">Name</span>
+                          <span className={`text-sm mt-0.5 truncate ${cfg.name ? 'font-semibold text-gray-900' : 'text-gray-400 italic'}`} title={cfg.name || ''}>
+                            {cfg.name || '—'}
+                          </span>
                         </div>
-                        <div className="flex items-center gap-2 flex-wrap min-w-0">
-                          <h3 className="text-base font-semibold text-gray-900 truncate">{getTelephonyProviderLabel(cfg.provider as TelephonyProvider)}</h3>
-                          {cfg.is_default && (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-700 rounded">
-                              <Star className="h-3 w-3 fill-current" /> Default
-                            </span>
-                          )}
-                          <span className={`px-2 py-0.5 text-xs font-medium rounded ${cfg.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>{cfg.is_active ? 'Active' : 'Inactive'}</span>
+                        {/* Type */}
+                        <div className="flex-shrink-0 min-w-[120px]">
+                          <span className="px-2 py-0.5 text-xs font-medium bg-green-100 text-green-700 rounded-full whitespace-nowrap">Telephony</span>
                         </div>
-                      </div>
-                      {/* Actions */}
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        {!cfg.is_default && cfg.is_active && (
+                        {/* Logo + Provider */}
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <div className="flex-shrink-0">
+                            {getTelephonyProviderLogo(cfg.provider as TelephonyProvider) ? (
+                              <div className="w-12 h-12 bg-white rounded-lg flex items-center justify-center border border-gray-200 p-2">
+                                <img
+                                  src={getTelephonyProviderLogo(cfg.provider as TelephonyProvider)!}
+                                  alt={getTelephonyProviderLabel(cfg.provider as TelephonyProvider)}
+                                  className="w-full h-full object-contain"
+                                />
+                              </div>
+                            ) : (
+                              <div className="w-12 h-12 bg-gradient-to-br from-green-100 to-green-200 rounded-lg flex items-center justify-center"><Phone className="h-6 w-6 text-green-600" /></div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 flex-wrap min-w-0">
+                            <h3 className="text-base font-semibold text-gray-900 truncate">{getTelephonyProviderLabel(cfg.provider as TelephonyProvider)}</h3>
+                            {cfg.is_default && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium bg-amber-100 text-amber-700 rounded">
+                                <Star className="h-3 w-3 fill-current" /> Default
+                              </span>
+                            )}
+                            <span className={`px-2 py-0.5 text-xs font-medium rounded ${cfg.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600'}`}>{cfg.is_active ? 'Active' : 'Inactive'}</span>
+                          </div>
+                        </div>
+                        {/* Actions */}
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          {!cfg.is_default && cfg.is_active && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setDefaultTelephonyMutation.mutate(cfg.id)}
+                              isLoading={setDefaultTelephonyMutation.isPending && setDefaultTelephonyMutation.variables === cfg.id}
+                              leftIcon={<Star className="h-4 w-4" />}
+                            >
+                              Set Default
+                            </Button>
+                          )}
+                          <Button variant="ghost" size="sm" onClick={() => handleEditTelephony(cfg)} leftIcon={<Edit className="h-4 w-4" />}>Edit</Button>
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => setDefaultTelephonyMutation.mutate(cfg.id)}
-                            isLoading={setDefaultTelephonyMutation.isPending && setDefaultTelephonyMutation.variables === cfg.id}
-                            leftIcon={<Star className="h-4 w-4" />}
+                            onClick={() => handleDeleteTelephony(cfg)}
+                            leftIcon={<Trash2 className="h-4 w-4" />}
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
                           >
-                            Set Default
+                            Delete
                           </Button>
-                        )}
-                        <Button variant="ghost" size="sm" onClick={() => handleEditTelephony(cfg)} leftIcon={<Edit className="h-4 w-4" />}>Edit</Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleDeleteTelephony(cfg)}
-                          leftIcon={<Trash2 className="h-4 w-4" />}
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                        >
-                          Delete
-                        </Button>
+                        </div>
                       </div>
                     </div>
-                  </div>
                   ))}
                 </div>
               </div>
@@ -1179,11 +1258,10 @@ export default function Integrations() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`px-2.5 py-1 text-xs font-medium rounded-full ${
-                    llmGatewaySettings?.effective_routing !== 'direct'
-                      ? 'bg-indigo-100 text-indigo-800'
-                      : 'bg-gray-100 text-gray-700'
-                  }`}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-full ${llmGatewaySettings?.effective_routing !== 'direct'
+                    ? 'bg-indigo-100 text-indigo-800'
+                    : 'bg-gray-100 text-gray-700'
+                    }`}
                 >
                   Effective routing: {llmGatewayRoutingLabel(llmGatewaySettings?.effective_routing || 'direct')}
                 </span>
@@ -1389,11 +1467,11 @@ export default function Integrations() {
               {!isEditMode && (
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Integration Type *</label>
-                  <div className="grid grid-cols-3 gap-3">
-                    <button type="button" onClick={() => { setIntegrationType('voice_platform'); setSelectedPlatform(null); setSelectedProvider(null); setSelectedTelephonyProvider(null) }}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <button type="button" onClick={() => { setIntegrationType('voice_platform'); setSelectedPlatform(null); setSelectedProvider(null); setSelectedTelephonyProvider(null); setLangfuseForm(EMPTY_LANGFUSE_FORM) }}
                       className={`p-3 border-2 rounded-lg text-left transition-all ${integrationType === 'voice_platform' ? 'border-primary-500 bg-primary-50' : 'border-gray-200 hover:border-gray-300'}`}>
-                      <div className="flex items-center gap-2"><Plug className="h-5 w-5 text-primary-600" /><span className="font-medium text-gray-900 text-sm">Voice Platform</span></div>
-                      <p className="text-xs text-gray-600 mt-1">Retell, Vapi, etc.</p>
+                      <div className="flex items-center gap-2"><Plug className="h-5 w-5 text-primary-600" /><span className="font-medium text-gray-900 text-sm">Platform</span></div>
+                      <p className="text-xs text-gray-600 mt-1">Retell, Vapi, Langfuse, etc.</p>
                     </button>
                     <button
                       type="button"
@@ -1432,7 +1510,7 @@ export default function Integrations() {
                       <button type="button" onClick={() => setShowPlatformDropdown(!showPlatformDropdown)} disabled={isEditMode || availablePlatforms.length === 0}
                         className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 bg-white text-left flex items-center justify-between gap-2 disabled:bg-gray-100 disabled:cursor-not-allowed">
                         <div className="flex items-center gap-2 min-w-0 flex-1">
-                          {selectedPlatform ? (() => { const pi = getPlatformInfo(selectedPlatform as IntegrationPlatform); return (<>{pi?.image ? <img src={pi.image} alt={pi.name} className="w-5 h-5 flex-shrink-0 object-contain" /> : <Plug className="h-5 w-5 flex-shrink-0 text-primary-600" />}<span className="font-medium text-gray-900 whitespace-nowrap">{pi?.name || selectedPlatform}</span></>)})() : <span className="text-gray-500">Select a platform</span>}
+                          {selectedPlatform ? (() => { const pi = getPlatformInfo(selectedPlatform as IntegrationPlatform); return (<>{pi?.image ? <img src={pi.image} alt={pi.name} className="w-5 h-5 flex-shrink-0 object-contain" /> : <Plug className="h-5 w-5 flex-shrink-0 text-primary-600" />}<span className="font-medium text-gray-900 whitespace-nowrap">{pi?.name || selectedPlatform}</span></>) })() : <span className="text-gray-500">Select a platform</span>}
                         </div>
                         <ChevronDown className={`h-4 w-4 flex-shrink-0 text-gray-400 transition-transform ${showPlatformDropdown ? 'transform rotate-180' : ''}`} />
                       </button>
@@ -1443,8 +1521,11 @@ export default function Integrations() {
                               key={platform.id}
                               type="button"
                               onClick={() => {
-                                setSelectedPlatform(platform.id as 'retell' | 'vapi' | 'cartesia' | 'elevenlabs' | 'deepgram' | 'murf' | 'sarvam' | 'voicemaker' | 'smallest')
+                                setSelectedPlatform(platform.id as IntegrationPlatform)
                                 setShowPlatformDropdown(false)
+                                if (platform.id !== IntegrationPlatform.LANGFUSE) {
+                                  setLangfuseForm(EMPTY_LANGFUSE_FORM)
+                                }
                               }}
                               className="w-full px-3 py-2 text-left hover:bg-gray-50 flex items-center gap-2 transition-colors"
                             >
@@ -1465,59 +1546,69 @@ export default function Integrations() {
                     </div>
                     {isEditMode && <p className="mt-1 text-xs text-gray-500">Platform cannot be changed after creation</p>}
                   </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Name (Optional)</label>
-                    <input type="text" value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500" placeholder="Integration name" />
-                  </div>
-                  {gatewayRoutingAllowed && (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">LLM Routing</label>
-                    <select
-                      value={credentialRoutingMode}
-                      onChange={(e) => setCredentialRoutingMode(e.target.value as CredentialRoutingMode)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 bg-white"
-                    >
-                      <option value="inherit">Inherit org default</option>
-                      <option value="gateway">Route via gateway</option>
-                      <option value="direct">Direct API key</option>
-                    </select>
-                    <p className="mt-1 text-xs text-gray-500">
-                      Applies to batch LLM workloads when this credential is used. Real-time voice agents always use direct API keys.
-                    </p>
-                  </div>
+                  {isLangfusePlatform ? (
+                    <LangfuseIntegrationForm
+                      value={langfuseForm}
+                      onChange={setLangfuseForm}
+                      isEditMode={isEditMode}
+                    />
+                  ) : (
+                    <>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Name (Optional)</label>
+                        <input type="text" value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500" placeholder="Integration name" />
+                      </div>
+                      {gatewayRoutingAllowed && (
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">LLM Routing</label>
+                          <select
+                            value={credentialRoutingMode}
+                            onChange={(e) => setCredentialRoutingMode(e.target.value as CredentialRoutingMode)}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 bg-white"
+                          >
+                            <option value="inherit">Inherit org default</option>
+                            <option value="gateway">Route via gateway</option>
+                            <option value="direct">Direct API key</option>
+                          </select>
+                          <p className="mt-1 text-xs text-gray-500">
+                            Applies to batch LLM workloads when this credential is used. Real-time voice agents always use direct API keys.
+                          </p>
+                        </div>
+                      )}
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">{selectedPlatform === IntegrationPlatform.VAPI ? 'Private API Key' : 'API Key'} {isEditMode && <span className="text-gray-500 font-normal">(leave empty to keep current)</span>}</label>
+                        <input type="password" required={!isEditMode} value={apiKey} onChange={(e) => setApiKey(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                          placeholder={isEditMode ? "Enter new API key (optional)" : `Enter ${selectedPlatform === IntegrationPlatform.VAPI ? 'private ' : ''}API key`} />
+                        {selectedPlatform === IntegrationPlatform.VAPI && (
+                          <div className="mt-4">
+                            <label className="block text-sm font-medium text-gray-700 mb-1">Public API Key {isEditMode && <span className="text-gray-500 font-normal">(leave empty to keep current)</span>}</label>
+                            <input type="text" required={!isEditMode} value={publicKey} onChange={(e) => setPublicKey(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                              placeholder={isEditMode ? "Enter new public API key (optional)" : "Enter public API key"} />
+                          </div>
+                        )}
+                        {selectedPlatform === IntegrationPlatform.ELEVENLABS && (
+                          <div className="mt-4">
+                            <label className="block text-sm font-medium text-gray-700 mb-1">
+                              API base URL{' '}
+                              <span className="text-gray-500 font-normal">(optional)</span>
+                            </label>
+                            <input
+                              type="url"
+                              value={elevenLabsApiBaseUrl}
+                              onChange={(e) => setElevenLabsApiBaseUrl(e.target.value)}
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                              placeholder="https://api.elevenlabs.io"
+                            />
+                            <p className="mt-1 text-xs text-gray-500">
+                              Leave blank for the global API. For data-residency keys, use the base URL from your ElevenLabs dashboard
+                              (for example https://api.eu.residency.elevenlabs.io or https://api.in.residency.elevenlabs.io).
+                            </p>
+                          </div>
+                        )}
+                        <p className="mt-1 text-xs text-gray-500">Your {selectedPlatform === IntegrationPlatform.VAPI ? 'API keys' : 'API key'} will be encrypted and stored securely</p>
+                      </div>
+                    </>
                   )}
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">{selectedPlatform === IntegrationPlatform.VAPI ? 'Private API Key' : 'API Key'} {isEditMode && <span className="text-gray-500 font-normal">(leave empty to keep current)</span>}</label>
-                    <input type="password" required={!isEditMode} value={apiKey} onChange={(e) => setApiKey(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
-                      placeholder={isEditMode ? "Enter new API key (optional)" : `Enter ${selectedPlatform === IntegrationPlatform.VAPI ? 'private ' : ''}API key`} />
-                    {selectedPlatform === IntegrationPlatform.VAPI && (
-                      <div className="mt-4">
-                        <label className="block text-sm font-medium text-gray-700 mb-1">Public API Key {isEditMode && <span className="text-gray-500 font-normal">(leave empty to keep current)</span>}</label>
-                        <input type="text" required={!isEditMode} value={publicKey} onChange={(e) => setPublicKey(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
-                          placeholder={isEditMode ? "Enter new public API key (optional)" : "Enter public API key"} />
-                      </div>
-                    )}
-                    {selectedPlatform === IntegrationPlatform.ELEVENLABS && (
-                      <div className="mt-4">
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                          API base URL{' '}
-                          <span className="text-gray-500 font-normal">(optional)</span>
-                        </label>
-                        <input
-                          type="url"
-                          value={elevenLabsApiBaseUrl}
-                          onChange={(e) => setElevenLabsApiBaseUrl(e.target.value)}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
-                          placeholder="https://api.elevenlabs.io"
-                        />
-                        <p className="mt-1 text-xs text-gray-500">
-                          Leave blank for the global API. For data-residency keys, use the base URL from your ElevenLabs dashboard
-                          (for example https://api.eu.residency.elevenlabs.io or https://api.in.residency.elevenlabs.io).
-                        </p>
-                      </div>
-                    )}
-                    <p className="mt-1 text-xs text-gray-500">Your {selectedPlatform === IntegrationPlatform.VAPI ? 'API keys' : 'API key'} will be encrypted and stored securely</p>
-                  </div>
                 </>
               )}
 
@@ -1578,153 +1669,153 @@ export default function Integrations() {
                     </div>
                   )}
                   {gatewayRoutingAllowed && (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">LLM Routing</label>
-                    <select
-                      value={credentialRoutingMode}
-                      onChange={(e) => setCredentialRoutingMode(e.target.value as CredentialRoutingMode)}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 bg-white"
-                    >
-                      <option value="inherit">Inherit org default</option>
-                      <option value="gateway">Route via gateway</option>
-                      <option value="direct">Direct API key</option>
-                    </select>
-                    <p className="mt-1 text-xs text-gray-500">
-                      Controls whether batch/eval LLM calls use your org gateway or call the provider directly.
-                    </p>
-                  </div>
-                  )}
-                  {showGatewayModelField && (
-                    <>
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Gateway type</label>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">LLM Routing</label>
                       <select
-                        value={gatewayType}
-                        onChange={(e) => {
-                          const next = e.target.value as CredentialGatewayType
-                          setGatewayType(next)
-                          const resolved = next !== 'inherit' ? next : orgGatewayType
-                          if (!GATEWAY_FIELD_COPY[resolved].supportsInterface) setGatewayInterface('inherit')
-                        }}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 bg-white"
-                      >
-                        <option value="inherit">Inherit org default ({GATEWAY_TYPE_LABELS[orgGatewayType]})</option>
-                        <option value="bifrost">{GATEWAY_TYPE_LABELS.bifrost}</option>
-                        <option value="litellm_proxy">{GATEWAY_TYPE_LABELS.litellm_proxy}</option>
-                      </select>
-                      <p className="mt-1 text-xs text-gray-500">
-                        Which gateway this credential routes through. The fields below adapt to the selected gateway.
-                      </p>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        {isCustomAIProvider ? 'Custom model ID (Optional)' : 'Gateway Model (Optional)'}
-                      </label>
-                      <input
-                        type="text"
-                        value={gatewayModel}
-                        onChange={(e) => setGatewayModel(e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
-                        placeholder={isCustomAIProvider ? 'e.g. openai/gpt-4o or production-gpt4' : 'e.g., production-gpt4 or openai/gpt-4o'}
-                      />
-                      <p className="mt-1 text-xs text-gray-500">
-                        {isCustomAIProvider ? gatewayFieldCopy.customModelHelp : gatewayFieldCopy.modelHelp}
-                      </p>
-                    </div>
-                    {gatewayFieldCopy.supportsInterface && (
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Bifrost API surface</label>
-                      <select
-                        value={gatewayInterface}
-                        onChange={(e) => setGatewayInterface(e.target.value as GatewayInterfaceMode)}
+                        value={credentialRoutingMode}
+                        onChange={(e) => setCredentialRoutingMode(e.target.value as CredentialRoutingMode)}
                         className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 bg-white"
                       >
                         <option value="inherit">Inherit org default</option>
-                        <option value="litellm_shim">LiteLLM shim (/litellm)</option>
-                        <option value="native_openai">Native OpenAI-compatible</option>
+                        <option value="gateway">Route via gateway</option>
+                        <option value="direct">Direct API key</option>
                       </select>
                       <p className="mt-1 text-xs text-gray-500">
-                        Override how this credential reaches Bifrost. Use native for custom models that fail through /litellm.
+                        Controls whether batch/eval LLM calls use your org gateway or call the provider directly.
                       </p>
                     </div>
-                    )}
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Gateway Base URL (Optional)</label>
-                      <input
-                        type="url"
-                        value={gatewayBaseUrl}
-                        onChange={(e) => setGatewayBaseUrl(e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
-                        placeholder={gatewayFieldCopy.baseUrlPlaceholder}
-                      />
-                      {gatewayFieldCopy.supportsInterface && gatewayInterface === 'native_openai' && (
+                  )}
+                  {showGatewayModelField && (
+                    <>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Gateway type</label>
+                        <select
+                          value={gatewayType}
+                          onChange={(e) => {
+                            const next = e.target.value as CredentialGatewayType
+                            setGatewayType(next)
+                            const resolved = next !== 'inherit' ? next : orgGatewayType
+                            if (!GATEWAY_FIELD_COPY[resolved].supportsInterface) setGatewayInterface('inherit')
+                          }}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 bg-white"
+                        >
+                          <option value="inherit">Inherit org default ({GATEWAY_TYPE_LABELS[orgGatewayType]})</option>
+                          <option value="bifrost">{GATEWAY_TYPE_LABELS.bifrost}</option>
+                          <option value="litellm_proxy">{GATEWAY_TYPE_LABELS.litellm_proxy}</option>
+                        </select>
                         <p className="mt-1 text-xs text-gray-500">
-                          Host root only. /v1 is added automatically — do not include /v1/chat/completions.
+                          Which gateway this credential routes through. The fields below adapt to the selected gateway.
                         </p>
-                      )}
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Gateway Auth Header (Optional)</label>
-                      <input
-                        type="text"
-                        value={gatewayAuthHeader}
-                        onChange={(e) => setGatewayAuthHeader(e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
-                        placeholder={gatewayFieldCopy.authHeaderPlaceholder}
-                      />
-                      <p className="mt-1 text-xs text-gray-500">{gatewayFieldCopy.authHeaderHelp}</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Gateway Auth Secret Env Var (Optional)</label>
-                      <input
-                        type="text"
-                        value={gatewayAuthSecretEnv}
-                        onChange={(e) => setGatewayAuthSecretEnv(e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
-                        placeholder={gatewayFieldCopy.authSecretEnvPlaceholder}
-                      />
-                      <p className="mt-1 text-xs text-gray-500">{gatewayFieldCopy.authSecretEnvHelp}</p>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">
-                        Gateway Auth Secret{' '}
-                        {isEditMode && selectedAIProvider?.has_gateway_auth_secret ? (
-                          <span className="text-gray-500 font-normal">(stored — enter new value to replace)</span>
-                        ) : (
-                          <span className="text-gray-500 font-normal">(optional inline secret)</span>
-                        )}
-                      </label>
-                      <input
-                        type="password"
-                        value={gatewayAuthSecret}
-                        onChange={(e) => setGatewayAuthSecret(e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
-                        placeholder="Alternative to env var — encrypted at rest"
-                      />
-                      {isEditMode && selectedAIProvider?.has_gateway_auth_secret && (
-                        <label className="mt-2 flex items-center gap-2 text-sm text-gray-600">
-                          <input
-                            type="checkbox"
-                            checked={clearGatewayAuthSecret}
-                            onChange={(e) => setClearGatewayAuthSecret(e.target.checked)}
-                          />
-                          Remove stored gateway auth secret
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          {isCustomAIProvider ? 'Custom model ID (Optional)' : 'Gateway Model (Optional)'}
                         </label>
+                        <input
+                          type="text"
+                          value={gatewayModel}
+                          onChange={(e) => setGatewayModel(e.target.value)}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                          placeholder={isCustomAIProvider ? 'e.g. openai/gpt-4o or production-gpt4' : 'e.g., production-gpt4 or openai/gpt-4o'}
+                        />
+                        <p className="mt-1 text-xs text-gray-500">
+                          {isCustomAIProvider ? gatewayFieldCopy.customModelHelp : gatewayFieldCopy.modelHelp}
+                        </p>
+                      </div>
+                      {gatewayFieldCopy.supportsInterface && (
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-1">Bifrost API surface</label>
+                          <select
+                            value={gatewayInterface}
+                            onChange={(e) => setGatewayInterface(e.target.value as GatewayInterfaceMode)}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 bg-white"
+                          >
+                            <option value="inherit">Inherit org default</option>
+                            <option value="litellm_shim">LiteLLM shim (/litellm)</option>
+                            <option value="native_openai">Native OpenAI-compatible</option>
+                          </select>
+                          <p className="mt-1 text-xs text-gray-500">
+                            Override how this credential reaches Bifrost. Use native for custom models that fail through /litellm.
+                          </p>
+                        </div>
                       )}
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-1">Gateway Extra Headers (Optional)</label>
-                      <textarea
-                        value={gatewayExtraHeadersJson}
-                        onChange={(e) => setGatewayExtraHeadersJson(e.target.value)}
-                        rows={4}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 font-mono text-sm"
-                        placeholder={'{\n  "X-Custom-Tenant": "prod"\n}'}
-                      />
-                      <p className="mt-1 text-xs text-gray-500">
-                        JSON object of additional HTTP headers sent with every gateway call. Auth header from above takes precedence if names collide.
-                      </p>
-                    </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Gateway Base URL (Optional)</label>
+                        <input
+                          type="url"
+                          value={gatewayBaseUrl}
+                          onChange={(e) => setGatewayBaseUrl(e.target.value)}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                          placeholder={gatewayFieldCopy.baseUrlPlaceholder}
+                        />
+                        {gatewayFieldCopy.supportsInterface && gatewayInterface === 'native_openai' && (
+                          <p className="mt-1 text-xs text-gray-500">
+                            Host root only. /v1 is added automatically — do not include /v1/chat/completions.
+                          </p>
+                        )}
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Gateway Auth Header (Optional)</label>
+                        <input
+                          type="text"
+                          value={gatewayAuthHeader}
+                          onChange={(e) => setGatewayAuthHeader(e.target.value)}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                          placeholder={gatewayFieldCopy.authHeaderPlaceholder}
+                        />
+                        <p className="mt-1 text-xs text-gray-500">{gatewayFieldCopy.authHeaderHelp}</p>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Gateway Auth Secret Env Var (Optional)</label>
+                        <input
+                          type="text"
+                          value={gatewayAuthSecretEnv}
+                          onChange={(e) => setGatewayAuthSecretEnv(e.target.value)}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                          placeholder={gatewayFieldCopy.authSecretEnvPlaceholder}
+                        />
+                        <p className="mt-1 text-xs text-gray-500">{gatewayFieldCopy.authSecretEnvHelp}</p>
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Gateway Auth Secret{' '}
+                          {isEditMode && selectedAIProvider?.has_gateway_auth_secret ? (
+                            <span className="text-gray-500 font-normal">(stored — enter new value to replace)</span>
+                          ) : (
+                            <span className="text-gray-500 font-normal">(optional inline secret)</span>
+                          )}
+                        </label>
+                        <input
+                          type="password"
+                          value={gatewayAuthSecret}
+                          onChange={(e) => setGatewayAuthSecret(e.target.value)}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                          placeholder="Alternative to env var — encrypted at rest"
+                        />
+                        {isEditMode && selectedAIProvider?.has_gateway_auth_secret && (
+                          <label className="mt-2 flex items-center gap-2 text-sm text-gray-600">
+                            <input
+                              type="checkbox"
+                              checked={clearGatewayAuthSecret}
+                              onChange={(e) => setClearGatewayAuthSecret(e.target.checked)}
+                            />
+                            Remove stored gateway auth secret
+                          </label>
+                        )}
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">Gateway Extra Headers (Optional)</label>
+                        <textarea
+                          value={gatewayExtraHeadersJson}
+                          onChange={(e) => setGatewayExtraHeadersJson(e.target.value)}
+                          rows={4}
+                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 font-mono text-sm"
+                          placeholder={'{\n  "X-Custom-Tenant": "prod"\n}'}
+                        />
+                        <p className="mt-1 text-xs text-gray-500">
+                          JSON object of additional HTTP headers sent with every gateway call. Auth header from above takes precedence if names collide.
+                        </p>
+                      </div>
                     </>
                   )}
                   <div>
@@ -1863,8 +1954,10 @@ export default function Integrations() {
                 </>
               )}
 
-              {((integrationType === 'voice_platform' && (createIntegrationMutation.isError || updateIntegrationMutation.isError)) ||
-                (integrationType === 'ai_provider' && (createAIProviderMutation.isError || updateAIProviderMutation.isError)) ||
+              {((integrationType === 'voice_platform' &&
+                (createIntegrationMutation.isError || updateIntegrationMutation.isError)) ||
+                (integrationType === 'ai_provider' &&
+                  (createAIProviderMutation.isError || updateAIProviderMutation.isError)) ||
                 (integrationType === 'telephony_provider' && saveTelephonyConfigMutation.isError)) && (
                   <div className="rounded-md bg-red-50 p-4">
                     <div className="flex">
@@ -1872,10 +1965,16 @@ export default function Integrations() {
                       <div className="ml-3">
                         <p className="text-sm text-red-800">
                           {integrationType === 'voice_platform'
-                            ? ((createIntegrationMutation.error || updateIntegrationMutation.error as any)?.response?.data?.detail || (isEditMode ? 'Failed to update integration' : 'Failed to create integration'))
+                            ? ((createIntegrationMutation.error || updateIntegrationMutation.error as any)?.response
+                              ?.data?.detail ||
+                              (isEditMode ? 'Failed to update integration' : 'Failed to create integration'))
                             : integrationType === 'ai_provider'
-                            ? ((createAIProviderMutation.error || updateAIProviderMutation.error as any)?.response?.data?.detail || (isEditMode ? 'Failed to update provider' : 'Failed to configure provider'))
-                            : ((saveTelephonyConfigMutation.error as any)?.response?.data?.detail || (saveTelephonyConfigMutation.error as any)?.message || 'Failed to save telephony configuration')}
+                              ? ((createAIProviderMutation.error || updateAIProviderMutation.error as any)?.response
+                                ?.data?.detail ||
+                                (isEditMode ? 'Failed to update provider' : 'Failed to configure provider'))
+                              : ((saveTelephonyConfigMutation.error as any)?.response?.data?.detail ||
+                                (saveTelephonyConfigMutation.error as any)?.message ||
+                                'Failed to save telephony configuration')}
                         </p>
                       </div>
                     </div>

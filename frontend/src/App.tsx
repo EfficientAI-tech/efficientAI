@@ -73,6 +73,9 @@ import Observability from './pages/observability/Observability'
 import ObservabilityCallDetail from './pages/observability/ObservabilityCallDetail'
 import TestInsights from './pages/test-insights/TestInsights'
 import CallTraceDetail from './pages/test-insights/CallTraceDetail'
+import LangfuseTraces from './pages/langfuse/LangfuseTraces'
+import LangfuseTraceDetail from './pages/langfuse/LangfuseTraceDetail'
+import LangfuseImportDetail from './pages/langfuse/LangfuseImportDetail'
 
 // Alerting
 import Alerts from './pages/alerting/Alerts'
@@ -130,6 +133,11 @@ function RouteSuspenseFallback() {
 function PreserveSearchRedirect({ to }: { to: string }) {
   const location = useLocation()
   return <Navigate to={`${to}${location.search}`} replace />
+}
+
+function RedirectLangfuseTrace() {
+  const { traceId } = useParams<{ traceId: string }>()
+  return <Navigate to={`/observability/calls/langfuse/${traceId}`} replace />
 }
 
 function PrivateRoute({ children }: { children: React.ReactNode }) {
@@ -252,7 +260,11 @@ function App() {
           <Route path="red-team/:runRef" element={<RedTeamRunDetail />} />
           <Route path="observability" element={<Observability />} />
           <Route path="observability/calls" element={<TestInsights />} />
+          <Route path="observability/calls/langfuse/imports/:jobId" element={<LangfuseImportDetail />} />
+          <Route path="observability/calls/langfuse/:traceId" element={<LangfuseTraceDetail />} />
           <Route path="observability/calls/:callShortId" element={<ObservabilityCallDetail />} />
+          <Route path="observability/langfuse" element={<LangfuseTraces />} />
+          <Route path="observability/langfuse/:traceId" element={<RedirectLangfuseTrace />} />
           <Route path="observability/usage" element={<UsagePage />} />
           <Route path="calls" element={<PreserveSearchRedirect to="/observability/calls" />} />
           <Route path="calls/:traceId" element={<CallTraceDetail />} />

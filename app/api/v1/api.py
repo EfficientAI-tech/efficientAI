@@ -64,6 +64,7 @@ from app.api.v1.routes import (
     org_usage,
     usage_pricing,
     synthetic_traces,
+    langfuse,
 )
 
 api_router = APIRouter()
@@ -137,3 +138,4 @@ api_router.include_router(platform_admin.router)
 api_router.include_router(org_usage.router)
 api_router.include_router(usage_pricing.router)
 api_router.include_router(synthetic_traces.router)
+api_router.include_router(langfuse.router)

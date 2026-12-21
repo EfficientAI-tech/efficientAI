@@ -2410,6 +2410,111 @@ class ApiClient {
     return response.data
   }
 
+  async discoverLangfuse(
+    integrationId: string,
+    plan = 'pro',
+    range?: { range_start?: string; range_end?: string },
+  ): Promise<any> {
+    const response = await this.client.post('/api/v1/langfuse/discover', {
+      integration_id: integrationId,
+      plan,
+      range_start: range?.range_start,
+      range_end: range?.range_end,
+    })
+    return response.data
+  }
+
+  async startLangfuseImport(data: {
+    integration_id: string
+    mode?: 'api' | 'blob'
+    include_io?: boolean
+    range_start?: string
+    range_end?: string
+    blob_prefix?: string
+    blob?: Record<string, unknown>
+    plan?: string
+    name?: string
+    dataset?: string
+  }): Promise<any> {
+    const response = await this.client.post('/api/v1/langfuse/imports', data)
+    return response.data
+  }
+
+  async listLangfuseImports(params?: {
+    status?: string
+    search?: string
+    skip?: number
+    limit?: number
+  }): Promise<{ items: any[]; total: number }> {
+    const response = await this.client.get('/api/v1/langfuse/imports', { params })
+    return response.data
+  }
+
+  async deleteLangfuseImport(jobId: string): Promise<any> {
+    const response = await this.client.delete(`/api/v1/langfuse/imports/${jobId}`)
+    return response.data
+  }
+
+  async getLangfuseImport(jobId: string): Promise<any> {
+    const response = await this.client.get(`/api/v1/langfuse/imports/${jobId}`)
+    return response.data
+  }
+
+  async pauseLangfuseImport(jobId: string): Promise<any> {
+    const response = await this.client.post(`/api/v1/langfuse/imports/${jobId}/pause`)
+    return response.data
+  }
+
+  async resumeLangfuseImport(jobId: string): Promise<any> {
+    const response = await this.client.post(`/api/v1/langfuse/imports/${jobId}/resume`)
+    return response.data
+  }
+
+  async listLangfuseTraces(params?: {
+    skip?: number
+    limit?: number
+    cursor?: string
+    import_job_id?: string
+    search?: string
+    environment?: string
+    min_observations?: number
+  }): Promise<any> {
+    const response = await this.client.get('/api/v1/langfuse/traces', { params })
+    return response.data
+  }
+
+  async listLangfuseImportTraces(
+    jobId: string,
+    params?: {
+      skip?: number
+      limit?: number
+      cursor?: string
+      search?: string
+      environment?: string
+      min_observations?: number
+    },
+  ): Promise<any> {
+    const response = await this.client.get(`/api/v1/langfuse/imports/${jobId}/traces`, { params })
+    return response.data
+  }
+
+  async getLangfuseTrace(traceId: string): Promise<any> {
+    const response = await this.client.get(`/api/v1/langfuse/traces/${traceId}`)
+    return response.data
+  }
+
+  async getLangfuseObservation(traceId: string, spanId: string): Promise<any> {
+    const response = await this.client.get(
+      `/api/v1/langfuse/traces/${traceId}/observations/${encodeURIComponent(spanId)}`,
+    )
+    return response.data
+  }
+
+  async deleteLangfuseTrace(traceId: string): Promise<any> {
+    const response = await this.client.delete(`/api/v1/langfuse/traces/${traceId}`)
+    return response.data
+  }
+
   async getIntegrationApiKey(integrationId: string): Promise<{ api_key: string; public_key?: string | null }> {
     const response = await this.client.get(`/api/v1/integrations/${integrationId}/api-key`)
     return response.data

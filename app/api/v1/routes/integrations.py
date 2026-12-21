@@ -27,12 +27,19 @@ router = APIRouter(prefix="/integrations", tags=["Integrations"])
 
 
 def _resolve_integration_api_base_url(platform_value: str, raw: Optional[str]) -> Optional[str]:
-    """Validate and normalize api_base_url; only persisted for ElevenLabs."""
-    if platform_value.lower() != IntegrationPlatform.ELEVENLABS.value:
+    """Validate and normalize api_base_url for platforms that need a custom host."""
+    platform = platform_value.lower()
+    if platform == IntegrationPlatform.LANGFUSE.value:
+        if raw is None or not str(raw).strip():
+            return None
+        from app.services.langfuse.client import normalize_host
+
+        return normalize_host(str(raw))
+    if platform != IntegrationPlatform.ELEVENLABS.value:
         if raw is not None and str(raw).strip():
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="api_base_url is only supported for ElevenLabs integrations",
+                detail="api_base_url is only supported for ElevenLabs and Langfuse integrations",
             )
         return None
     try:
@@ -100,6 +107,17 @@ async def create_integration(
     if platform_value.lower() == IntegrationPlatform.SMALLEST.value:
         user_details = _validate_smallest_connection(integration_data.api_key)
 
+    langfuse_settings = None
+    if platform_value.lower() == IntegrationPlatform.LANGFUSE.value:
+        langfuse_settings = dict(integration_data.settings or {})
+        project_id = str(langfuse_settings.get("project_id") or "").strip()
+        if not project_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Langfuse project_id is required",
+            )
+        langfuse_settings["project_id"] = project_id
+
     encrypted_api_key = encrypt_api_key(integration_data.api_key)
     integration_name = integration_data.name
     if not integration_name and isinstance(user_details, dict):
@@ -133,11 +151,26 @@ async def create_integration(
         is_active=True,
         is_default=insert_as_default,
         routing_mode=integration_data.routing_mode.value,
+        settings=langfuse_settings or {},
         last_tested_at=datetime.now(timezone.utc) if user_details is not None else None,
     )
 
     db.add(integration)
     db.flush()
+
+    if platform_value.lower() == IntegrationPlatform.LANGFUSE.value:
+        from app.services.langfuse.credentials import build_client
+        from app.services.langfuse.client import LangfuseClientError
+
+        try:
+            build_client(integration).test_connection()
+            integration.last_tested_at = datetime.now(timezone.utc)
+        except (LangfuseClientError, ValueError) as exc:
+            db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Langfuse connection failed: {exc}",
+            ) from exc
 
     if will_be_default:
         clear_other_defaults(
@@ -316,6 +349,9 @@ async def update_integration(
             platform_value,
             integration_update.api_base_url,
         )
+
+    if integration_update.settings is not None:
+        integration.settings = dict(integration_update.settings)
     
     if integration_update.is_active is not None:
         integration.is_active = integration_update.is_active

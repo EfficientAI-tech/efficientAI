@@ -187,6 +187,12 @@ export const INTEGRATION_PLATFORM_CONFIG: Record<IntegrationPlatform, Integratio
     description: 'Smallest Atoms agents with Pulse STT and Lightning TTS',
     modelProvider: ModelProvider.SMALLEST,
   },
+  [IntegrationPlatform.LANGFUSE]: {
+    label: 'Langfuse',
+    logo: '/langfuse.svg',
+    description: 'Import historical Langfuse traces into EfficientAI',
+    modelProvider: null,
+  },
 }
 
 // Helper functions

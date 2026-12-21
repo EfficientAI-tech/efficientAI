@@ -758,6 +758,7 @@ def _install_static_stubs():
 
     fake_config_module = types.ModuleType("app.workers.config")
     fake_config_module.celery_app = _FakeCeleryApp()
+    fake_config_module.LANGFUSE_IMPORT_QUEUE = "langfuse-import"
     sys.modules["app.workers.config"] = fake_config_module
 
     fake_celery_app_module = types.ModuleType("app.workers.celery_app")
@@ -1050,6 +1051,7 @@ def _build_session_api_app():
         workspace_iam,
         platform_admin,
         metric_studio,
+        langfuse,
     )
 
     app = FastAPI()
@@ -1106,6 +1108,7 @@ def _build_session_api_app():
     app.include_router(metric_studio.router, prefix="/api/v1")
     app.include_router(simulation_runs.router, prefix="/api/v1")
     app.include_router(red_team_runs.router, prefix="/api/v1")
+    app.include_router(langfuse.router, prefix="/api/v1")
     # Enterprise route dependencies call app.dependencies.is_feature_enabled at runtime.
     # Force-enable it for API tests so tests remain focused on route behavior.
     app_dependencies.is_feature_enabled = lambda *_args, **_kwargs: True

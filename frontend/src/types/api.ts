@@ -355,6 +355,7 @@ export enum IntegrationPlatform {
   SARVAM = 'sarvam',
   VOICEMAKER = 'voicemaker',
   SMALLEST = 'smallest',
+  LANGFUSE = 'langfuse',
 }
 
 export enum TelephonyProvider {
@@ -393,6 +394,7 @@ export interface Integration {
   created_at: string
   updated_at: string
   last_tested_at?: string | null
+  settings?: Record<string, unknown> | null
 }
 
 export interface IntegrationCreate {
@@ -404,6 +406,7 @@ export interface IntegrationCreate {
   routing_mode?: CredentialRoutingMode
   /** Mark the new credential as the default for (org, platform). */
   is_default?: boolean
+  settings?: Record<string, unknown> | null
 }
 
 export interface IntegrationVoiceAgentListItem {

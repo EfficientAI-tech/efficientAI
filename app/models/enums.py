@@ -185,6 +185,7 @@ class IntegrationPlatform(str, enum.Enum):
     SARVAM = "sarvam"
     VOICEMAKER = "voicemaker"
     SMALLEST = "smallest"
+    LANGFUSE = "langfuse"
 
 
 class TelephonyProvider(str, enum.Enum):

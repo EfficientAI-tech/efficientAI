@@ -1137,6 +1137,10 @@ class IntegrationCreate(BaseModel):
             "If omitted and no default exists yet, this row becomes the default."
         ),
     )
+    settings: Optional[Dict[str, Any]] = Field(
+        None,
+        description="Platform-specific settings. Langfuse uses project_id and region.",
+    )
 
 
 class IntegrationUpdate(BaseModel):
@@ -1147,6 +1151,7 @@ class IntegrationUpdate(BaseModel):
     api_base_url: Optional[str] = None
     is_active: Optional[bool] = None
     routing_mode: Optional[CredentialRoutingMode] = None
+    settings: Optional[Dict[str, Any]] = None
 
 
 class IntegrationResponse(BaseModel):
@@ -1164,6 +1169,7 @@ class IntegrationResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     last_tested_at: Optional[datetime] = None
+    settings: Dict[str, Any] = Field(default_factory=dict)
     # Note: api_key is NOT included in response for security
 
     @field_validator('platform', mode='before')

@@ -901,6 +901,7 @@ class Integration(Base):
     is_default = Column(Boolean, default=False, nullable=False)
     # inherit | gateway | direct — per-credential LLM routing override
     routing_mode = Column(String(20), nullable=False, default="inherit", server_default="inherit")
+    settings = Column(JSONB, nullable=False, default=dict, server_default="{}")
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     last_tested_at = Column(DateTime(timezone=True), nullable=True)  # When API key was last validated
@@ -4003,6 +4004,80 @@ class LLMUsageDaily(Base):
     total_cost_micro_usd = Column(BigInteger, nullable=False, default=0, server_default="0")
     pricing_rate_source = Column(String(16), nullable=True)
     pricing_rate_id = Column(UUID(as_uuid=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class LangfuseImportJob(Base):
+    """One Langfuse historical import into a workspace."""
+
+    __tablename__ = "langfuse_import_jobs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    workspace_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("workspaces.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    integration_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("integrations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    name = Column(String(255), nullable=True)
+    dataset = Column(String(255), nullable=True)
+    created_by_user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    mode = Column(String(16), nullable=False, default="api", server_default="api")
+    status = Column(String(24), nullable=False, default="pending", server_default="pending")
+    include_io = Column(Boolean, nullable=False, default=True, server_default="true")
+    range_start = Column(DateTime(timezone=True), nullable=True)
+    range_end = Column(DateTime(timezone=True), nullable=True)
+    blob_prefix = Column(String(1024), nullable=True)
+    discovery = Column(JSONB, nullable=False, default=dict, server_default="{}")
+    observations_total = Column(BigInteger, nullable=False, default=0, server_default="0")
+    observations_written = Column(BigInteger, nullable=False, default=0, server_default="0")
+    traces_written = Column(BigInteger, nullable=False, default=0, server_default="0")
+    last_error = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class LangfuseImportWindow(Base):
+    """Checkpointed time window for a Langfuse import job."""
+
+    __tablename__ = "langfuse_import_windows"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    job_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("langfuse_import_jobs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    window_start = Column(DateTime(timezone=True), nullable=False)
+    window_end = Column(DateTime(timezone=True), nullable=False)
+    cursor = Column(Text, nullable=True)
+    status = Column(String(24), nullable=False, default="pending", server_default="pending")
+    rows_written = Column(BigInteger, nullable=False, default=0, server_default="0")
+    last_error = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

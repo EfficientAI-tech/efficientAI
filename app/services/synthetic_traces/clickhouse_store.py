@@ -227,6 +227,9 @@ class TraceRecord:
     call_short_id: Optional[str] = None
     environment: str = "pre_prod"
     provider_platform: Optional[str] = None
+    source: str = "live"
+    external_trace_id: Optional[str] = None
+    import_job_id: Optional[str] = None
     transport: str = "phone"
     tier: str = "black_box"
     status: str = "open"
@@ -263,6 +266,9 @@ def _row_to_trace(row: tuple, columns: List[str]) -> TraceRecord:
         call_short_id=data.get("call_short_id"),
         environment=data.get("environment") or "pre_prod",
         provider_platform=data.get("provider_platform"),
+        source=data.get("source") or "live",
+        external_trace_id=data.get("external_trace_id"),
+        import_job_id=data.get("import_job_id"),
         transport=data.get("transport") or "phone",
         tier=data.get("tier") or "black_box",
         status=data.get("status") or "open",
@@ -296,6 +302,9 @@ _TRACE_COLUMNS = [
     "call_short_id",
     "environment",
     "provider_platform",
+    "source",
+    "external_trace_id",
+    "import_job_id",
     "transport",
     "tier",
     "status",
@@ -337,6 +346,9 @@ def upsert_trace_header(trace: TraceRecord) -> None:
         trace.call_short_id,
         trace.environment,
         trace.provider_platform,
+        trace.source or "live",
+        trace.external_trace_id,
+        trace.import_job_id,
         trace.transport,
         trace.tier,
         trace.status,
@@ -494,13 +506,32 @@ def list_traces(
     cursor: Optional[str] = None,
     since: Optional[datetime] = None,
     exclude_playground_websocket: bool = False,
+    source: Optional[str] = None,
+    exclude_imported: bool = False,
+    import_job_id: Optional[str] = None,
+    search: Optional[str] = None,
+    environment: Optional[str] = None,
+    min_span_count: Optional[int] = None,
 ) -> tuple[List[TraceRecord], Optional[int], Optional[str], bool]:
     client = get_client()
     conditions = [
         "organization_id = {org_id:UUID}",
         "workspace_id = {ws_id:UUID}",
     ]
+    if source:
+        conditions.append("source = {source:String}")
+        params_source = source
+    else:
+        params_source = None
+    if exclude_imported:
+        conditions.append("(source = '' OR source = 'live' OR source IS NULL)")
+    if import_job_id:
+        conditions.append("import_job_id = {import_job_id:String}")
     params: Dict[str, Any] = {"org_id": organization_id, "ws_id": workspace_id}
+    if params_source:
+        params["source"] = params_source
+    if import_job_id:
+        params["import_job_id"] = import_job_id
     if since is not None:
         conditions.append("started_at >= {since:DateTime64(3)}")
         params["since"] = _dt_to_ch(since)
@@ -511,7 +542,23 @@ def list_traces(
             conditions.append("status = {status:String}")
             params["status"] = status
     if exclude_playground_websocket:
-        conditions.append("(transport != 'websocket' OR evaluator_result_id IS NOT NULL)")
+        conditions.append("evaluator_result_id IS NULL")
+        conditions.append("transport != 'websocket'")
+    if search and search.strip():
+        conditions.append(
+            "("
+            "positionCaseInsensitive(ifNull(external_trace_id, ''), {search:String}) > 0 "
+            "OR positionCaseInsensitive(toString(trace_uuid), {search:String}) > 0 "
+            "OR positionCaseInsensitive(ifNull(component_aggregates, ''), {search:String}) > 0"
+            ")"
+        )
+        params["search"] = search.strip()
+    if environment and environment.strip() and environment.strip().lower() != "all":
+        conditions.append("environment = {environment:String}")
+        params["environment"] = environment.strip()
+    if min_span_count is not None and int(min_span_count) > 0:
+        conditions.append("span_count >= {min_span_count:UInt32}")
+        params["min_span_count"] = int(min_span_count)
     where = " AND ".join(conditions)
     cols = ", ".join(_TRACE_COLUMNS)
 

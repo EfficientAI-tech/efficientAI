@@ -21,6 +21,9 @@ CREATE TABLE IF NOT EXISTS call_traces
     call_short_id Nullable(String),
     environment String DEFAULT 'pre_prod',
     provider_platform Nullable(String),
+    source String DEFAULT 'live',
+    external_trace_id Nullable(String),
+    import_job_id Nullable(String),
     transport String DEFAULT 'phone',
     tier String DEFAULT 'black_box',
     status String DEFAULT 'open',
@@ -73,6 +76,9 @@ _TRACE_INDEX_ALTER_STATEMENTS = [
     "ALTER TABLE call_traces ADD INDEX IF NOT EXISTS idx_trace_uuid trace_uuid TYPE bloom_filter GRANULARITY 4",
     "ALTER TABLE call_traces ADD INDEX IF NOT EXISTS idx_call_short_id call_short_id TYPE bloom_filter GRANULARITY 4",
     "ALTER TABLE call_traces ADD INDEX IF NOT EXISTS idx_evaluator_result evaluator_result_id TYPE bloom_filter GRANULARITY 4",
+    "ALTER TABLE call_traces ADD COLUMN IF NOT EXISTS source String DEFAULT 'live'",
+    "ALTER TABLE call_traces ADD COLUMN IF NOT EXISTS external_trace_id Nullable(String)",
+    "ALTER TABLE call_traces ADD COLUMN IF NOT EXISTS import_job_id Nullable(String)",
 ]
 
 _TRACE_OBSERVATIONS_LEGACY_TABLE = "trace_observations__legacy_mergetree"

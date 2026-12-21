@@ -1025,6 +1025,7 @@ def list_traces(
     cursor: Optional[str] = None,
     since: Optional[datetime] = None,
     exclude_playground_websocket: bool = False,
+    exclude_imported: bool = True,
 ) -> tuple[List[SyntheticCallTrace], Optional[int], Optional[str], bool]:
     if not ch_trace_ops.use_ch() and not _pg_trace_table_available(db):
         return [], 0, None, False
@@ -1039,6 +1040,7 @@ def list_traces(
             cursor=cursor,
             since=since,
             exclude_playground_websocket=exclude_playground_websocket,
+            exclude_imported=exclude_imported,
         )
 
     _require_pg_trace_storage(db)
@@ -1048,10 +1050,8 @@ def list_traces(
     )
     if exclude_playground_websocket:
         query = query.filter(
-            or_(
-                SyntheticCallTrace.transport != "websocket",
-                SyntheticCallTrace.evaluator_result_id.isnot(None),
-            )
+            SyntheticCallTrace.evaluator_result_id.is_(None),
+            SyntheticCallTrace.transport != "websocket",
         )
     if since is not None:
         query = query.filter(SyntheticCallTrace.started_at >= since)

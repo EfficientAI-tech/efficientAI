@@ -1,0 +1,96 @@
+"""Celery tasks for staged Langfuse imports."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+import redis
+from loguru import logger
+
+from app.config import settings
+from app.database import SessionLocal
+from app.models.database import LangfuseImportJob
+from app.services.langfuse.client import LangfuseRateLimitError
+from app.services.langfuse.importer import process_api_window, process_blob_job
+from app.services.langfuse.jobs import next_pending_window
+from app.workers.config import LANGFUSE_IMPORT_QUEUE, celery_app
+
+_LOCK_TTL_SECONDS = 15 * 60
+
+
+def _redis() -> redis.Redis:
+    return redis.from_url(settings.REDIS_URL, decode_responses=True)
+
+
+def _lock_key(organization_id) -> str:
+    return f"langfuse:import:{organization_id}"
+
+
+@celery_app.task(
+    name="run_langfuse_import",
+    queue=LANGFUSE_IMPORT_QUEUE,
+    bind=True,
+    max_retries=30,
+    time_limit=60 * 60,
+    soft_time_limit=55 * 60,
+)
+def run_langfuse_import_task(self, job_id: str) -> dict:
+    db = SessionLocal()
+    lock_name = None
+    token = None
+    try:
+        job = db.query(LangfuseImportJob).filter(LangfuseImportJob.id == UUID(job_id)).first()
+        if job is None:
+            return {"status": "missing"}
+        if job.status in {"paused", "cancelled", "completed"}:
+            return {"status": job.status}
+
+        client = _redis()
+        lock_name = _lock_key(job.organization_id)
+        token = job_id
+        acquired = client.set(lock_name, token, nx=True, ex=_LOCK_TTL_SECONDS)
+        if not acquired and client.get(lock_name) != token:
+            raise self.retry(countdown=15)
+
+        job.status = "running"
+        if job.started_at is None:
+            from datetime import datetime, timezone
+
+            job.started_at = datetime.now(timezone.utc)
+        db.commit()
+
+        if job.mode == "blob":
+            result = process_blob_job(db, job_id=job.id)
+            return result
+
+        result: dict = {"status": "running"}
+        while True:
+            window = next_pending_window(db, job.id)
+            if window is None:
+                break
+            try:
+                result = process_api_window(db, job_id=job.id, window_id=window.id)
+            except LangfuseRateLimitError as exc:
+                raise self.retry(countdown=int(exc.retry_after)) from exc
+            db.refresh(job)
+            if job.status in {"paused", "cancelled"}:
+                return {"status": job.status}
+
+        from datetime import datetime, timezone
+
+        job.status = "completed"
+        job.finished_at = datetime.now(timezone.utc)
+        db.commit()
+        return {"status": "completed", **result}
+    except Exception:
+        logger.exception("Langfuse import job {} failed", job_id)
+        raise
+    finally:
+        if lock_name and token:
+            try:
+                client = _redis()
+                if client.get(lock_name) == token:
+                    client.delete(lock_name)
+            except redis.RedisError:
+                pass
+        db.close()

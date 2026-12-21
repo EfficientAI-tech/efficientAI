@@ -84,6 +84,7 @@ USAGE_WORKER_QUEUE = "usage"
 PLATFORM_WORKER_QUEUE = "platform"
 NOTIFICATIONS_WORKER_QUEUE = os.environ.get("NOTIFICATIONS_WORKER_QUEUE", "platform")
 TRACES_WORKER_QUEUE = "traces"
+LANGFUSE_IMPORT_QUEUE = "langfuse-import"
 HARBOR_WORKER_QUEUE = "harbor-sim"
 # Same queue as the default worker (`eai start-all` does not restart workers on
 # API reload). Phone dials from a red team run are placed in-process so they do
@@ -286,6 +287,7 @@ celery_app.conf.task_routes = {
     "close_and_offload_trace": {"queue": TRACES_WORKER_QUEUE},
     "process_s3_otlp_batch": {"queue": TRACES_WORKER_QUEUE},
     "sweep_orphan_s3_batches": {"queue": TRACES_WORKER_QUEUE},
+    "run_langfuse_import": {"queue": LANGFUSE_IMPORT_QUEUE},
 }
 
 
