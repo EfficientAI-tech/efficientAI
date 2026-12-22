@@ -40,7 +40,7 @@ import ScenariosListPanel from './ScenariosListPanel'
 import ExpectedToolCallsField from './ExpectedToolCallsField'
 import type { Scenario, AgentOption } from './scenarioTypes'
 import ScenarioAgentMediumTabs from './ScenarioAgentMediumTabs'
-import ScenarioMetricsFromScenariosModal from './ScenarioMetricsFromScenariosModal'
+import { ScenarioMetricsFromScenariosModal } from '@enterprise/scenario_metrics'
 import ScenarioMetricCaptureRationaleField from './ScenarioMetricCaptureRationaleField'
 import {
   applyScenarioMetricTypeChange,
