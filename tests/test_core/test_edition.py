@@ -181,6 +181,12 @@ def test_scenario_metrics_route_absent_from_public_api():
     assert not (REPO_ROOT / "app" / "api" / "v1" / "routes" / "scenario_metrics.py").exists()
 
 
+def test_llm_gateway_route_absent_from_public_api():
+    api_source = (REPO_ROOT / "app" / "api" / "v1" / "api.py").read_text(encoding="utf-8")
+    assert "include_router(llm_gateway.router)" not in api_source
+    assert not (REPO_ROOT / "app" / "api" / "v1" / "routes" / "llm_gateway.py").exists()
+
+
 def test_create_app_registers_installed_edition(monkeypatch):
     from app.core.edition import Edition, install_edition
 

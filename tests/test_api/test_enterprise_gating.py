@@ -76,8 +76,7 @@ def test_llm_gateway_enable_forbidden_without_license(unlicensed_client):
         "/api/v1/organizations/llm-gateway",
         json={"mode": "enabled", "gateway_type": "inherit", "gateway_interface": "inherit"},
     )
-    assert response.status_code == 403
-    assert response.json()["detail"]["error"] == "enterprise_license_required"
+    assert response.status_code == 404
 
 
 def test_aiprovider_gateway_routing_forbidden_without_license(unlicensed_client):

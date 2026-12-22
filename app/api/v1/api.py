@@ -55,7 +55,6 @@ from app.api.v1.routes import (
     workspaces,
     workspace_iam,
     dashboard,
-    llm_gateway,
     platform_admin,
     org_usage,
     usage_pricing,
@@ -121,7 +120,6 @@ api_router.include_router(judge_alignment.router)
 api_router.include_router(workspaces.router)
 api_router.include_router(workspace_iam.router)
 api_router.include_router(dashboard.router)
-api_router.include_router(llm_gateway.router)
 api_router.include_router(platform_admin.router)
 api_router.include_router(org_usage.router)
 api_router.include_router(usage_pricing.router)
