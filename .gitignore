@@ -61,7 +61,6 @@ ENV/
 config.yml
 # uv
 .python-version
-uv.lock
 
 # IDE
 .vscode/

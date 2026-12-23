@@ -213,9 +213,10 @@ def _decode_license() -> Dict[str, Any]:
         return {}
 
     try:
-        from jose import jwt as jose_jwt, JWTError
+        import jwt as pyjwt
+        from jwt import PyJWTError as JWTError
 
-        payload = jose_jwt.decode(
+        payload = pyjwt.decode(
             token,
             EFFICIENTAI_LICENSE_PUBLIC_KEY,
             algorithms=["RS256"],
