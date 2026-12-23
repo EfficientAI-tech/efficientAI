@@ -42,6 +42,7 @@ WORKDIR /app
 # LAYER 1: Python dependencies (cached unless pyproject.toml changes)
 # ============================================================
 COPY pyproject.toml README.md ./
+COPY docker/write-uv-constraints.py /tmp/write-uv-constraints.py
 
 # Local efficientai-sdk package (path dependency in pyproject.toml)
 COPY sdks/python/ ./sdks/python/
@@ -49,9 +50,12 @@ COPY sdks/python/ ./sdks/python/
 # Create minimal src structure for editable install
 RUN mkdir -p src/efficientai && touch src/efficientai/__init__.py
 
+# uv pip install ignores [tool.uv] constraint-dependencies; pass them explicitly.
+RUN python /tmp/write-uv-constraints.py
+
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=cache,target=/root/.cache/pip \
-    uv pip install --system -e sdks/python -e ".[otel]"
+    uv pip install --system -c /tmp/uv-constraints.txt -e sdks/python -e ".[otel]"
 
 # Security: fail build if compromised litellm .pth file is present (CVE: supply chain attack on litellm 1.82.8)
 RUN if find /usr/local/lib/ -name "litellm_init.pth" 2>/dev/null | grep -q .; then \
@@ -70,7 +74,8 @@ COPY src/ ./src/
 COPY app/ ./app/
 COPY scripts/ ./scripts/
 
-RUN uv pip install --system -e sdks/python -e ".[otel]"
+RUN uv pip install --system -c /tmp/uv-constraints.txt -e sdks/python -e ".[otel]"
+RUN python /tmp/write-uv-constraints.py --enforce
 
 # Create uploads directory
 RUN mkdir -p /app/uploads
