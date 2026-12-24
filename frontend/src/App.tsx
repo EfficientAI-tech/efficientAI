@@ -46,7 +46,7 @@ import CallRecordingDetail from './pages/playground/agent/CallRecordingDetail'
 import TestAgentResultDetail from './pages/playground/agent/TestAgentResultDetail'
 
 // Playground - Voice
-import VoicePlayground from './pages/playground/voice/VoicePlayground'
+import { VoicePlayground } from '@enterprise/voice_playground'
 
 // Evaluators
 import EvaluateTestAgents from './pages/evaluators/evaluators/EvaluateTestAgents'
@@ -102,7 +102,7 @@ import EnterpriseUpgrade from './pages/enterprise/EnterpriseUpgrade'
 import { WalkthroughProvider } from './context/WalkthroughContext'
 
 // Public (no-auth) blind test form
-import BlindTestForm from './pages/public/BlindTestForm'
+import { BlindTestForm } from '@enterprise/voice_playground'
 
 // Call Imports
 import CallImports from './pages/callImports/CallImports'

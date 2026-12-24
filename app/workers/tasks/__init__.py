@@ -6,8 +6,6 @@ from app.workers.config import celery_app
 from . import process_evaluation
 from . import process_evaluator_result
 from . import run_evaluator
-from . import tts_comparison
-from . import tts_report
 from . import run_prompt_optimization
 from . import process_call_import_row
 from . import platform_call_import_hydrate  # noqa: F401 — fail fast at worker boot
@@ -50,9 +48,6 @@ __all__ = [
     "process_evaluation_task",
     "process_evaluator_result_task",
     "run_evaluator_task",
-    "generate_tts_comparison_task",
-    "evaluate_tts_comparison_task",
-    "generate_tts_report_pdf_task",
     "run_prompt_optimization_task",
     "process_call_import_row_task",
     "evaluate_call_import_row_task",
@@ -83,9 +78,6 @@ __all__ = [
 process_evaluation_task = process_evaluation.process_evaluation_task
 process_evaluator_result_task = process_evaluator_result.process_evaluator_result_task
 run_evaluator_task = run_evaluator.run_evaluator_task
-generate_tts_comparison_task = tts_comparison.generate_tts_comparison_task
-evaluate_tts_comparison_task = tts_comparison.evaluate_tts_comparison_task
-generate_tts_report_pdf_task = tts_report.generate_tts_report_pdf_task
 run_prompt_optimization_task = run_prompt_optimization.run_prompt_optimization_task
 process_call_import_row_task = process_call_import_row.process_call_import_row_task
 evaluate_call_import_row_task = evaluate_call_import_row.evaluate_call_import_row_task

@@ -17,8 +17,6 @@ from app.models.database import (
     Metric,
     Organization,
     PromptOptimizationRun,
-    TTSComparison,
-    TTSSample,
     VoiceBundle,
     Workspace,
 )
@@ -914,122 +912,6 @@ def test_run_prompt_optimization_persists_best_prompt_and_candidates_on_success(
     assert persisted_run.status == "completed"
     assert persisted_run.best_prompt == "improved prompt"
     assert persisted_run.best_score == 0.92
-
-
-def test_generate_tts_comparison_dispatches_evaluation_after_sample_generation(db_session, monkeypatch):
-    from app.workers.tasks import tts_comparison as task_module
-
-    org = _seed_org(db_session)
-    workspace_id = _default_workspace_id(db_session, org.id)
-    comp = TTSComparison(
-        id=uuid4(),
-        organization_id=org.id,
-        workspace_id=workspace_id,
-        simulation_id="123456",
-        status="pending",
-        provider_a="openai",
-        model_a="gpt-4o-mini-tts",
-        voices_a=[{"id": "alloy", "name": "Alloy"}],
-        sample_texts=["hello world"],
-        num_runs=1,
-    )
-    db_session.add(comp)
-    db_session.flush()
-    sample = TTSSample(
-        id=uuid4(),
-        comparison_id=comp.id,
-        organization_id=org.id,
-        workspace_id=workspace_id,
-        provider="openai",
-        model="gpt-4o-mini-tts",
-        voice_id="alloy",
-        voice_name="Alloy",
-        side="A",
-        sample_index=0,
-        run_index=0,
-        text="hello world",
-        status="pending",
-    )
-    db_session.add(sample)
-    db_session.commit()
-
-    fake_tts_module = types.ModuleType("app.services.ai.tts_service")
-
-    class _TTSService:
-        @staticmethod
-        def synthesize_timed(**_kwargs):
-            return (b"fake-audio-bytes", 120.0, 35.0)
-
-    fake_tts_module.tts_service = _TTSService()
-    fake_tts_module.get_audio_file_extension = lambda *_args, **_kwargs: "mp3"
-    monkeypatch.setitem(sys.modules, "app.services.ai.tts_service", fake_tts_module)
-
-    fake_s3_module = types.ModuleType("app.services.storage.s3_service")
-
-    class _S3Service:
-        prefix = ""
-
-        @staticmethod
-        def upload_file_by_key(file_content, key):
-            assert file_content == b"fake-audio-bytes"
-            return key
-
-    fake_s3_module.s3_service = _S3Service()
-    monkeypatch.setitem(sys.modules, "app.services.storage.s3_service", fake_s3_module)
-
-    called = {"value": False}
-    monkeypatch.setattr(
-        task_module.evaluate_tts_comparison_task,
-        "delay",
-        lambda _comparison_id: called.__setitem__("value", True),
-    )
-    monkeypatch.setattr(task_module, "SessionLocal", lambda: _worker_db(db_session))
-
-    result = task_module.generate_tts_comparison_task.run(str(comp.id))
-
-    assert result == {"generated": 1, "failed": 0}
-    assert called["value"] is True
-
-
-def test_evaluate_tts_comparison_returns_zero_when_no_completed_samples(db_session, monkeypatch):
-    from app.workers.tasks import tts_comparison as task_module
-
-    org = _seed_org(db_session)
-    comp = TTSComparison(
-        id=uuid4(),
-        organization_id=org.id,
-        workspace_id=_default_workspace_id(db_session, org.id),
-        simulation_id="654321",
-        status="evaluating",
-        provider_a="openai",
-        model_a="gpt-4o-mini-tts",
-        voices_a=[{"id": "alloy", "name": "Alloy"}],
-        sample_texts=["hello world"],
-        num_runs=1,
-    )
-    db_session.add(comp)
-    db_session.commit()
-
-    fake_s3_module = types.ModuleType("app.services.storage.s3_service")
-    fake_s3_module.s3_service = object()
-    monkeypatch.setitem(sys.modules, "app.services.storage.s3_service", fake_s3_module)
-
-    fake_qvs_module = types.ModuleType("app.services.audio.qualitative_voice_service")
-    fake_qvs_module.qualitative_voice_service = object()
-    monkeypatch.setitem(sys.modules, "app.services.audio.qualitative_voice_service", fake_qvs_module)
-
-    fake_tx_module = types.ModuleType("app.services.ai.transcription_service")
-    fake_tx_module.transcription_service = object()
-    monkeypatch.setitem(sys.modules, "app.services.ai.transcription_service", fake_tx_module)
-
-    fake_vp_module = types.ModuleType("app.api.v1.routes.voice_playground")
-    fake_vp_module._recompute_summary = lambda _comp, _db: None
-    monkeypatch.setitem(sys.modules, "app.api.v1.routes.voice_playground", fake_vp_module)
-    monkeypatch.setattr(task_module, "SessionLocal", lambda: _worker_db(db_session))
-
-    result = task_module.evaluate_tts_comparison_task.run(str(comp.id))
-
-    assert result == {"evaluated": 0}
 
 
 def test_evaluate_llm_metrics_grouped_passes_parent_for_categorization_children(
