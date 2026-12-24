@@ -21,22 +21,25 @@ def prune_oss_usage_history(db: Session) -> dict:
     """
     Delete rollup rows older than OSS window for non-entitled orgs.
     Deployment-wide entitlement → no deletes. Org-scoped entitlement → skip
-    the licensed org. The public edition never entitles, so a public process
-    always prunes.
+    the licensed org. A signature-valid expired key deletes nothing: stored
+    usage stays until a new key is installed. Access is already limited to
+    the open-source window.
+
+    The edition is read once. A clock change later in this function must not
+    turn a licensed install into an unlicensed delete.
     """
-    edition = get_edition()
-    licensed_org = edition.licensed_org_id()
-    if licensed_org is None and edition.has_entitlement():
+    snapshot = get_edition().usage_retention_snapshot()
+    if snapshot.preserve_signed_history:
+        return {"deleted": 0}
+
+    if snapshot.deployment_entitled:
         return {"deleted": 0}
 
     cutoff = oss_usage_cutoff_date()
 
     query = db.query(LLMUsageDaily).filter(LLMUsageDaily.usage_date < cutoff)
-    if licensed_org is not None:
-        from uuid import UUID
-
-        if edition.has_entitlement(UUID(licensed_org)):
-            query = query.filter(LLMUsageDaily.organization_id != licensed_org)
+    if snapshot.licensed_org_id is not None and snapshot.org_entitled:
+        query = query.filter(LLMUsageDaily.organization_id != snapshot.licensed_org_id)
 
     deleted = query.delete(synchronize_session=False)
     db.commit()

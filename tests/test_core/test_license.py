@@ -84,6 +84,28 @@ def test_deployment_entitlement_does_not_delete_usage_rows():
         reset_edition()
 
 
+def test_signed_expired_edition_does_not_delete_usage_rows():
+    class _ExpiredEdition(Edition):
+        def usage_retention_snapshot(self):
+            from app.core.edition import UsageRetentionSnapshot
+
+            return UsageRetentionSnapshot(
+                preserve_signed_history=True,
+                deployment_entitled=False,
+                licensed_org_id=None,
+                org_entitled=False,
+            )
+
+    install_edition(_ExpiredEdition())
+    mock_db = MagicMock()
+    try:
+        result = prune_oss_usage_history(mock_db)
+        assert result == {"deleted": 0}
+        mock_db.query.assert_not_called()
+    finally:
+        reset_edition()
+
+
 def test_missing_license_still_prunes_old_usage_rows():
     reset_edition()
     mock_query = MagicMock()

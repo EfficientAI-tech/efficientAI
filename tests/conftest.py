@@ -238,6 +238,7 @@ def _is_license_behavior_test_module(module_name: str) -> bool:
         "test_usage_entitlement",
         "test_edition",
         "test_public_enterprise_images",
+        "test_usage_retention",
     }
 
 _FAKE_DEPLOYMENT_LICENSE = {
