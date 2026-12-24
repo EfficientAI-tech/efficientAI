@@ -105,14 +105,20 @@ import { WalkthroughProvider } from './context/WalkthroughContext'
 import { BlindTestForm } from '@enterprise/voice_playground'
 
 // Call Imports
-import CallImports from './pages/callImports/CallImports'
-import ChatImports from './pages/callImports/ChatImports'
-import CallImportTagsPage from './pages/callImports/Tags'
-import CallImportSchemasPage from './pages/callImports/Schemas'
+import {
+  CallImports,
+  ChatImports,
+  CallImportTagsPage,
+  CallImportSchemasPage,
+} from '@enterprise/call_imports'
 
-const CallImportDetail = lazy(() => import('./pages/callImports/CallImportDetail'))
-const CallImportEvaluationDetail = lazy(
-  () => import('./pages/callImports/CallImportEvaluationDetail'),
+const CallImportDetail = lazy(() =>
+  import('@enterprise/call_imports').then((mod) => ({ default: mod.CallImportDetail })),
+)
+const CallImportEvaluationDetail = lazy(() =>
+  import('@enterprise/call_imports').then((mod) => ({
+    default: mod.CallImportEvaluationDetail,
+  })),
 )
 
 function RouteSuspenseFallback() {
@@ -305,28 +311,76 @@ function App() {
             path="imported-agents/:id"
             element={<ImportedAgentRedirect />}
           />
-          <Route path="call-imports" element={<EnterpriseGate feature="call_imports"><CallImports /></EnterpriseGate>} />
-          <Route path="chat-imports" element={<EnterpriseGate feature="call_imports"><ChatImports /></EnterpriseGate>} />
-          <Route path="call-imports/tags" element={<EnterpriseGate feature="call_imports"><CallImportTagsPage /></EnterpriseGate>} />
-          <Route path="call-imports/schemas" element={<EnterpriseGate feature="call_imports"><CallImportSchemasPage /></EnterpriseGate>} />
+          <Route
+            path="call-imports"
+            element={
+              import.meta.env.VITE_IS_ENTERPRISE ? (
+                <EnterpriseGate feature="call_imports"><CallImports /></EnterpriseGate>
+              ) : (
+                <CallImports />
+              )
+            }
+          />
+          <Route
+            path="chat-imports"
+            element={
+              import.meta.env.VITE_IS_ENTERPRISE ? (
+                <EnterpriseGate feature="call_imports"><ChatImports /></EnterpriseGate>
+              ) : (
+                <ChatImports />
+              )
+            }
+          />
+          <Route
+            path="call-imports/tags"
+            element={
+              import.meta.env.VITE_IS_ENTERPRISE ? (
+                <EnterpriseGate feature="call_imports"><CallImportTagsPage /></EnterpriseGate>
+              ) : (
+                <CallImportTagsPage />
+              )
+            }
+          />
+          <Route
+            path="call-imports/schemas"
+            element={
+              import.meta.env.VITE_IS_ENTERPRISE ? (
+                <EnterpriseGate feature="call_imports"><CallImportSchemasPage /></EnterpriseGate>
+              ) : (
+                <CallImportSchemasPage />
+              )
+            }
+          />
           <Route
             path="call-imports/:id"
             element={
-              <EnterpriseGate feature="call_imports">
+              import.meta.env.VITE_IS_ENTERPRISE ? (
+                <EnterpriseGate feature="call_imports">
+                  <Suspense fallback={<RouteSuspenseFallback />}>
+                    <CallImportDetail />
+                  </Suspense>
+                </EnterpriseGate>
+              ) : (
                 <Suspense fallback={<RouteSuspenseFallback />}>
                   <CallImportDetail />
                 </Suspense>
-              </EnterpriseGate>
+              )
             }
           />
           <Route
             path="call-imports/:id/evaluations/:evalId"
             element={
-              <EnterpriseGate feature="call_imports">
+              import.meta.env.VITE_IS_ENTERPRISE ? (
+                <EnterpriseGate feature="call_imports">
+                  <Suspense fallback={<RouteSuspenseFallback />}>
+                    <CallImportEvaluationDetail />
+                  </Suspense>
+                </EnterpriseGate>
+              ) : (
                 <Suspense fallback={<RouteSuspenseFallback />}>
                   <CallImportEvaluationDetail />
                 </Suspense>
-              </EnterpriseGate>
+              )
             }
           />
           <Route path="prompt-optimization" element={<PreserveSearchRedirect to="/prompts/optimization" />} />

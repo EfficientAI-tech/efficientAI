@@ -139,18 +139,13 @@ def test_prompt_partial_ai_events_are_wired():
             )
 
 
-def test_call_import_ai_addon_events_are_wired():
-    record_fns = {
-        "call_import.user_insights_generated": "record_call_import_user_insights_generated",
-        "call_import.prompt_improvements_generated": (
-            "record_call_import_prompt_improvements_generated"
-        ),
-    }
-    for event_name, paths in CALL_IMPORT_AI_ADDONS_WIRED.items():
-        for path in paths:
-            assert _file_contains(path, record_fns[event_name]), (
-                f"{event_name} missing {record_fns[event_name]} in {path}"
-            )
+def test_call_import_ai_addon_implementation_left_the_public_tree():
+    missing = [
+        "app/workers/tasks/generate_evaluation_user_insights.py",
+        "app/workers/tasks/generate_evaluation_prompt_improvements.py",
+    ]
+    for path in missing:
+        assert not (REPO_ROOT / path).exists(), f"{path} should live in the private edition"
 
 
 def test_agent_ai_helper_events_are_wired():

@@ -136,10 +136,5 @@ def test_concurrent_threads_stay_within_cap(clock, monkeypatch):
     assert catalog_cache_size() <= 64
 
 
-def test_eval_snapshot_ttl_defaults_to_ten_minutes(monkeypatch):
-    from app.workers.tasks import evaluate_call_import_row_core as core
-
+def test_eval_snapshot_ttl_defaults_to_ten_minutes():
     assert settings.EVAL_SNAPSHOT_CACHE_TTL_SECONDS == 600
-    assert core._snapshot_cache_ttl_seconds() == 600.0
-    monkeypatch.setattr(settings, "EVAL_SNAPSHOT_CACHE_TTL_SECONDS", 900)
-    assert core._snapshot_cache_ttl_seconds() == 900.0

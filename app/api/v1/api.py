@@ -28,7 +28,6 @@ from app.api.v1.routes import (
     evaluator_suites,
     metrics,
     evaluator_results,
-    evaluator_result_metric_clusters,
     chat,
     chat_messaging_webhooks,
     meta_whatsapp_webhooks,
@@ -44,11 +43,6 @@ from app.api.v1.routes import (
     prompt_optimization,
     telephony,
     vobiz_telephony,
-    call_imports,
-    platform_call_imports,
-    call_import_schemas,
-    call_import_tags,
-    call_import_evaluations,
     judge_alignment,
     workspaces,
     workspace_iam,
@@ -87,9 +81,6 @@ api_router.include_router(voice_agent.router)
 api_router.include_router(evaluators.router)
 api_router.include_router(evaluator_suites.router)
 api_router.include_router(metrics.router)
-# Register before evaluator_results so `/evaluator-results/metric-clusters`
-# is not captured by `/evaluator-results/{id}` with id="metric-clusters".
-api_router.include_router(evaluator_result_metric_clusters.router)
 api_router.include_router(evaluator_results.router)
 api_router.include_router(chat.router)
 api_router.include_router(chat_messaging_webhooks.router)
@@ -107,11 +98,6 @@ api_router.include_router(prompt_optimization.router)
 api_router.include_router(telephony.router)
 api_router.include_router(telephony.plivo_webhook_router)
 api_router.include_router(vobiz_telephony.router)
-api_router.include_router(call_imports.router)
-api_router.include_router(platform_call_imports.router)
-api_router.include_router(call_import_schemas.router)
-api_router.include_router(call_import_tags.router)
-api_router.include_router(call_import_evaluations.router)
 api_router.include_router(judge_alignment.router)
 api_router.include_router(workspaces.router)
 api_router.include_router(workspace_iam.router)

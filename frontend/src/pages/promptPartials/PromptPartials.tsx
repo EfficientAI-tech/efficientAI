@@ -62,7 +62,7 @@ import {
   type MetricPartialContent,
 } from './metricPartialUtils'
 import type { AgentFlowGraph, AgentFlowNode, PromptPushRecord, PromptVersionPushPreview } from '../../types/api'
-import PromptLineDiff from '../callImports/components/PromptLineDiff'
+import PromptLineDiff from '../../components/shared/PromptLineDiff'
 import { PROMPTS_HEADER_ACTIONS_SLOT_ID } from '../prompts/promptsHeaderSlot'
 import {
   countMappedNodes,

@@ -56,11 +56,24 @@ def version_key(organization_id: UUID | str) -> str:
     return f"llmcfg:ver:{organization_id}"
 
 
-def _client() -> redis.Redis:
-    # Same fail-fast client (and test isolation) as the eval progress buffer.
-    from app.services.call_imports.eval_progress_buffer import _client as buffer_client
+_redis: redis.Redis | None = None
 
-    return buffer_client()
+
+def _client() -> redis.Redis:
+    """Fail fast Redis client for LLM-config version reads and bumps."""
+    global _redis
+    if _redis is None:
+        from redis.backoff import ExponentialBackoff
+        from redis.retry import Retry
+
+        _redis = redis.from_url(
+            settings.REDIS_URL,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+            retry=Retry(ExponentialBackoff(cap=0.2, base=0.05), 1),
+        )
+    return _redis
 
 
 def read_llm_config_version(organization_id: UUID | str) -> Optional[int]:

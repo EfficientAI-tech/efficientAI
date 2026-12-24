@@ -167,7 +167,9 @@ export default function ResultsHub() {
 
   const activeTab: HubTab =
 
-    tabParam === 'clusters' && isFeatureEnabled('evaluation_clustering')
+    tabParam === 'clusters' &&
+    isFeatureEnabled('evaluation_clustering') &&
+    Boolean(import.meta.env.VITE_IS_ENTERPRISE)
 
       ? 'clusters'
 
@@ -369,7 +371,10 @@ export default function ResultsHub() {
 
 
 
-  const clustersEnabled = licenseLoaded && isFeatureEnabled('evaluation_clustering')
+  const clustersEnabled =
+    licenseLoaded &&
+    isFeatureEnabled('evaluation_clustering') &&
+    Boolean(import.meta.env.VITE_IS_ENTERPRISE)
 
   const { data: clusterCatalog } = useQuery({
     queryKey: ['evaluator-results-overview-cluster-catalog', activeWorkspaceId, clusterCatalogParams],
