@@ -275,7 +275,7 @@ def _evaluate_llm_metrics_grouped(
     running_discovered_metrics: list | None = None,
 ) -> tuple[dict, float | None]:
     """Evaluate all LLM metrics in a single call (grouped by parent in prompt)."""
-    from app.workers.tasks.evaluate_call_import_row_core import (
+    from app.services.metrics.prompt_groups import (
         build_metric_prompt_groups,
     )
 

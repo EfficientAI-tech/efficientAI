@@ -20,7 +20,6 @@ from app.models.database import AIProvider, ModelProvider, Organization
 from app.services.ai import llm_credential_version as ver
 from app.services.ai.llm_call_scope import llm_call_scope
 from app.services.ai.llm_gateway import org_gateway_settings_for_call
-from app.services.call_imports import eval_progress_buffer as buf
 from app.services.credentials import (
     CredentialSnapshot,
     clear_other_defaults,
@@ -33,7 +32,7 @@ _TABLES = ("from organizations", "from aiproviders", "from integrations")
 @pytest.fixture
 def redis_ok():
     try:
-        buf._client().ping()
+        ver._client().ping()
     except redis.RedisError:
         pytest.skip("redis not reachable for llm config version tests")
 

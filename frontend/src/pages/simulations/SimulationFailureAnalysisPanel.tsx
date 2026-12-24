@@ -9,8 +9,8 @@ import ClusterReportVisualizationTab from '../../components/metricClusters/Clust
 import type { LLMGenerationConfig } from '../../config/llmGenerationParams'
 import { apiClient } from '../../lib/api'
 import { getApiErrorDetail } from '../../lib/authSession'
-import PromptLineDiff, { type PromptDiffView } from '../callImports/components/PromptLineDiff'
-import PromptSuggestionList from '../callImports/components/PromptSuggestionList'
+import PromptLineDiff, { type PromptDiffView } from '../../components/shared/PromptLineDiff'
+import PromptSuggestionList from '../../components/shared/PromptSuggestionList'
 import type { MetricClusterEvidence, SimulationFailureAnalysis } from '../../types/api'
 
 type ClusterView = 'overview' | 'clusters'

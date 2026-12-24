@@ -33,10 +33,6 @@ _feature_meter_is_canonical = _setup_flexprice_meters._feature_meter_is_canonica
 _pick_canonical_meter = _setup_flexprice_meters._pick_canonical_meter
 meter_aggregation_matches = _setup_flexprice_meters.meter_aggregation_matches
 repair_license_features = _setup_flexprice_meters.repair_license_features
-from app.api.v1.routes.call_import_evaluations import (
-    DISCOVERED_METRICS_KEY,
-    _is_metric_scores_meta_key,
-)
 
 
 def test_meter_aggregation_matches_sum_quantity():
@@ -123,13 +119,6 @@ def test_prompt_partials_license_feature_spec():
     spec = next(item for item in LICENSE_FEATURES if item["lookup_key"] == "prompt_partials")
     assert spec["event_name"] == PROMPT_PARTIAL_AI_ASSISTED_EVENT
     assert spec["aggregation"] == {"type": "COUNT"}
-
-
-def test_metric_scores_meta_keys():
-    assert _is_metric_scores_meta_key("_billing") is True
-    assert _is_metric_scores_meta_key(DISCOVERED_METRICS_KEY) is True
-    assert _is_metric_scores_meta_key("parent-id__discovered") is True
-    assert _is_metric_scores_meta_key("550e8400-e29b-41d4-a716-446655440000") is False
 
 
 def test_pick_canonical_meter_prefers_priced_meter():

@@ -314,9 +314,9 @@ def cancel_pending_outbound(db: Session, recording: CallRecording) -> None:
         release_pool_slot_for_recording(db, recording)
     if task_id:
         try:
-            from app.services.call_imports.bulk_ops import _batch_revoke_celery_task_ids
+            from app.workers.celery_revoke import revoke_celery_tasks
 
-            _batch_revoke_celery_task_ids([task_id], terminate=True)
+            revoke_celery_tasks([task_id], terminate=True)
         except Exception as exc:
             from loguru import logger
 

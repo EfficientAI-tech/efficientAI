@@ -141,46 +141,11 @@ def _platform_beat_schedule() -> dict:
             "task": "sweep_orphan_s3_batches",
             "schedule": 900.0,
         },
-        # Redis-buffered eval progress counters -> catalog (one batched
-        # UPDATE per tick) plus the periodic fenced recount sweep.
-        "flush-eval-progress-counters": {
-            "task": "flush_eval_progress_counters",
-            "schedule": _eval_progress_flush_beat_seconds(),
-        },
-        "sweep-stale-running-evaluations": {
-            "task": "sweep_stale_running_evaluations",
-            "schedule": 86400.0,
-        },
-        "sweep-stuck-deletes": {
-            "task": "sweep_stuck_deletes",
-            "schedule": 60.0,
-        },
-        # Fair diarisation is only triggered after bulk enqueue + chain;
-        # periodic tick clears stale locks and drains the diarisation queue.
-        "dispatch-fair-diarization-rows": {
-            "task": "dispatch_fair_diarization_rows",
-            "schedule": 30.0,
-            "kwargs": {"max_workspace_turns": 4},
-        },
-        "poll-eval-batch-jobs": {
-            "task": "poll_eval_batch_jobs",
-            "schedule": 120.0,
-        },
     }
     if not getattr(settings, "CLICKHOUSE_URL", None):
         schedule["sweep-staging-ingest"] = {
             "task": "sweep_staging_ingest",
             "schedule": 3600.0,
-        }
-    if settings.PLATFORM_IMPORT_FEATURE_ENABLED:
-        schedule["bootstrap-platform-import-discovery"] = {
-            "task": "discover_platform_slice",
-            "schedule": 90.0,
-            "kwargs": {"bootstrap": True},
-        }
-        schedule["dispatch-fair-platform-import-rows"] = {
-            "task": "dispatch_fair_platform_import_rows",
-            "schedule": 45.0,
         }
     return schedule
 

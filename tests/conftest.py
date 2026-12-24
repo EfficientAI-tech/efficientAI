@@ -92,15 +92,19 @@ def isolate_eval_progress_buffer(monkeypatch, worker_id):
     """
     import redis
 
-    from app.services.call_imports import eval_progress_buffer as buf
+    try:
+        from app.services.call_imports import eval_progress_buffer as buf
+    except ImportError:
+        buf = None
 
     client = _eval_buffer_test_client(worker_id)
     try:
         client.flushdb()
     except redis.RedisError:
         pass
-    monkeypatch.setattr(buf, "_redis", client)
-    monkeypatch.setattr(buf, "_scripts", {})
+    if buf is not None:
+        monkeypatch.setattr(buf, "_redis", client)
+        monkeypatch.setattr(buf, "_scripts", {})
     # Per-process catalog caches (eval settings, LLM credentials/gateway
     # settings) are keyed by Redis versions that restart at 0 every test, so
     # entries must not survive from one test to the next.
@@ -115,7 +119,8 @@ def isolate_eval_progress_buffer(monkeypatch, worker_id):
         finalize_requests.append(str(evaluation_id))
         return True
 
-    monkeypatch.setattr(buf, "request_finalize", _record_finalize)
+    if buf is not None:
+        monkeypatch.setattr(buf, "request_finalize", _record_finalize)
     yield finalize_requests
 
 
@@ -756,6 +761,11 @@ def _install_static_stubs():
     workers_pkg.celery_app = fake_celery_app_module
 
 def _wire_bulk_ops_stubs(db_session):
+    # Bulk call-import tasks live in the private edition.
+    try:
+        import app.services.call_imports.bulk_ops  # noqa: F401
+    except ImportError:
+        return
     # Bulk call-import tasks: materialize runs synchronously in API tests;
     # diarize/delete are no-ops (return immediately).
     fake_bulk_ops_module = sys.modules.get("app.workers.tasks.call_import_bulk_ops")
@@ -984,16 +994,11 @@ def _build_session_api_app():
         agents,
         audio,
         auth,
-        call_import_evaluations,
-        call_import_schemas,
-        call_import_tags,
-        call_imports,
         chat,
         conversation_evaluations,
         cron_jobs,
         data_sources,
         evaluations,
-        evaluator_result_metric_clusters,
         evaluator_results,
         evaluators,
         evaluator_suites,
@@ -1045,7 +1050,6 @@ def _build_session_api_app():
     app.include_router(integrations.router, prefix="/api/v1")
     app.include_router(aiproviders.router, prefix="/api/v1")
     app.include_router(metrics.router, prefix="/api/v1")
-    app.include_router(evaluator_result_metric_clusters.router, prefix="/api/v1")
     app.include_router(evaluator_results.router, prefix="/api/v1")
     app.include_router(voicebundles.router, prefix="/api/v1")
     app.include_router(test_agents.router, prefix="/api/v1")
@@ -1064,10 +1068,6 @@ def _build_session_api_app():
     app.include_router(telephony.router, prefix="/api/v1")
     app.include_router(telephony.plivo_webhook_router, prefix="/api/v1")
     app.include_router(vobiz_telephony.router, prefix="/api/v1")
-    app.include_router(call_imports.router, prefix="/api/v1")
-    app.include_router(call_import_schemas.router, prefix="/api/v1")
-    app.include_router(call_import_tags.router, prefix="/api/v1")
-    app.include_router(call_import_evaluations.router, prefix="/api/v1")
     app.include_router(workspaces.router, prefix="/api/v1")
     app.include_router(workspace_iam.router, prefix="/api/v1")
     app.include_router(platform_admin.router, prefix="/api/v1")
