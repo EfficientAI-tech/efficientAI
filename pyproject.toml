@@ -14,6 +14,10 @@ dependencies = [
     "uvicorn[standard]>=0.24.0",
     "sqlalchemy>=2.0.0",
     "alembic>=1.12.0",
+    # Alembic accepts any Mako; 1.4.2+ fixes GHSA-5639-2j2p-m4mx. pip and
+    # `uv pip install` ignore [tool.uv] constraint-dependencies, so the floor
+    # has to live here as well as in the uv constraints below.
+    "mako>=1.4.2",
     "psycopg2-binary>=2.9.9",
     "pydantic[email]>=2.5.0",
     "pydantic-settings>=2.1.0",
@@ -83,6 +87,9 @@ dependencies = [
     "flexprice>=2.1.0",
     "clickhouse-connect>=0.7.0",
     "audioop-lts>=0.2.2; python_version >= '3.13'",
+    # urllib3/requests pull brotlicffi on non-CPython. Keep the patched floor
+    # in project metadata so pip installs cannot leave 1.2.0.2 in place.
+    "brotlicffi>=1.2.1.0; platform_python_implementation != 'CPython'",
 ]
 
 [project.optional-dependencies]
