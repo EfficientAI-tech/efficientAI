@@ -1,10 +1,5 @@
-import EnterpriseFeatureNotice from '../EnterpriseFeatureNotice'
+import EnterpriseUpgrade from '../../../pages/enterprise/EnterpriseUpgrade'
 
 export default function CallImportDetail() {
-  return (
-    <EnterpriseFeatureNotice
-      title="Call imports are not included"
-      description="This open-source build does not show imported call batches. Call imports are available in the EfficientAI enterprise edition."
-    />
-  )
+  return <EnterpriseUpgrade feature="call_imports" />
 }

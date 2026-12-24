@@ -1,10 +1,5 @@
-import EnterpriseFeatureNotice from '../EnterpriseFeatureNotice'
+import EnterpriseUpgrade from '../../../pages/enterprise/EnterpriseUpgrade'
 
 export default function CallImportTagsPage() {
-  return (
-    <EnterpriseFeatureNotice
-      title="Call import tags are not included"
-      description="This open-source build does not manage call import tags. Call imports are available in the EfficientAI enterprise edition."
-    />
-  )
+  return <EnterpriseUpgrade feature="call_imports" />
 }
