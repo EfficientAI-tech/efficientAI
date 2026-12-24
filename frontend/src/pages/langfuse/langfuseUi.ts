@@ -241,6 +241,32 @@ export function flattenObservationTree(nodes: ObservationNode[]): ObservationNod
   return rows
 }
 
+export function flattenObservationTreeVisible(
+  nodes: ObservationNode[],
+  collapsedIds: Set<string>,
+): ObservationNode[] {
+  const rows: ObservationNode[] = []
+  const walk = (node: ObservationNode) => {
+    rows.push(node)
+    if (collapsedIds.has(node.span_id)) return
+    node.children.forEach(walk)
+  }
+  nodes.forEach(walk)
+  return rows
+}
+
+export function observationError(span: LangfuseSpan): string | null {
+  const code = String(span.status?.code || '').toUpperCase()
+  const message = span.status?.message ? String(span.status.message) : ''
+  if (code === 'ERROR' || code === 'STATUS_CODE_ERROR') {
+    return message || 'Error'
+  }
+  if (message && code && code !== 'OK' && code !== 'UNSET' && code !== 'STATUS_CODE_OK') {
+    return message
+  }
+  return null
+}
+
 export function prettyValue(value: unknown): string {
   const parsed = parseMaybeJson(value)
   if (parsed == null) return ''

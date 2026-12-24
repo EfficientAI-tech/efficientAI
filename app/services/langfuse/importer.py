@@ -12,8 +12,14 @@ from sqlalchemy.orm import Session
 from app.models.database import Integration, LangfuseImportJob, LangfuseImportWindow
 from app.services.langfuse.blob import BlobExportReader
 from app.services.langfuse.client import LangfuseRateLimitError
-from app.services.langfuse.constants import ALL_FIELDS, CORE_FIELDS
+from app.services.langfuse.constants import (
+    ALL_FIELDS,
+    CLICKHOUSE_MEMORY_RETRY_MESSAGE,
+    CORE_FIELDS,
+    clickhouse_flush_rows,
+)
 from app.services.langfuse.credentials import build_client, project_id_of
+from app.services.langfuse.errors import ClickHouseMemoryLimitError, is_clickhouse_memory_limit
 from app.services.langfuse.mapper import _parse_dt, group_mapped_observations
 from app.services.langfuse.store import bulk_insert_observations, bulk_upsert_headers
 
@@ -47,11 +53,31 @@ def _write_rows(
         workspace_id=job.workspace_id,
         import_job_id=str(job.id),
     )
-    bulk_upsert_headers(headers)
-    written = bulk_insert_observations(workspace_id=job.workspace_id, spans=spans)
+    flush_rows = clickhouse_flush_rows(include_io=bool(job.include_io))
+    bulk_upsert_headers(headers, flush_rows=flush_rows)
+    written = bulk_insert_observations(
+        workspace_id=job.workspace_id,
+        spans=spans,
+        flush_rows=flush_rows,
+    )
     job.observations_written = int(job.observations_written or 0) + written
     job.traces_written = int(job.traces_written or 0) + len(headers)
     return written
+
+
+def _checkpoint_memory_retry(
+    db: Session,
+    *,
+    job: LangfuseImportJob,
+    window: Optional[LangfuseImportWindow] = None,
+) -> None:
+    if window is not None:
+        window.status = "pending"
+        window.last_error = CLICKHOUSE_MEMORY_RETRY_MESSAGE
+    if job.status not in {"paused", "cancelled"}:
+        job.status = "running"
+    job.last_error = CLICKHOUSE_MEMORY_RETRY_MESSAGE
+    db.commit()
 
 
 def process_api_window(db: Session, *, job_id: UUID, window_id: UUID) -> Dict[str, Any]:
@@ -103,6 +129,9 @@ def process_api_window(db: Session, *, job_id: UUID, window_id: UUID) -> Dict[st
             window.rows_written = int(window.rows_written or 0) + written
             next_cursor = payload.get("cursor")
             window.cursor = next_cursor
+            if job.last_error == CLICKHOUSE_MEMORY_RETRY_MESSAGE:
+                job.last_error = None
+                window.last_error = None
             db.commit()
             if not next_cursor:
                 break
@@ -118,7 +147,13 @@ def process_api_window(db: Session, *, job_id: UUID, window_id: UUID) -> Dict[st
         window.last_error = str(exc)
         db.commit()
         raise
+    except ClickHouseMemoryLimitError:
+        _checkpoint_memory_retry(db, job=job, window=window)
+        raise
     except Exception as exc:
+        if is_clickhouse_memory_limit(exc):
+            _checkpoint_memory_retry(db, job=job, window=window)
+            raise ClickHouseMemoryLimitError() from exc
         window.status = "failed"
         window.last_error = str(exc)
         job.last_error = str(exc)
@@ -172,17 +207,22 @@ def process_blob_job(db: Session, *, job_id: UUID) -> Dict[str, Any]:
                 continue
             manifest = reader.load_manifest(manifest_key)
             batch: list = []
+            blob_batch_size = clickhouse_flush_rows(include_io=bool(job.include_io))
             for row in reader.iter_observation_rows(manifest):
                 if not _blob_row_in_range(row, job.range_start, job.range_end):
                     continue
                 observations_seen += 1
                 batch.append(row)
-                if len(batch) >= 1000:
+                if len(batch) >= blob_batch_size:
                     _write_rows(job=job, project_id=project_id, rows=batch)
                     batch = []
+                    if job.last_error == CLICKHOUSE_MEMORY_RETRY_MESSAGE:
+                        job.last_error = None
                     db.commit()
             if batch:
                 _write_rows(job=job, project_id=project_id, rows=batch)
+                if job.last_error == CLICKHOUSE_MEMORY_RETRY_MESSAGE:
+                    job.last_error = None
             processed.add(manifest_key)
             discovery = dict(job.discovery or {})
             discovery["processed_manifests"] = sorted(processed)
@@ -199,7 +239,13 @@ def process_blob_job(db: Session, *, job_id: UUID) -> Dict[str, Any]:
         job.finished_at = datetime.now(timezone.utc)
         db.commit()
         return {"status": "completed"}
+    except ClickHouseMemoryLimitError:
+        _checkpoint_memory_retry(db, job=job)
+        raise
     except Exception as exc:
+        if is_clickhouse_memory_limit(exc):
+            _checkpoint_memory_retry(db, job=job)
+            raise ClickHouseMemoryLimitError() from exc
         job.status = "failed"
         job.last_error = str(exc)
         db.commit()

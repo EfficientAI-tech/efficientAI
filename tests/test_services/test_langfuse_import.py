@@ -1,9 +1,20 @@
 """Unit tests for Langfuse mapping, windowing, and blob parsing."""
 
 from datetime import datetime, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
+from celery.exceptions import Retry
+
+from app.models.database import Integration, LangfuseImportJob, LangfuseImportWindow
 from app.services.langfuse.blob import parse_export_rows
+from app.services.langfuse.constants import (
+    CLICKHOUSE_FLUSH_ROWS,
+    CLICKHOUSE_FLUSH_ROWS_IO,
+    CLICKHOUSE_MEMORY_RETRY_MESSAGE,
+    clickhouse_flush_rows,
+)
+from app.services.langfuse.errors import ClickHouseMemoryLimitError, is_clickhouse_memory_limit
+from app.services.langfuse.limits import acquire_global_slot, release_global_slot
 from app.services.langfuse.mapper import (
     group_mapped_observations,
     langfuse_trace_uuid,
@@ -146,3 +157,235 @@ def test_blob_reader_looks_under_prefix_and_project_id():
         "langfuse/manifests/",
         "langfuse/proj-1/manifests/",
     ]
+
+
+class _FakeRedis:
+    def __init__(self):
+        self.store = {}
+
+    def set(self, key, value, nx=False, ex=None):
+        if nx and key in self.store:
+            return False
+        self.store[key] = value
+        return True
+
+    def get(self, key):
+        return self.store.get(key)
+
+    def delete(self, key):
+        self.store.pop(key, None)
+
+    def expire(self, key, ttl):
+        return key in self.store
+
+
+class _FakeClickHouse:
+    def __init__(self):
+        self.inserts = []
+
+    def insert(self, table, rows, column_names=None, settings=None):
+        self.inserts.append(
+            {
+                "table": table,
+                "count": len(rows),
+                "settings": settings or {},
+            }
+        )
+
+
+def test_io_flush_is_smaller_than_metadata_flush():
+    assert clickhouse_flush_rows(include_io=True) == CLICKHOUSE_FLUSH_ROWS_IO
+    assert clickhouse_flush_rows(include_io=False) == CLICKHOUSE_FLUSH_ROWS
+    assert CLICKHOUSE_FLUSH_ROWS_IO < CLICKHOUSE_FLUSH_ROWS
+
+
+def test_bulk_insert_observations_uses_requested_flush_size(monkeypatch):
+    from app.services.langfuse import store
+
+    client = _FakeClickHouse()
+    monkeypatch.setattr(store, "clickhouse_enabled", lambda: True)
+    monkeypatch.setattr(store, "get_client", lambda: client)
+    workspace = UUID("22222222-2222-2222-2222-222222222222")
+    trace_uuid = UUID("33333333-3333-3333-3333-333333333333")
+    spans = [
+        {
+            "span_id": f"span-{index}",
+            "trace_uuid": trace_uuid,
+            "name": "chat",
+            "attributes": {"input": "hello"},
+        }
+        for index in range(260)
+    ]
+    written = store.bulk_insert_observations(
+        workspace_id=workspace,
+        spans=spans,
+        flush_rows=CLICKHOUSE_FLUSH_ROWS_IO,
+    )
+    assert written == 260
+    assert [item["count"] for item in client.inserts] == [250, 10]
+    assert all(item["settings"]["max_insert_block_size"] == 250 for item in client.inserts)
+
+
+def test_memory_limit_error_is_detected():
+    class _ChError(Exception):
+        code = 241
+
+    assert is_clickhouse_memory_limit(_ChError("memory"))
+    assert is_clickhouse_memory_limit(Exception("Code: 241. DB::Exception: MEMORY_LIMIT_EXCEEDED"))
+    wrapped = ClickHouseMemoryLimitError()
+    wrapped.__cause__ = Exception("MEMORY_LIMIT_EXCEEDED")
+    assert is_clickhouse_memory_limit(wrapped)
+
+
+def test_global_cap_blocks_third_job():
+    client = _FakeRedis()
+    assert acquire_global_slot(client, "job-1", limit=2) is True
+    assert acquire_global_slot(client, "job-2", limit=2) is True
+    assert acquire_global_slot(client, "job-3", limit=2) is False
+    release_global_slot(client, "job-1", limit=2)
+    assert acquire_global_slot(client, "job-3", limit=2) is True
+
+
+def test_process_api_window_memory_limit_keeps_cursor(
+    db_session, org_id, default_workspace, monkeypatch
+):
+    from app.services.langfuse import importer
+
+    integration = Integration(
+        id=uuid4(),
+        organization_id=org_id,
+        platform="langfuse",
+        api_key="enc",
+        name="Langfuse",
+        is_active=True,
+        settings={"project_id": "proj-1"},
+    )
+    job = LangfuseImportJob(
+        id=uuid4(),
+        organization_id=org_id,
+        workspace_id=default_workspace.id,
+        integration_id=integration.id,
+        mode="api",
+        status="running",
+        include_io=True,
+        range_start=datetime(2026, 12, 1, tzinfo=timezone.utc),
+        range_end=datetime(2026, 12, 2, tzinfo=timezone.utc),
+        discovery={"project": {"id": "proj-1"}},
+    )
+    window = LangfuseImportWindow(
+        id=uuid4(),
+        job_id=job.id,
+        window_start=datetime(2026, 12, 1, tzinfo=timezone.utc),
+        window_end=datetime(2026, 12, 2, tzinfo=timezone.utc),
+        cursor="cursor-keep",
+        status="pending",
+        rows_written=12,
+    )
+    db_session.add_all([integration, job, window])
+    db_session.commit()
+
+    class _FakeClient:
+        observations_api = "v2"
+
+        def probe_observations_api(self):
+            return None
+
+        def list_observations(self, **_kwargs):
+            return {"data": [V2_GENERATION], "cursor": "cursor-next"}
+
+    monkeypatch.setattr(importer, "build_client", lambda _integration: _FakeClient())
+    monkeypatch.setattr(importer, "project_id_of", lambda _integration: "proj-1")
+
+    def _boom(**_kwargs):
+        raise ClickHouseMemoryLimitError()
+
+    monkeypatch.setattr(importer, "_write_rows", _boom)
+
+    try:
+        importer.process_api_window(db_session, job_id=job.id, window_id=window.id)
+        raise AssertionError("expected ClickHouseMemoryLimitError")
+    except ClickHouseMemoryLimitError:
+        pass
+
+    db_session.refresh(window)
+    db_session.refresh(job)
+    assert window.cursor == "cursor-keep"
+    assert window.status == "pending"
+    assert window.rows_written == 12
+    assert job.status == "running"
+    assert job.last_error == CLICKHOUSE_MEMORY_RETRY_MESSAGE
+    assert window.last_error == CLICKHOUSE_MEMORY_RETRY_MESSAGE
+
+
+def test_celery_retries_clickhouse_memory_limit(monkeypatch):
+    from app.workers.tasks import langfuse_tasks
+
+    job_id = uuid4()
+    org_id = uuid4()
+
+    class _Job:
+        def __init__(self):
+            self.id = job_id
+            self.organization_id = org_id
+            self.status = "pending"
+            self.started_at = None
+            self.mode = "api"
+            self.last_error = None
+            self.finished_at = None
+
+    job = _Job()
+
+    class _Query:
+        def filter(self, *_args, **_kwargs):
+            return self
+
+        def first(self):
+            return job
+
+    class _DB:
+        def query(self, *_args, **_kwargs):
+            return _Query()
+
+        def commit(self):
+            return None
+
+        def refresh(self, _obj):
+            return None
+
+        def close(self):
+            return None
+
+    fake_redis = _FakeRedis()
+    retried = {}
+
+    def _retry(**kwargs):
+        retried.update(kwargs)
+        raise Retry()
+
+    monkeypatch.setattr(langfuse_tasks, "SessionLocal", lambda: _DB())
+    monkeypatch.setattr(langfuse_tasks, "_redis", lambda: fake_redis)
+    monkeypatch.setattr(
+        langfuse_tasks,
+        "next_pending_window",
+        lambda *_args, **_kwargs: type("Window", (), {"id": uuid4()})(),
+    )
+    monkeypatch.setattr(
+        langfuse_tasks,
+        "process_api_window",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(ClickHouseMemoryLimitError()),
+    )
+    monkeypatch.setattr(langfuse_tasks.run_langfuse_import_task, "retry", _retry)
+
+    langfuse_tasks.run_langfuse_import_task.push_request(id="task-1", retries=0)
+    try:
+        try:
+            langfuse_tasks.run_langfuse_import_task.run(str(job_id))
+            raise AssertionError("expected Celery retry")
+        except Retry:
+            pass
+    finally:
+        langfuse_tasks.run_langfuse_import_task.pop_request()
+
+    assert retried["countdown"] == 20
+    assert job.status == "running"
+    assert job.last_error == CLICKHOUSE_MEMORY_RETRY_MESSAGE

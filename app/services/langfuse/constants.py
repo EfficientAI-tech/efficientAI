@@ -20,6 +20,13 @@ SAMPLE_PAGE_LIMIT = 20
 BLOB_EXPORT_THRESHOLD = 10_000_000
 IO_INLINE_LIMIT_BYTES = 256 * 1024
 CLICKHOUSE_FLUSH_ROWS = 2000
+CLICKHOUSE_FLUSH_ROWS_IO = 250
+CLICKHOUSE_MEMORY_RETRY_MESSAGE = "ClickHouse is busy, retrying import"
+LANGFUSE_IMPORT_GLOBAL_INFLIGHT_DEFAULT = 2
+
+
+def clickhouse_flush_rows(*, include_io: bool) -> int:
+    return CLICKHOUSE_FLUSH_ROWS_IO if include_io else CLICKHOUSE_FLUSH_ROWS
 
 CORE_FIELDS = "core,basic,time,model,usage,metrics,trace_context"
 IO_FIELDS = "io,metadata,prompt"

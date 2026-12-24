@@ -132,4 +132,8 @@ def test_langfuse_import_records_created_by_email(authenticated_client, monkeypa
 
     detail = authenticated_client.get(f"/api/v1/langfuse/imports/{body['id']}")
     assert detail.status_code == 200
-    assert detail.json()["created_by_email"] == "owner@example.com"
+    payload = detail.json()
+    assert payload["created_by_email"] == "owner@example.com"
+    assert "windows_total" in payload
+    assert "windows_completed" in payload
+    assert "current_window_status" in payload

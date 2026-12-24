@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Download, Loader, RefreshCw, Trash2 } from 'lucide-react'
 import { apiClient } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/apiErrors'
@@ -34,6 +34,13 @@ type ImportJob = {
 
 function importLabel(job: ImportJob): string {
   return job.name || job.discovery?.project?.name || 'Langfuse import'
+}
+
+function importPercent(job: ImportJob): number {
+  if (job.status === 'completed') return 100
+  const total = Math.max(job.observations_total || 0, 0)
+  if (total <= 0) return 0
+  return Math.min(100, Math.round((Math.max(job.observations_written || 0, 0) / total) * 100))
 }
 
 export default function LangfuseCallsPanel({
@@ -212,37 +219,43 @@ export default function LangfuseCallsPanel({
                             {job.dataset}
                           </span>
                         ) : (
-                          <span className="text-xs italic text-gray-400">no dataset</span>
+                          <span className="text-xs text-gray-400">—</span>
                         )}
                       </td>
                       <td className="px-6 py-4">
-                        {job.status === 'completed' ? (
-                          <div className="text-xs text-gray-600">
-                            {job.observations_written} observations · {job.traces_written} traces
-                          </div>
-                        ) : (
-                          <CallImportProgressBar
-                            total={job.observations_total}
-                            completed={job.observations_written}
-                            failed={job.status === 'failed' ? 1 : 0}
-                          />
-                        )}
+                        <div className="mb-1 text-xs font-medium text-gray-700">{importPercent(job)}%</div>
+                        <CallImportProgressBar
+                          total={job.observations_total}
+                          completed={job.observations_written}
+                          failed={job.status === 'failed' ? 1 : 0}
+                        />
+                        <div className="mt-1 text-[10px] text-gray-500">
+                          {job.observations_written} observations · {job.traces_written} traces
+                        </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <StatusBadge status={job.status} />
                       </td>
                       <td
-                        className="px-6 py-4 whitespace-nowrap text-right"
+                        className="px-6 py-4 whitespace-nowrap text-right text-sm"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <button
-                          type="button"
-                          aria-label={`Delete ${importLabel(job)}`}
-                          className="rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600"
-                          onClick={() => setPendingDelete(job)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        <div className="flex items-center justify-end gap-3">
+                          <Link
+                            to={`/observability/calls/langfuse/imports/${job.id}`}
+                            className="font-medium text-primary-600 hover:text-primary-700"
+                          >
+                            View
+                          </Link>
+                          <button
+                            type="button"
+                            aria-label={`Delete ${importLabel(job)}`}
+                            className="rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600"
+                            onClick={() => setPendingDelete(job)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

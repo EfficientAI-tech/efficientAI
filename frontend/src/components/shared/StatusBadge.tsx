@@ -16,6 +16,7 @@ interface StatusBadgeProps {
 const STATUS_STYLES: Record<string, string> = {
   pending: 'bg-gray-100 text-gray-700',
   queued: 'bg-gray-100 text-gray-700',
+  paused: 'bg-amber-100 text-amber-800',
   generating: 'bg-yellow-100 text-yellow-800',
   evaluating: 'bg-blue-100 text-blue-800',
   running: 'bg-blue-100 text-blue-800',

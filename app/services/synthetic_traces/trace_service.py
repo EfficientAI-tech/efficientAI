@@ -1097,6 +1097,41 @@ def list_traces(
     return rows, total, None, False
 
 
+def count_traces(
+    db: Session,
+    *,
+    organization_id: UUID,
+    workspace_id: UUID,
+    status: Optional[str] = None,
+    since: Optional[datetime] = None,
+    exclude_playground_websocket: bool = False,
+    exclude_imported: bool = True,
+) -> int:
+    if ch_trace_ops.use_ch():
+        from app.services.synthetic_traces.clickhouse_store import count_traces as ch_count_traces
+
+        return ch_count_traces(
+            organization_id=organization_id,
+            workspace_id=workspace_id,
+            status=status,
+            since=since,
+            exclude_playground_websocket=exclude_playground_websocket,
+            exclude_imported=exclude_imported,
+        )
+    _, total, _, _ = list_traces(
+        db,
+        organization_id=organization_id,
+        workspace_id=workspace_id,
+        skip=0,
+        limit=1,
+        status=status,
+        since=since,
+        exclude_playground_websocket=exclude_playground_websocket,
+        exclude_imported=exclude_imported,
+    )
+    return int(total or 0)
+
+
 def _encode_trace_cursor(trace: SyntheticCallTrace) -> str:
     started = trace.started_at
     if started.tzinfo is None:

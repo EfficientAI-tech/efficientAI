@@ -9,6 +9,7 @@ from uuid import UUID
 
 from app.services.clickhouse.client import clickhouse_enabled, get_client
 from app.services.langfuse.constants import CLICKHOUSE_FLUSH_ROWS, LANGFUSE_SOURCE
+from app.services.langfuse.errors import ClickHouseMemoryLimitError, is_clickhouse_memory_limit
 from app.services.synthetic_traces.clickhouse_store import (
     TraceRecord,
     _TRACE_COLUMNS,
@@ -62,17 +63,41 @@ def _header_row(trace: TraceRecord) -> list:
     ]
 
 
-def bulk_upsert_headers(traces: List[TraceRecord]) -> int:
+def _insert_rows(
+    table: str,
+    rows: List[list],
+    column_names: List[str],
+    *,
+    flush_rows: int,
+) -> None:
+    if not rows:
+        return
+    client = get_client()
+    batch_size = max(1, int(flush_rows or CLICKHOUSE_FLUSH_ROWS))
+    settings = {"max_insert_block_size": batch_size}
+    for offset in range(0, len(rows), batch_size):
+        try:
+            client.insert(
+                table,
+                rows[offset : offset + batch_size],
+                column_names=column_names,
+                settings=settings,
+            )
+        except Exception as exc:
+            if is_clickhouse_memory_limit(exc):
+                raise ClickHouseMemoryLimitError() from exc
+            raise
+
+
+def bulk_upsert_headers(
+    traces: List[TraceRecord],
+    *,
+    flush_rows: int = CLICKHOUSE_FLUSH_ROWS,
+) -> int:
     if not traces or not clickhouse_enabled():
         return 0
-    client = get_client()
     rows = [_header_row(trace) for trace in traces]
-    for offset in range(0, len(rows), CLICKHOUSE_FLUSH_ROWS):
-        client.insert(
-            "call_traces",
-            rows[offset : offset + CLICKHOUSE_FLUSH_ROWS],
-            column_names=_TRACE_COLUMNS,
-        )
+    _insert_rows("call_traces", rows, _TRACE_COLUMNS, flush_rows=flush_rows)
     return len(rows)
 
 
@@ -80,10 +105,10 @@ def bulk_insert_observations(
     *,
     workspace_id: UUID,
     spans: List[Dict[str, Any]],
+    flush_rows: int = CLICKHOUSE_FLUSH_ROWS,
 ) -> int:
     if not spans or not clickhouse_enabled():
         return 0
-    client = get_client()
     rows = []
     for span in spans:
         span_id = str(span.get("span_id") or "")
@@ -126,12 +151,7 @@ def bulk_insert_observations(
         "status_message",
         "received_at",
     ]
-    for offset in range(0, len(rows), CLICKHOUSE_FLUSH_ROWS):
-        client.insert(
-            "trace_observations",
-            rows[offset : offset + CLICKHOUSE_FLUSH_ROWS],
-            column_names=columns,
-        )
+    _insert_rows("trace_observations", rows, columns, flush_rows=flush_rows)
     return len(rows)
 
 

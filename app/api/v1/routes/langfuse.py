@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import Principal, get_principal
 from app.dependencies import get_api_key, get_db, get_organization_id, get_workspace_id
-from app.models.database import Integration, LangfuseImportJob
+from app.models.database import Integration, LangfuseImportJob, LangfuseImportWindow
 from app.services.call_imports.audit import emails_for_user_ids
 from app.services.langfuse.client import LangfuseClientError
 from app.services.langfuse.constants import LANGFUSE_PLATFORM
@@ -77,6 +77,9 @@ class ImportJobResponse(BaseModel):
     created_at: Optional[str] = None
     finished_at: Optional[str] = None
     created_by_email: Optional[str] = None
+    windows_total: int = 0
+    windows_completed: int = 0
+    current_window_status: Optional[str] = None
 
 
 class ImportJobListResponse(BaseModel):
@@ -96,10 +99,42 @@ def _public_discovery(discovery: Dict[str, Any]) -> Dict[str, Any]:
     return public
 
 
+def _window_progress(db: Session, job: LangfuseImportJob) -> Dict[str, Any]:
+    if job.mode != "api":
+        return {
+            "windows_total": 0,
+            "windows_completed": 0,
+            "current_window_status": None,
+        }
+    windows = (
+        db.query(LangfuseImportWindow)
+        .filter(LangfuseImportWindow.job_id == job.id)
+        .order_by(LangfuseImportWindow.window_start.desc())
+        .all()
+    )
+    completed = sum(1 for window in windows if window.status == "completed")
+    current = next(
+        (
+            window.status
+            for window in windows
+            if window.status in {"running", "pending", "failed", "paused"}
+        ),
+        None,
+    )
+    return {
+        "windows_total": len(windows),
+        "windows_completed": completed,
+        "current_window_status": current,
+    }
+
+
 def _job_response(
     job: LangfuseImportJob,
     *,
     created_by_email: Optional[str] = None,
+    windows_total: int = 0,
+    windows_completed: int = 0,
+    current_window_status: Optional[str] = None,
 ) -> ImportJobResponse:
     return ImportJobResponse(
         id=job.id,
@@ -121,6 +156,9 @@ def _job_response(
         created_at=job.created_at.isoformat() if job.created_at else None,
         finished_at=job.finished_at.isoformat() if job.finished_at else None,
         created_by_email=created_by_email,
+        windows_total=windows_total,
+        windows_completed=windows_completed,
+        current_window_status=current_window_status,
     )
 
 
@@ -132,7 +170,8 @@ def _created_by_emails(db: Session, jobs: List[LangfuseImportJob]) -> Dict[UUID,
 def _job_response_with_creator(db: Session, job: LangfuseImportJob) -> ImportJobResponse:
     emails = _created_by_emails(db, [job])
     email = emails.get(job.created_by_user_id) if job.created_by_user_id else None
-    return _job_response(job, created_by_email=email)
+    progress = _window_progress(db, job)
+    return _job_response(job, created_by_email=email, **progress)
 
 
 def _get_langfuse_integration(

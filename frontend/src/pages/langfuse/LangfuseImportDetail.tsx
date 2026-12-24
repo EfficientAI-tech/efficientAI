@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Eye, Loader, RefreshCw, Trash2 } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Loader, RefreshCw, Trash2 } from 'lucide-react'
 import { apiClient } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/apiErrors'
 import Button from '../../components/Button'
@@ -11,9 +11,40 @@ import { AuditMetaChip } from '../../components/callImports/AuditMetaChips'
 import TableListPagination from '../../components/TableListPagination'
 import CallImportProgressBar from '../callImports/components/CallImportProgressBar'
 import { useToast } from '../../hooks/useToast'
+import LangfuseStageTracker from './LangfuseStageTracker'
+import LangfuseTraceDrawer from './LangfuseTraceDrawer'
 import { formatDuration, formatWhen, type LangfuseTraceListItem } from './langfuseUi'
 
-const PAGE_SIZE = 15
+const PAGE_SIZE_OPTIONS = [50, 100, 200] as const
+const DEFAULT_PAGE_SIZE = 50
+const ACTIVE_STATUSES = new Set(['pending', 'running', 'paused'])
+
+type ImportJob = {
+  id: string
+  name?: string | null
+  dataset?: string | null
+  mode: string
+  status: string
+  observations_total: number
+  observations_written: number
+  traces_written: number
+  range_start?: string | null
+  range_end?: string | null
+  created_at?: string | null
+  last_error?: string | null
+  windows_total?: number
+  windows_completed?: number
+  current_window_status?: string | null
+  discovery?: { project?: { name?: string; id?: string } }
+}
+
+function importPercent(job?: ImportJob | null): number {
+  if (!job) return 0
+  if (job.status === 'completed') return 100
+  const total = Math.max(job.observations_total || 0, 0)
+  if (total <= 0) return 0
+  return Math.min(100, Math.round((Math.max(job.observations_written || 0, 0) / total) * 100))
+}
 
 export default function LangfuseImportDetail() {
   const { jobId } = useParams()
@@ -21,10 +52,12 @@ export default function LangfuseImportDetail() {
   const queryClient = useQueryClient()
   const { showToast, ToastContainer } = useToast()
   const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(DEFAULT_PAGE_SIZE)
   const [search, setSearch] = useState('')
   const [environment, setEnvironment] = useState('all')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [pendingTrace, setPendingTrace] = useState<LangfuseTraceListItem | null>(null)
+  const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null)
   const [confirmDeleteImport, setConfirmDeleteImport] = useState(false)
 
   useEffect(() => {
@@ -39,32 +72,34 @@ export default function LangfuseImportDetail() {
     staleTime: 5_000,
     refetchInterval: (query) => {
       const status = query.state.data?.status
-      return status === 'pending' || status === 'running' || status === 'paused' ? 4000 : false
+      return status && ACTIVE_STATUSES.has(status) ? 4000 : false
     },
   })
-  const inFlight =
-    jobQuery.data?.status === 'pending' ||
-    jobQuery.data?.status === 'running' ||
-    jobQuery.data?.status === 'paused'
+  const job = jobQuery.data as ImportJob | undefined
+  const inFlight = Boolean(job?.status && ACTIVE_STATUSES.has(job.status))
   const tracesQuery = useQuery({
-    queryKey: ['langfuse-import-traces', jobId, page, debouncedSearch, environment],
+    queryKey: ['langfuse-import-traces', jobId, page, pageSize, debouncedSearch, environment],
     queryFn: () =>
       apiClient.listLangfuseImportTraces(jobId || '', {
-        skip: (page - 1) * PAGE_SIZE,
-        limit: PAGE_SIZE,
+        skip: (page - 1) * pageSize,
+        limit: pageSize,
         search: debouncedSearch || undefined,
         environment: environment === 'all' ? undefined : environment,
       }),
     enabled: Boolean(jobId),
     placeholderData: keepPreviousData,
     staleTime: 10_000,
-    refetchInterval: inFlight ? 5000 : false,
+    refetchInterval: inFlight ? 30_000 : false,
   })
 
-  const job = jobQuery.data
+  useEffect(() => {
+    if (inFlight) return
+    void queryClient.invalidateQueries({ queryKey: ['langfuse-import-traces', jobId] })
+  }, [inFlight, jobId, queryClient])
+
   const traces = (tracesQuery.data?.items || []) as LangfuseTraceListItem[]
   const total = tracesQuery.data?.total || 0
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const pageCount = Math.max(1, Math.ceil(total / pageSize))
   const environments = useMemo(() => {
     const values = new Set((tracesQuery.data?.environments || []) as string[])
     if (environment !== 'all') values.add(environment)
@@ -75,11 +110,22 @@ export default function LangfuseImportDetail() {
     if (page > pageCount) setPage(pageCount)
   }, [page, pageCount])
   const importTitle = job?.name || job?.discovery?.project?.name || 'Langfuse import'
+  const retrying =
+    Boolean(job?.last_error) &&
+    (job?.status === 'running' || job?.status === 'pending') &&
+    /retrying import/i.test(job?.last_error || '')
+  const canResume =
+    job?.status === 'paused' ||
+    job?.status === 'failed' ||
+    (job?.status === 'running' && job?.current_window_status === 'failed')
 
   const deleteTraceMutation = useMutation({
     mutationFn: (id: string) => apiClient.deleteLangfuseTrace(id),
     onSuccess: () => {
       showToast('Trace deleted')
+      if (pendingTrace?.id && pendingTrace.id === selectedTraceId) {
+        setSelectedTraceId(null)
+      }
       setPendingTrace(null)
       void queryClient.invalidateQueries({ queryKey: ['langfuse-import-traces', jobId] })
       void queryClient.invalidateQueries({ queryKey: ['langfuse-import', jobId] })
@@ -132,7 +178,7 @@ export default function LangfuseImportDetail() {
               Pause
             </Button>
           )}
-          {(job?.status === 'paused' || job?.status === 'failed') && (
+          {canResume && (
             <Button
               variant="primary"
               size="sm"
@@ -160,14 +206,20 @@ export default function LangfuseImportDetail() {
       <div className="rounded-lg bg-white p-6 shadow">
         <div className="min-w-0">
           <h1 className="truncate text-2xl font-bold text-gray-900">{importTitle}</h1>
-          <div className="mt-1 font-mono text-xs text-gray-500">{jobId}</div>
           <div className="mt-3 flex min-w-0 max-w-full flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-gray-600">
             {job?.status && <StatusBadge status={job.status} />}
             <AuditMetaChip label="Provider" value="Langfuse" />
             <AuditMetaChip label="Project" value={job?.discovery?.project?.name || job?.discovery?.project?.id} />
             <AuditMetaChip label="Dataset" value={job?.dataset} />
+            <AuditMetaChip
+              label="Range"
+              value={
+                job?.range_start && job?.range_end
+                  ? `${new Date(job.range_start).toLocaleDateString()} – ${new Date(job.range_end).toLocaleDateString()}`
+                  : undefined
+              }
+            />
             <AuditMetaChip label="Created" value={formatWhen(job?.created_at)} />
-            <AuditMetaChip label="Created by" value={job?.created_by_email} />
           </div>
         </div>
       </div>
@@ -179,24 +231,65 @@ export default function LangfuseImportDetail() {
         </div>
       ) : (
         <>
-          {inFlight && (
-            <div className="rounded-lg bg-white p-6 shadow">
-              <h3 className="mb-2.5 border-b border-slate-200 pb-2 text-sm font-semibold text-slate-900">
-                Trace import
-              </h3>
-              <CallImportProgressBar
-                total={job?.observations_total ?? 0}
-                completed={job?.observations_written ?? 0}
-                failed={0}
+          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+            {job?.status && (
+              <LangfuseStageTracker
+                embedded
+                status={job.status}
+                windowsCompleted={job.windows_completed}
+                windowsTotal={job.windows_total}
+                currentWindowStatus={job.current_window_status}
               />
-              <p className="mt-2 text-xs text-gray-600">
-                {job?.traces_written ?? 0} traces written
-                {job?.status === 'paused' ? ' · paused' : ''}
-              </p>
+            )}
+            <div className="mt-4 mb-2.5 flex items-center justify-between border-b border-slate-200 pb-2">
+              <h3 className="text-sm font-semibold text-slate-900">Observation import</h3>
+              <span className="text-sm font-semibold text-slate-900">{importPercent(job)}%</span>
             </div>
-          )}
+            <CallImportProgressBar
+              total={job?.observations_total ?? 0}
+              completed={job?.observations_written ?? 0}
+              failed={job?.status === 'failed' ? 1 : 0}
+            />
+            {job?.windows_total ? (
+              <p className="mt-2 text-xs text-gray-600">
+                {job.windows_completed ?? 0}/{job.windows_total} windows
+                {job.current_window_status ? ` · current window ${job.current_window_status}` : ''}
+                {job.status === 'paused' ? ' · paused' : ''}
+              </p>
+            ) : null}
+            <div className="mt-2.5 grid grid-cols-3 gap-2 text-center text-xs">
+              <div className="rounded-md border border-slate-100 bg-slate-50 p-2">
+                <div className="text-gray-500">Total</div>
+                <div className="font-semibold text-gray-900">{job?.observations_total ?? 0}</div>
+              </div>
+              <div className="rounded-md border border-green-100 bg-slate-50 p-2">
+                <div className="text-green-700">Written</div>
+                <div className="font-semibold text-green-800">{job?.observations_written ?? 0}</div>
+              </div>
+              <div className="rounded-md border border-slate-100 bg-slate-50 p-2">
+                <div className="text-gray-500">Traces</div>
+                <div className="font-semibold text-gray-900">{job?.traces_written ?? 0}</div>
+              </div>
+            </div>
+          </div>
+
           {job?.last_error && (
-            <p className="text-sm text-red-600">{job.last_error}</p>
+            <div
+              className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-sm ${
+                retrying
+                  ? 'border-amber-200 bg-amber-50 text-amber-900'
+                  : 'border-red-200 bg-red-50 text-red-800'
+              }`}
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+              <div className="min-w-0">
+                <div className="font-medium">{retrying ? 'Import is retrying' : 'Import needs attention'}</div>
+                <p className="mt-1">{job.last_error}</p>
+                {canResume && (
+                  <p className="mt-1 text-xs">Resume continues from the last copied window.</p>
+                )}
+              </div>
+            </div>
           )}
 
           <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow">
@@ -228,6 +321,21 @@ export default function LangfuseImportDetail() {
                     </option>
                   ))}
                 </select>
+                <select
+                  value={pageSize}
+                  onChange={(e) => {
+                    setPageSize(Number(e.target.value) as (typeof PAGE_SIZE_OPTIONS)[number])
+                    setPage(1)
+                  }}
+                  className="rounded-md border border-gray-300 px-3 py-1.5 text-sm"
+                  aria-label="Traces per page"
+                >
+                  {PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size} / page
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
             {tracesQuery.isLoading ? (
@@ -246,7 +354,7 @@ export default function LangfuseImportDetail() {
                   <table className="w-full table-fixed divide-y divide-gray-200">
                     <thead className="bg-gray-50">
                       <tr>
-                        <th className="w-[36%] px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                        <th className="w-[34%] px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
                           Trace
                         </th>
                         <th className="w-[16%] px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
@@ -255,10 +363,13 @@ export default function LangfuseImportDetail() {
                         <th className="w-[14%] px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
                           Duration
                         </th>
-                        <th className="w-[20%] px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                        <th className="w-[18%] px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
                           Started
                         </th>
-                        <th className="w-[14%] px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">
+                        <th className="w-[10%] px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                          Observations
+                        </th>
+                        <th className="w-[8%] px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">
                           Actions
                         </th>
                       </tr>
@@ -268,12 +379,11 @@ export default function LangfuseImportDetail() {
                         <tr
                           key={trace.id}
                           className="cursor-pointer hover:bg-gray-50"
-                          onClick={() => navigate(`/observability/calls/langfuse/${trace.id}`)}
+                          onClick={() => setSelectedTraceId(trace.id)}
                         >
                           <td className="px-4 py-4">
-                            <div className="truncate text-sm font-semibold text-gray-900">{trace.name || 'Untitled trace'}</div>
-                            <div className="mt-0.5 truncate font-mono text-xs text-primary-600">
-                              {trace.external_trace_id || trace.id}
+                            <div className="truncate text-sm font-semibold text-gray-900">
+                              {trace.name || 'Untitled trace'}
                             </div>
                           </td>
                           <td className="truncate px-4 py-4 text-sm text-gray-700">
@@ -285,28 +395,21 @@ export default function LangfuseImportDetail() {
                           <td className="truncate px-4 py-4 text-sm text-gray-500">
                             {formatWhen(trace.started_at)}
                           </td>
+                          <td className="truncate px-4 py-4 text-sm text-gray-700">
+                            {trace.span_count ?? 0}
+                          </td>
                           <td
                             className="px-4 py-4 text-right"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <div className="flex items-center justify-end gap-1">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                leftIcon={<Eye className="h-4 w-4" />}
-                                onClick={() => navigate(`/observability/calls/langfuse/${trace.id}`)}
-                              >
-                                View
-                              </Button>
-                              <button
-                                type="button"
-                                aria-label={`Delete ${trace.name || 'trace'}`}
-                                className="rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600"
-                                onClick={() => setPendingTrace(trace)}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            </div>
+                            <button
+                              type="button"
+                              aria-label={`Delete ${trace.name || 'trace'}`}
+                              className="rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600"
+                              onClick={() => setPendingTrace(trace)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -317,7 +420,7 @@ export default function LangfuseImportDetail() {
                   page={page}
                   pageCount={pageCount}
                   total={total}
-                  pageSize={PAGE_SIZE}
+                  pageSize={pageSize}
                   onPrev={() => setPage((current) => Math.max(1, current - 1))}
                   onNext={() => setPage((current) => Math.min(pageCount, current + 1))}
                 />
@@ -326,6 +429,12 @@ export default function LangfuseImportDetail() {
           </div>
         </>
       )}
+
+      <LangfuseTraceDrawer
+        open={Boolean(selectedTraceId)}
+        traceId={selectedTraceId}
+        onClose={() => setSelectedTraceId(null)}
+      />
 
       <ConfirmModal
         isOpen={Boolean(pendingTrace)}

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.models.database import Agent, CallRecording, CallRecordingSource
 from app.services.synthetic_traces.trace_service import (
+    count_traces,
     default_trace_list_since,
     enrich_trace_summaries,
     list_traces,
@@ -149,17 +150,14 @@ def _count_traces(
     status: Optional[str],
 ) -> int:
     since = default_trace_list_since()
-    _, total, _, _ = list_traces(
+    return count_traces(
         db,
         organization_id=organization_id,
         workspace_id=workspace_id,
-        skip=0,
-        limit=1,
         status=status,
         since=since,
         exclude_playground_websocket=True,
     )
-    return int(total or 0)
 
 
 def list_calls_hub_page(

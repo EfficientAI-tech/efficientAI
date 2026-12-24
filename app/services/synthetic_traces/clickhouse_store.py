@@ -327,7 +327,78 @@ _TRACE_COLUMNS = [
 
 def _select_trace_query(where_clause: str) -> str:
     cols = ", ".join(_TRACE_COLUMNS)
-    return f"SELECT {cols} FROM call_traces FINAL WHERE {where_clause} LIMIT 1"
+    return (
+        f"SELECT {cols} FROM call_traces FINAL WHERE {where_clause} "
+        f"ORDER BY updated_at DESC LIMIT 1"
+    )
+
+
+def _latest_trace_keys_sql(where_clause: str) -> str:
+    return (
+        f"SELECT trace_uuid, started_at FROM call_traces WHERE {where_clause} "
+        f"ORDER BY updated_at DESC LIMIT 1 BY trace_uuid"
+    )
+
+
+def _fetch_traces_by_ids(
+    client,
+    *,
+    where_clause: str,
+    params: Dict[str, Any],
+    trace_ids: List[UUID],
+) -> List[TraceRecord]:
+    if not trace_ids:
+        return []
+    cols = ", ".join(_TRACE_COLUMNS)
+    fetch_params = dict(params)
+    fetch_params["page_ids"] = trace_ids
+    result = client.query(
+        f"SELECT {cols} FROM call_traces "
+        f"WHERE ({where_clause}) AND trace_uuid IN {{page_ids:Array(UUID)}} "
+        f"ORDER BY updated_at DESC LIMIT 1 BY trace_uuid",
+        parameters=fetch_params,
+    )
+    by_id = {
+        trace.id: trace
+        for trace in (
+            _row_to_trace(row, list(result.column_names)) for row in result.result_rows
+        )
+    }
+    return [by_id[trace_id] for trace_id in trace_ids if trace_id in by_id]
+
+
+def count_traces(
+    *,
+    organization_id: UUID,
+    workspace_id: UUID,
+    status: Optional[str] = None,
+    since: Optional[datetime] = None,
+    exclude_playground_websocket: bool = False,
+    source: Optional[str] = None,
+    exclude_imported: bool = False,
+    import_job_id: Optional[str] = None,
+    search: Optional[str] = None,
+    environment: Optional[str] = None,
+    min_span_count: Optional[int] = None,
+) -> int:
+    where, params = _trace_list_filters(
+        organization_id=organization_id,
+        workspace_id=workspace_id,
+        status=status,
+        since=since,
+        exclude_playground_websocket=exclude_playground_websocket,
+        source=source,
+        exclude_imported=exclude_imported,
+        import_job_id=import_job_id,
+        search=search,
+        environment=environment,
+        min_span_count=min_span_count,
+    )
+    result = get_client().query(
+        f"SELECT uniqExact(trace_uuid) FROM call_traces WHERE {where}",
+        parameters=params,
+    )
+    return int(result.result_rows[0][0]) if result.result_rows else 0
 
 
 def upsert_trace_header(trace: TraceRecord) -> None:
@@ -496,14 +567,11 @@ def call_short_id_exists(call_short_id: str) -> bool:
     return bool(result.result_rows)
 
 
-def list_traces(
+def _trace_list_filters(
     *,
     organization_id: UUID,
     workspace_id: UUID,
-    skip: int = 0,
-    limit: int = 50,
     status: Optional[str] = None,
-    cursor: Optional[str] = None,
     since: Optional[datetime] = None,
     exclude_playground_websocket: bool = False,
     source: Optional[str] = None,
@@ -512,25 +580,19 @@ def list_traces(
     search: Optional[str] = None,
     environment: Optional[str] = None,
     min_span_count: Optional[int] = None,
-) -> tuple[List[TraceRecord], Optional[int], Optional[str], bool]:
-    client = get_client()
+) -> Tuple[str, Dict[str, Any]]:
     conditions = [
         "organization_id = {org_id:UUID}",
         "workspace_id = {ws_id:UUID}",
     ]
+    params: Dict[str, Any] = {"org_id": organization_id, "ws_id": workspace_id}
     if source:
         conditions.append("source = {source:String}")
-        params_source = source
-    else:
-        params_source = None
+        params["source"] = source
     if exclude_imported:
         conditions.append("(source = '' OR source = 'live' OR source IS NULL)")
     if import_job_id:
         conditions.append("import_job_id = {import_job_id:String}")
-    params: Dict[str, Any] = {"org_id": organization_id, "ws_id": workspace_id}
-    if params_source:
-        params["source"] = params_source
-    if import_job_id:
         params["import_job_id"] = import_job_id
     if since is not None:
         conditions.append("started_at >= {since:DateTime64(3)}")
@@ -559,40 +621,88 @@ def list_traces(
     if min_span_count is not None and int(min_span_count) > 0:
         conditions.append("span_count >= {min_span_count:UInt32}")
         params["min_span_count"] = int(min_span_count)
-    where = " AND ".join(conditions)
-    cols = ", ".join(_TRACE_COLUMNS)
+    return " AND ".join(conditions), params
+
+
+def list_traces(
+    *,
+    organization_id: UUID,
+    workspace_id: UUID,
+    skip: int = 0,
+    limit: int = 50,
+    status: Optional[str] = None,
+    cursor: Optional[str] = None,
+    since: Optional[datetime] = None,
+    exclude_playground_websocket: bool = False,
+    source: Optional[str] = None,
+    exclude_imported: bool = False,
+    import_job_id: Optional[str] = None,
+    search: Optional[str] = None,
+    environment: Optional[str] = None,
+    min_span_count: Optional[int] = None,
+) -> tuple[List[TraceRecord], Optional[int], Optional[str], bool]:
+    client = get_client()
+    where, params = _trace_list_filters(
+        organization_id=organization_id,
+        workspace_id=workspace_id,
+        status=status,
+        since=since,
+        exclude_playground_websocket=exclude_playground_websocket,
+        source=source,
+        exclude_imported=exclude_imported,
+        import_job_id=import_job_id,
+        search=search,
+        environment=environment,
+        min_span_count=min_span_count,
+    )
+    latest_keys = _latest_trace_keys_sql(where)
 
     if cursor:
         started_at, trace_id = _decode_trace_cursor(cursor)
         params["cursor_started"] = _dt_to_ch(started_at)
         params["cursor_id"] = trace_id
         cursor_where = (
-            f"{where} AND (started_at < {{cursor_started:DateTime64(3)}} "
-            f"OR (started_at = {{cursor_started:DateTime64(3)}} AND trace_uuid < {{cursor_id:UUID}}))"
+            f"started_at < {{cursor_started:DateTime64(3)}} "
+            f"OR (started_at = {{cursor_started:DateTime64(3)}} AND trace_uuid < {{cursor_id:UUID}})"
         )
-        query = (
-            f"SELECT {cols} FROM call_traces FINAL WHERE {cursor_where} "
-            f"ORDER BY started_at DESC, trace_uuid DESC LIMIT {limit + 1}"
+        result = client.query(
+            f"SELECT trace_uuid FROM ({latest_keys}) "
+            f"WHERE {cursor_where} "
+            f"ORDER BY started_at DESC, trace_uuid DESC LIMIT {limit + 1}",
+            parameters=params,
         )
-        result = client.query(query, parameters=params)
-        rows = [_row_to_trace(r, list(result.column_names)) for r in result.result_rows]
-        has_more = len(rows) > limit
+        page_ids = [UUID(str(row[0])) for row in result.result_rows]
+        has_more = len(page_ids) > limit
         if has_more:
-            rows = rows[:limit]
+            page_ids = page_ids[:limit]
+        rows = _fetch_traces_by_ids(
+            client, where_clause=where, params=params, trace_ids=page_ids
+        )
         next_cursor = _encode_trace_cursor(rows[-1]) if has_more and rows else None
         return rows, None, next_cursor, has_more
 
-    count_result = client.query(
-        f"SELECT count() FROM call_traces FINAL WHERE {where}",
+    total = count_traces(
+        organization_id=organization_id,
+        workspace_id=workspace_id,
+        status=status,
+        since=since,
+        exclude_playground_websocket=exclude_playground_websocket,
+        source=source,
+        exclude_imported=exclude_imported,
+        import_job_id=import_job_id,
+        search=search,
+        environment=environment,
+        min_span_count=min_span_count,
+    )
+    result = client.query(
+        f"SELECT trace_uuid FROM ({latest_keys}) "
+        f"ORDER BY started_at DESC, trace_uuid DESC LIMIT {limit} OFFSET {skip}",
         parameters=params,
     )
-    total = int(count_result.result_rows[0][0]) if count_result.result_rows else 0
-    query = (
-        f"SELECT {cols} FROM call_traces FINAL WHERE {where} "
-        f"ORDER BY started_at DESC LIMIT {limit} OFFSET {skip}"
+    page_ids = [UUID(str(row[0])) for row in result.result_rows]
+    rows = _fetch_traces_by_ids(
+        client, where_clause=where, params=params, trace_ids=page_ids
     )
-    result = client.query(query, parameters=params)
-    rows = [_row_to_trace(r, list(result.column_names)) for r in result.result_rows]
     return rows, total, None, False
 
 
@@ -717,13 +827,18 @@ def get_observations(
 def list_idle_open_traces(cutoff: datetime, limit: int = 200) -> List[TraceRecord]:
     result = get_client().query(
         f"""
-        SELECT {', '.join(_TRACE_COLUMNS)}
-        FROM call_traces FINAL
-        WHERE status = 'open'
-          AND (
-            (last_span_at IS NOT NULL AND last_span_at < {{cutoff:DateTime64(3)}})
-            OR (last_span_at IS NULL AND started_at < {{cutoff:DateTime64(3)}})
-          )
+        SELECT trace_uuid, organization_id, workspace_id, started_at, status, last_span_at
+        FROM (
+          SELECT trace_uuid, organization_id, workspace_id, started_at, status, last_span_at
+          FROM call_traces
+          WHERE status = 'open'
+            AND (
+              (last_span_at IS NOT NULL AND last_span_at < {{cutoff:DateTime64(3)}})
+              OR (last_span_at IS NULL AND started_at < {{cutoff:DateTime64(3)}})
+            )
+          ORDER BY updated_at DESC
+          LIMIT 1 BY trace_uuid
+        )
         ORDER BY last_span_at ASC
         LIMIT {limit}
         """,

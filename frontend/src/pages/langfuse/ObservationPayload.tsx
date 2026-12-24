@@ -99,28 +99,36 @@ export default function ObservationPayload({
   const messages = useMemo(() => extractChatMessages(parsed), [parsed])
   const raw = prettyValue(parsed)
 
-  if (value == null || value === '') return null
+  const missing = value == null || value === ''
 
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-4 shadow">
       <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            className="rounded-md px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-800"
-            onClick={() => setShowRaw((current) => !current)}
-          >
-            {showRaw ? 'Formatted' : 'Raw JSON'}
-          </button>
-          <CopyButton value={raw} />
-        </div>
+        {!missing && (
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              className="rounded-md px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+              onClick={() => setShowRaw((current) => !current)}
+            >
+              {showRaw ? 'Formatted' : 'Raw JSON'}
+            </button>
+            <CopyButton value={raw} />
+          </div>
+        )}
       </div>
       {truncated && (
-        <p className="mt-2 text-xs text-amber-700">This payload was truncated during import.</p>
+        <p className="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          This payload was truncated during import.
+        </p>
       )}
       <div className="mt-3 max-h-[28rem] overflow-auto">
-        {showRaw ? (
+        {missing ? (
+          <p className="rounded-md border border-dashed border-gray-200 bg-gray-50 px-3 py-6 text-center text-sm text-gray-500">
+            No {title.toLowerCase()} payload was stored for this observation.
+          </p>
+        ) : showRaw ? (
           <pre className="rounded bg-gray-50 p-3 text-xs text-gray-800">{raw}</pre>
         ) : messages ? (
           <div className="space-y-2">
