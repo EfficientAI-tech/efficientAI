@@ -10,7 +10,7 @@ dependencies = [
     # Cap below 0.137: FastAPI 0.137+ uses _IncludedRouter without .path, which
     # breaks prometheus-fastapi-instrumentator on every API request when
     # OBSERVABILITY_ENABLED is true. See prometheus-fastapi-instrumentator#370.
-    "fastapi>=0.104.0,<0.137",
+    "fastapi>=0.104.0,<0.169",
     "uvicorn[standard]>=0.24.0",
     "sqlalchemy>=2.0.0",
     "alembic>=1.12.0",
