@@ -1,10 +1,13 @@
-import EnterpriseFeatureNotice from '../EnterpriseFeatureNotice'
+import { useEffect } from 'react'
+import EnterpriseUpgrade from '../../../pages/enterprise/EnterpriseUpgrade'
+import { useLicenseStore } from '../../../store/licenseStore'
 
 export default function BlindTestForm() {
-  return (
-    <EnterpriseFeatureNotice
-      title="Blind tests are not included"
-      description="This open-source build does not serve voice playground blind tests. Blind tests are available in the EfficientAI enterprise edition."
-    />
-  )
+  const fetchLicense = useLicenseStore((state) => state.fetchLicense)
+
+  useEffect(() => {
+    void fetchLicense()
+  }, [fetchLicense])
+
+  return <EnterpriseUpgrade feature="voice_playground" />
 }

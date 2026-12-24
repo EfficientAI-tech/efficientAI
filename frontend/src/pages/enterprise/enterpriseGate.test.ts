@@ -48,10 +48,47 @@ describe('public license-needed screens', () => {
     expect(app).toContain('EnterpriseGate feature="alerts"')
   })
 
+  it('gates the voice playground route the same way as alerts', () => {
+    const app = readSrc('App.tsx')
+    const start = app.indexOf('path="voice-playground"')
+    expect(start).toBeGreaterThan(-1)
+    const block = app.slice(start, start + 280)
+    expect(block).toContain('EnterpriseGate feature="voice_playground"')
+    expect(block).not.toContain('VITE_IS_ENTERPRISE')
+  })
+
+  it('keeps the public blind-test form outside the authenticated gate', () => {
+    const app = readSrc('App.tsx')
+    expect(app).toContain('path="/blind-test/:token"')
+    expect(app).toContain('<Route path="/blind-test/:token" element={<BlindTestForm />} />')
+  })
+
   it('shows the alerts-style upgrade page for the public LLM gateway modal', () => {
     const modal = readSrc('_fallbacks/enterprise/llm_gateway/LlmGatewaySettingsModal.tsx')
     expect(modal).toContain('EnterpriseUpgrade')
     expect(modal).toContain('feature="llm_gateway"')
     expect(modal).not.toContain('LLM gateway is not included')
+  })
+
+  it('shows the alerts-style upgrade page for the public voice playground fallback', () => {
+    const playground = readSrc('_fallbacks/enterprise/voice_playground/VoicePlayground.tsx')
+    expect(playground).toContain('EnterpriseUpgrade')
+    expect(playground).toContain('feature="voice_playground"')
+    expect(playground).not.toContain('Voice playground is not included')
+  })
+
+  it('shows the alerts-style upgrade page for the public blind-test fallback', () => {
+    const blindTest = readSrc('_fallbacks/enterprise/voice_playground/BlindTestForm.tsx')
+    expect(blindTest).toContain('EnterpriseUpgrade')
+    expect(blindTest).toContain('feature="voice_playground"')
+    expect(blindTest).not.toContain('Blind tests are not included')
+  })
+
+  it('keeps upgrade titles available before the license catalog loads', () => {
+    const upgrade = readSrc('pages/enterprise/EnterpriseUpgrade.tsx')
+    expect(upgrade).toContain("voice_playground: 'Voice Playground'")
+    expect(upgrade).toContain("call_imports: 'Call Imports'")
+    expect(upgrade).toContain("llm_gateway: 'LLM Gateway'")
+    expect(upgrade).toContain("alerts: 'Alerting'")
   })
 })
