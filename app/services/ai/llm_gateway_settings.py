@@ -163,8 +163,8 @@ def assert_llm_gateway_entitlement(organization_id: UUID) -> None:
         detail={
             "error": "enterprise_license_required",
             "message": (
-                "LLM gateway routing requires a valid EfficientAI Enterprise license. "
-                "Set EFFICIENTAI_LICENSE in your environment to unlock it. "
+                "LLM gateway routing requires the private enterprise image and a "
+                "valid EfficientAI Enterprise license. "
                 "Contact sales@efficientai.com to get a license key."
             ),
         },
@@ -194,8 +194,8 @@ def assert_credential_routing_allowed(
                 "error": "enterprise_license_required",
                 "message": (
                     "Open source installs must use direct API key routing for "
-                    "integrations. Set EFFICIENTAI_LICENSE to unlock Bifrost / "
-                    "LiteLLM gateway routing."
+                    "integrations. Bifrost / LiteLLM gateway routing is served by "
+                    "the private enterprise image."
                 ),
             },
         )

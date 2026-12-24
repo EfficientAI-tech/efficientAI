@@ -293,7 +293,7 @@ def require_enterprise_feature(feature: str):
                     "feature": feature,
                     "message": (
                         f"'{feature}' is an EfficientAI Enterprise feature. "
-                        "Please set EFFICIENTAI_LICENSE in your environment to unlock it. "
+                        "This feature is served by the private enterprise image. "
                         "Contact sales@efficientai.com to get an enterprise license key."
                     ),
                 },
@@ -315,9 +315,9 @@ def require_enterprise_entitlement():
                 detail={
                     "error": "enterprise_license_required",
                     "message": (
-                        "This capability requires a valid EfficientAI Enterprise license. "
-                        "Set EFFICIENTAI_LICENSE in your environment with any enterprise "
-                        "feature enabled. Contact sales@efficientai.com for a license key."
+                        "This capability requires the private enterprise image and a "
+                        "valid EfficientAI Enterprise license. Contact "
+                        "sales@efficientai.com for a license key."
                     ),
                 },
             )

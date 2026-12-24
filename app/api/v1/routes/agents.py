@@ -75,7 +75,7 @@ def _ensure_hosted_agents_license(organization_id: UUID) -> None:
                 "feature": "hosted_agents",
                 "message": (
                     "'hosted_agents' is an EfficientAI Enterprise feature. "
-                    "Please set EFFICIENTAI_LICENSE in your environment to unlock it. "
+                    "This feature is served by the private enterprise image. "
                     "Contact sales@efficientai.com to get an enterprise license key."
                 ),
             },

@@ -4,41 +4,36 @@ Copyright (c) 2026 EfficientAI.tech
 
 ## Terms
 
-The code and content within the `enterprise/` directory of this repository
-is licensed under this Enterprise License Agreement. It is **not** covered
-by the MIT License that applies to the rest of the repository.
+Enterprise product capabilities ship in the private
+`EfficientAI-tech/efficientAI-enterprise` build. They are **not** unlocked by
+placing a JWT in a public EfficientAI checkout or public Docker image.
 
-Certain product capabilities in the main codebase are also gated behind a
-valid EfficientAI Enterprise license key (`EFFICIENTAI_LICENSE`). Without a
-valid key, those capabilities are unavailable or subject to open-source usage
-limits as documented at https://efficientai.cloud.
+The public image ignores `EFFICIENTAI_LICENSE`. Moved features are absent from
+that build. Open-source usage limits still apply.
 
 ### Permitted Use
 
-You may use enterprise-licensed code and enterprise-gated product features
-**only** if you hold a valid EfficientAI Enterprise license key issued by
-EfficientAI.cloud.
+You may run the private enterprise image **only** if you hold a valid
+EfficientAI Enterprise license key issued by EfficientAI.cloud.
 
 A valid license grants you the right to:
 
-- Deploy and run enterprise features in your own infrastructure
+- Deploy and run the private enterprise image in your own infrastructure
+- Use the enterprise features encoded in your license
 - Modify enterprise code for internal use within the scope of your license
-- Unlock enterprise product capabilities according to the features encoded
-  in your license JWT
 
 ### Restrictions
 
 Without a valid enterprise license, you may **not**:
 
-- Use, copy, modify, or distribute the enterprise-licensed code in
-  production environments beyond the open-source limits
-- Remove or circumvent the enterprise license validation mechanism
-  (`EFFICIENTAI_LICENSE` / `license.key` in config)
-- Sublicense, sell, or redistribute the enterprise-licensed code
+- Use, copy, modify, or distribute the private enterprise image or source
+- Circumvent license checks in the private edition
+- Sublicense, sell, or redistribute the private enterprise build
 
 ### License Keys
 
-Enterprise license keys are JWT tokens signed by EfficientAI. Set them via:
+Enterprise license keys are JWT tokens signed by EfficientAI. Set them on the
+**private** deployment via:
 
 - Environment variable: `EFFICIENTAI_LICENSE`
 - Config file: `license.key` in `config.yml`

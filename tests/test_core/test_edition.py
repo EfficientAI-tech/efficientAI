@@ -76,18 +76,15 @@ def test_has_enterprise_entitlement_reads_installed_edition():
     assert usage_module.has_enterprise_entitlement(uuid4()) is False
 
 
-def test_public_edition_keeps_jwt_entitlement_until_private_package_owns_verification(
-    monkeypatch,
-):
+def test_public_edition_ignores_jwt_entitlement(monkeypatch):
     monkeypatch.setattr(
         usage_module,
-        "get_license_info",
-        lambda: {"features": ["alerts"], "org_id": None},
+        "get_edition",
+        usage_module.get_edition,
     )
-    monkeypatch.setattr(usage_module, "get_enabled_features", lambda: ["alerts"])
 
-    assert usage_module.has_enterprise_entitlement() is True
-    assert usage_module.has_enterprise_entitlement(uuid4()) is True
+    assert usage_module.has_enterprise_entitlement() is False
+    assert usage_module.has_enterprise_entitlement(uuid4()) is False
 
 
 def test_unlicensed_quotas_still_return_oss_quota_exceeded(

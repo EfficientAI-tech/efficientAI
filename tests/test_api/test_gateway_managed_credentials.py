@@ -337,6 +337,9 @@ def test_enterprise_edition_still_accepts_keyless_gateway_credentials(
     class _EnterpriseEdition(Edition):
         enterprise = True
 
+        def has_entitlement(self, organization_id=None) -> bool:
+            return True
+
     install_edition(_EnterpriseEdition())
     try:
         response = authenticated_client.post(

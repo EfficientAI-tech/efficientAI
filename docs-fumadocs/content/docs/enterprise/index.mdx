@@ -16,10 +16,10 @@ Enterprise is for teams running voice agent evaluation in production who need mu
 EfficientAI open source is released under the **Business Source License (BSL)**:
 
 - Core evaluation workflows remain free to self-host under BSL.
-- Production-scale capabilities require an **Enterprise license key** (JWT).
+- Production-scale capabilities ship in the **private enterprise image**.
 - After the change date in the repository `LICENSE` file, covered code converts to Apache 2.0.
 
-Enterprise contracts unlock gated product features for your organization. When `org_id` is omitted in the license payload, the same features apply deployment-wide (typical for self-hosted installs).
+A public checkout ignores `EFFICIENTAI_LICENSE`. Enterprise contracts apply to the private enterprise deployment. When `org_id` is omitted in the license payload, the same features apply deployment-wide (typical for self-hosted installs).
 
 ## Open source vs Enterprise
 
@@ -47,7 +47,7 @@ The comparison table above is the source of truth. In short, open source include
 
 ## Set up a license
 
-Provide the Enterprise license key in environment variables or config:
+Run the private enterprise image, then provide the Enterprise license key in environment variables or config:
 
 ```bash title=".env"
 EFFICIENTAI_LICENSE=eyJhbGciOi...
@@ -58,7 +58,7 @@ license:
   key: "eyJhbGciOi..."
 ```
 
-Restart the EfficientAI backend after updating the license. A running process honors license expiry without a restart. Replacing the key still needs a restart.
+Restart the private enterprise backend after updating the license. A public EfficientAI image ignores this key.
 
 **Scope**
 

@@ -10,6 +10,7 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --legacy-peer-deps
 
 COPY frontend/ ./
+RUN rm -rf src/enterprise
 RUN npm run build
 
 # ============================================================

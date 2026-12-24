@@ -1334,11 +1334,8 @@ export default function Usage({
 
       {showOssUsageNotice ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Showing the last {maxHistoryDays} days of usage history. Set{' '}
-          <code className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-mono">
-            EFFICIENTAI_LICENSE
-          </code>{' '}
-          on your server with any enterprise feature to unlock extended history.
+          Showing the last {maxHistoryDays} days of usage history. Extended
+          history is served by the private enterprise image.
         </div>
       ) : null}
 

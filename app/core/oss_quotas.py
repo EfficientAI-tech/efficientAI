@@ -199,8 +199,8 @@ def enforce_oss_quota(
                 "current": current,
                 "message": (
                     f"{_RESOURCE_MESSAGES[resource]} "
-                    "Set EFFICIENTAI_LICENSE to unlock unlimited capacity. "
-                    "Contact sales@efficientai.com for an enterprise license key."
+                    "Run the private enterprise image with a valid license to lift "
+                    "this limit. Contact sales@efficientai.com for an enterprise license key."
                 ),
             },
         )

@@ -22,13 +22,13 @@ export default function EnterpriseUpgrade({ feature }: { feature?: string }) {
 
         <p className="text-gray-600 mb-8 leading-relaxed">
           {feature
-            ? 'This feature is available with an EfficientAI Enterprise license.'
-            : 'Extended usage history and pricing tools require a valid EfficientAI Enterprise license with any enabled feature.'}
+            ? 'This feature is not included in the public EfficientAI build. It is served by the private enterprise image.'
+            : 'Extended usage history and pricing tools are not included in the public EfficientAI build. They are served by the private enterprise image.'}
         </p>
 
         <div className="bg-gray-50 border border-gray-200 rounded-xl p-6 mb-8 text-left">
           <h3 className="text-sm font-semibold text-gray-900 mb-3">
-            To unlock this feature:
+            To use this feature:
           </h3>
           <ol className="space-y-2 text-sm text-gray-600">
             <li className="flex items-start gap-2">
@@ -37,11 +37,12 @@ export default function EnterpriseUpgrade({ feature }: { feature?: string }) {
             </li>
             <li className="flex items-start gap-2">
               <span className="flex-shrink-0 font-semibold text-gray-900">2.</span>
-              Set the <code className="bg-gray-200 px-1.5 py-0.5 rounded text-xs font-mono">EFFICIENTAI_LICENSE</code> environment variable on your server
+              Run the private enterprise image and set{' '}
+              <code className="bg-gray-200 px-1.5 py-0.5 rounded text-xs font-mono">EFFICIENTAI_LICENSE</code> on that deployment
             </li>
             <li className="flex items-start gap-2">
               <span className="flex-shrink-0 font-semibold text-gray-900">3.</span>
-              Restart the EfficientAI backend to activate
+              Restart the private enterprise backend to activate
             </li>
           </ol>
         </div>

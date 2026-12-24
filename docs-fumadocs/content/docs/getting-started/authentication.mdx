@@ -224,10 +224,11 @@ For companies that already run Okta, Entra ID, Google Workspace, Cognito,
 Auth0, or any other OIDC-compliant identity provider. Humans sign in via
 SSO; machines keep using API keys.
 
-### 1. Drop in a license
+### 1. Run the private enterprise image and drop in a license
 
-Request an enterprise license from the EfficientAI team (the JWT must
-include the `oidc_sso` feature). Add it to `.env`:
+OIDC SSO is served by the private enterprise image. Request an enterprise
+license from the EfficientAI team (the JWT must include the `oidc_sso`
+feature). Add it to `.env` on that deployment:
 
 ```bash title=".env"
 EFFICIENTAI_LICENSE=eyJhbGciOi...
@@ -424,9 +425,9 @@ audit-friendly out of the box.
 ## Troubleshooting
 
 **"No authentication providers are enabled on this deployment."**
-Your `auth.providers` list is empty or only names providers the current
-license can't unlock. Include at least `api_key` and `local_password`, and
-verify `EFFICIENTAI_LICENSE` grants the features you reference.
+Your `auth.providers` list is empty or only names providers this build
+can't serve. Include at least `api_key` and `local_password`. OIDC SSO
+requires the private enterprise image and a license with `oidc_sso`.
 
 **SSO tab is missing on the login screen even though `external_oidc` is in
 `providers`.**

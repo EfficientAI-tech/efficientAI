@@ -237,6 +237,8 @@ def _is_license_behavior_test_module(module_name: str) -> bool:
         "test_oss_quotas_org_members",
         "test_usage_entitlement",
         "test_edition",
+        "test_public_enterprise_images",
+        "test_usage_retention",
     }
 
 _FAKE_DEPLOYMENT_LICENSE = {
@@ -259,12 +261,34 @@ def _deployment_enterprise_license_for_tests(monkeypatch, request):
         yield
         return
 
-    import app.core.license as license_module
+    from app.core.edition import Edition, install_edition, reset_edition
+    from app.core.license import AUTH_FEATURES, DEFAULT_ENTERPRISE_OFFERINGS, FEATURE_CATALOG
 
-    monkeypatch.setattr(license_module, "get_license_info", lambda: dict(_FAKE_DEPLOYMENT_LICENSE))
-    license_module.reset_license_cache()
+    enabled = set(_FAKE_DEPLOYMENT_LICENSE["features"]) | set(DEFAULT_ENTERPRISE_OFFERINGS)
+
+    class _PytestEnterpriseEdition(Edition):
+        # Entitled like the old fake license, but still a public process so
+        # public-build checks that key off edition.enterprise stay in force.
+        enterprise = False
+
+        def has_entitlement(self, organization_id=None) -> bool:
+            return True
+
+        def is_feature_enabled(self, feature: str, organization_id=None) -> bool:
+            return feature in enabled or feature in DEFAULT_ENTERPRISE_OFFERINGS
+
+        def has_auth_feature(self, feature: str) -> bool:
+            return feature in AUTH_FEATURES and feature in enabled
+
+        def license_payload(self) -> dict:
+            return dict(_FAKE_DEPLOYMENT_LICENSE)
+
+        def _enabled_features(self) -> list[str]:
+            return [feature for feature in FEATURE_CATALOG if feature in enabled]
+
+    install_edition(_PytestEnterpriseEdition())
     yield
-    license_module.reset_license_cache()
+    reset_edition()
 
 
 @pytest.fixture
