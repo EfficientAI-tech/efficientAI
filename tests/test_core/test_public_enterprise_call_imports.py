@@ -71,6 +71,31 @@ def test_public_frontend_uses_call_import_fallbacks():
     assert 'feature="call_imports"' in app_source
 
 
+def test_public_workers_still_export_usage_recompute_task():
+    tasks_init = (REPO_ROOT / "app" / "workers" / "tasks" / "__init__.py").read_text(
+        encoding="utf-8"
+    )
+    assert (
+        "recompute_usage_costs_task = recompute_usage_costs.recompute_usage_costs_task"
+        in tasks_init
+    )
+    assert "flush_usage_counters_task = flush_usage_counters.flush_usage_counters_task" in tasks_init
+    assert (
+        "prune_oss_usage_history_task = prune_oss_usage_history.prune_oss_usage_history_task"
+        in tasks_init
+    )
+    assert "dispatch_cron_jobs_task = dispatch_cron_jobs.dispatch_cron_jobs_task" in tasks_init
+    assert "refresh_fx_rates_task = refresh_fx_rates.refresh_fx_rates_task" in tasks_init
+    assert (
+        "run_cron_evaluator_job_task = run_cron_evaluator_job.run_cron_evaluator_job_task"
+        in tasks_init
+    )
+    assert (
+        "ingest_knowledge_document_task = ingest_knowledge_document.ingest_knowledge_document_task"
+        in tasks_init
+    )
+
+
 def test_public_oss_helpers_remain_importable():
     from app.core.auth.user_emails import emails_for_user_ids
     from app.services.metrics.prompt_groups import build_metric_prompt_groups
