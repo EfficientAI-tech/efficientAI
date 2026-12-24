@@ -27,7 +27,7 @@
     "fumadocs-core": "16.15.9",
     "fumadocs-mdx": "15.0.4",
     "fumadocs-openapi": "^11.4.2",
-    "fumadocs-ui": "16.15.9",
+    "fumadocs-ui": "17.0.3",
     "lucide-react": "^1.14.0",
     "mermaid": "^13.0.0",
     "next": "16.5.3",
