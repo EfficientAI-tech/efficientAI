@@ -43,7 +43,7 @@ jobs:
 
       - name: Extract metadata for API image
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.API_IMAGE_NAME }}
           tags: |
@@ -89,7 +89,7 @@ jobs:
 
       - name: Extract metadata for Worker image
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.WORKER_IMAGE_NAME }}
           tags: |
@@ -137,7 +137,7 @@ jobs:
 
       - name: Extract metadata for Harbor worker image
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           # Same GHCR package as worker; tags end with -harbor (matches compose + release-and-publish).
           images: ${{ env.REGISTRY }}/${{ env.WORKER_IMAGE_NAME }}
