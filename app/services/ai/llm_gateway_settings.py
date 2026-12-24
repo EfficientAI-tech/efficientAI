@@ -144,11 +144,18 @@ def get_org_settings(organization_id: UUID, db: Session) -> Dict[str, Any]:
     }
 
 
+def enterprise_llm_gateway_installed() -> bool:
+    """True when the private enterprise edition is serving gateway routing."""
+    from app.core.edition import get_edition
+
+    return bool(getattr(get_edition(), "enterprise", False))
+
+
 def assert_llm_gateway_entitlement(organization_id: UUID) -> None:
     """Raise 403 when LLM gateway enablement requires a valid enterprise license."""
     from app.core.license import has_valid_license
 
-    if has_valid_license(organization_id):
+    if enterprise_llm_gateway_installed() and has_valid_license(organization_id):
         return
 
     raise HTTPException(
@@ -168,10 +175,11 @@ def assert_credential_routing_allowed(
     organization_id: UUID,
     routing_mode: Any,
 ) -> None:
-    """OSS installs may only use direct API key routing on integrations."""
+    """Public builds reject gateway routing; OSS installs may only use direct keys."""
     from app.core.license import has_valid_license
 
-    if has_valid_license(organization_id):
+    licensed = has_valid_license(organization_id)
+    if enterprise_llm_gateway_installed() and licensed:
         return
 
     mode = (
@@ -179,7 +187,7 @@ def assert_credential_routing_allowed(
         if hasattr(routing_mode, "value")
         else str(routing_mode or "inherit")
     )
-    if mode != "direct":
+    if mode == "gateway" or (not licensed and mode != "direct"):
         raise HTTPException(
             status_code=403,
             detail={

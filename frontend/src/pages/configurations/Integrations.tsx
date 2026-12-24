@@ -95,7 +95,9 @@ export default function Integrations() {
   const queryClient = useQueryClient()
   const isAdmin = useIsAdmin()
   const { showToast, ToastContainer } = useToast()
-  const gatewayRoutingAllowed = useLicenseStore((s) => s.gatewayRoutingAllowed)
+  const gatewayRoutingAllowed =
+    useLicenseStore((s) => s.gatewayRoutingAllowed) &&
+    Boolean(import.meta.env.VITE_IS_ENTERPRISE)
   const licenseLoaded = useLicenseStore((s) => s.isLoaded)
   const defaultCredentialRouting = (): CredentialRoutingMode =>
     gatewayRoutingAllowed ? 'inherit' : 'direct'
@@ -1303,9 +1305,8 @@ export default function Integrations() {
                   )}
                   {!gatewayRoutingAllowed && licenseLoaded && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                      Gateway routing is locked on open source installs. Set{' '}
-                      <code className="font-mono text-xs bg-amber-100 px-1 rounded">EFFICIENTAI_LICENSE</code>{' '}
-                      in config or your environment, then restart the API server.
+                      Gateway routing is available in the enterprise edition. Public
+                      installs must store a provider API key and use direct routing.
                     </div>
                   )}
                   {gatewayRoutingAllowed && (

@@ -1,4 +1,4 @@
-"""Public API no longer accepts LLM gateway credential routing."""
+"""Public builds reject gateway-managed credentials that cannot run."""
 
 import pytest
 from uuid import UUID
@@ -28,7 +28,7 @@ def _reset_gateway_settings():
     ) = original
 
 
-def test_create_aiprovider_gateway_routing_reports_direct_on_public_stub(authenticated_client):
+def test_create_aiprovider_gateway_routing_rejected_on_public_build(authenticated_client):
     response = authenticated_client.post(
         "/api/v1/aiproviders",
         json={
@@ -40,8 +40,68 @@ def test_create_aiprovider_gateway_routing_reports_direct_on_public_stub(authent
             "gateway_base_url": "http://localhost:8080",
         },
     )
+    assert response.status_code == 403
+    assert response.json()["detail"]["error"] == "enterprise_license_required"
+
+
+def test_create_aiprovider_keyless_gateway_rejected_even_with_license(authenticated_client):
+    response = authenticated_client.post(
+        "/api/v1/aiproviders",
+        json={
+            "provider": "openai",
+            "name": "Keyless gateway",
+            "routing_mode": "gateway",
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"]["error"] == "enterprise_license_required"
+
+
+def test_create_aiprovider_keyless_inherit_rejected_on_public_build(authenticated_client):
+    _set_platform_gateway_passthrough(False)
+
+    response = authenticated_client.post(
+        "/api/v1/aiproviders",
+        json={"provider": "openai", "routing_mode": "inherit"},
+    )
+    assert response.status_code == 400
+    assert "api_key" in response.json()["detail"]
+
+
+def test_create_aiprovider_inherit_with_key_allowed_on_public_build(authenticated_client):
+    response = authenticated_client.post(
+        "/api/v1/aiproviders",
+        json={
+            "provider": "openai",
+            "api_key": "sk-public-inherit",
+            "routing_mode": "inherit",
+        },
+    )
     assert response.status_code == 201
-    assert response.json()["effective_routing"] == "direct"
+    body = response.json()
+    assert body["gateway_managed"] is False
+    assert body["effective_routing"] == "direct"
+
+
+def test_license_info_hides_gateway_routing_on_public_build(authenticated_client):
+    response = authenticated_client.get("/api/v1/settings/license-info")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["is_enterprise"] is True
+    assert body["gateway_routing_allowed"] is False
+
+
+def test_create_integration_gateway_routing_rejected_on_public_build(authenticated_client):
+    response = authenticated_client.post(
+        "/api/v1/integrations",
+        json={
+            "platform": "retell",
+            "api_key": "secret-key",
+            "routing_mode": "gateway",
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"]["error"] == "enterprise_license_required"
 
 
 def test_create_aiprovider_direct_requires_api_key(authenticated_client):
@@ -69,6 +129,30 @@ def test_create_aiprovider_without_key_rejected_when_passthrough_enabled(
 def test_llm_gateway_settings_absent_from_public_api(authenticated_client):
     response = authenticated_client.get("/api/v1/organizations/llm-gateway")
     assert response.status_code == 404
+
+
+def test_enterprise_edition_still_accepts_keyless_gateway_credentials(
+    authenticated_client,
+):
+    from app.core.edition import Edition, install_edition, reset_edition
+
+    class _EnterpriseEdition(Edition):
+        enterprise = True
+
+    install_edition(_EnterpriseEdition())
+    try:
+        response = authenticated_client.post(
+            "/api/v1/aiproviders",
+            json={
+                "provider": "openai",
+                "name": "Enterprise gateway",
+                "routing_mode": "gateway",
+            },
+        )
+        assert response.status_code == 201
+        assert response.json()["gateway_managed"] is True
+    finally:
+        reset_edition()
 
 
 def test_list_aiproviders_gateway_without_base_url_returns_200(

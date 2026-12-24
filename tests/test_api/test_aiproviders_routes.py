@@ -80,7 +80,5 @@ def test_create_and_update_aiprovider_gateway_type(authenticated_client):
             "gateway_base_url": "http://proxy.example.com:4000/",
         },
     )
-    assert response.status_code == 201
-    data = response.json()
-    assert data["gateway_type"] == "litellm_proxy"
-    assert data["effective_routing"] == "direct"
+    assert response.status_code == 403
+    assert response.json()["detail"]["error"] == "enterprise_license_required"
