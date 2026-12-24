@@ -28,6 +28,40 @@ def _reset_gateway_settings():
     ) = original
 
 
+def test_licensed_public_custom_direct_credential_is_accepted(authenticated_client):
+    response = authenticated_client.post(
+        "/api/v1/aiproviders",
+        json={
+            "provider": "custom",
+            "name": "Self-hosted OpenAI compatible",
+            "api_key": "sk-custom-direct",
+            "routing_mode": "direct",
+            "endpoint_url": "https://llm.example.com/v1",
+        },
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["provider"] == "custom"
+    assert body["routing_mode"] == "direct"
+    assert body["endpoint_url"] == "https://llm.example.com/v1"
+    assert body["gateway_managed"] is False
+    assert body["effective_routing"] == "direct"
+
+
+def test_licensed_public_custom_direct_requires_endpoint_url(authenticated_client):
+    response = authenticated_client.post(
+        "/api/v1/aiproviders",
+        json={
+            "provider": "custom",
+            "name": "Missing endpoint",
+            "api_key": "sk-custom-direct",
+            "routing_mode": "direct",
+        },
+    )
+    assert response.status_code == 400
+    assert "endpoint_url" in response.json()["detail"]
+
+
 def test_create_aiprovider_gateway_routing_rejected_on_public_build(authenticated_client):
     response = authenticated_client.post(
         "/api/v1/aiproviders",

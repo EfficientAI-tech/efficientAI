@@ -281,9 +281,7 @@ async def create_aiprovider(
     from app.core.license import has_valid_license
     from app.core.edition import get_edition
 
-    if str(provider_value).lower() == "custom" and (
-        not get_edition().enterprise or not has_valid_license(organization_id)
-    ):
+    if str(provider_value).lower() == "custom" and not has_valid_license(organization_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
@@ -314,6 +312,16 @@ async def create_aiprovider(
         gateway_auth_secret=aiprovider.gateway_auth_secret,
         gateway_extra_headers=aiprovider.gateway_extra_headers,
     )
+
+    if (
+        str(provider_value).lower() == "custom"
+        and not get_edition().enterprise
+        and not (aiprovider.endpoint_url or "").strip()
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="endpoint_url is required for custom providers on public builds.",
+        )
 
     existing_default = db.query(AIProvider).filter(
         AIProvider.organization_id == organization_id,

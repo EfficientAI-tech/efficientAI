@@ -98,6 +98,7 @@ export default function Integrations() {
   const gatewayRoutingAllowed =
     useLicenseStore((s) => s.gatewayRoutingAllowed) &&
     Boolean(import.meta.env.VITE_IS_ENTERPRISE)
+  const customProviderAllowed = useLicenseStore((s) => s.isEnterprise)
   const licenseLoaded = useLicenseStore((s) => s.isLoaded)
   const defaultCredentialRouting = (): CredentialRoutingMode =>
     gatewayRoutingAllowed ? 'inherit' : 'direct'
@@ -254,6 +255,7 @@ export default function Integrations() {
   const aiProviderRequiresApiKey = isCustomAIProvider
     ? !gatewayRoutingAllowed || credentialRoutingMode === 'direct'
     : !isEditMode
+  const showCustomDirectEndpoint = isCustomAIProvider && !gatewayRoutingAllowed
 
   const isElevenLabsVoicePlatform =
     integrationType === 'voice_platform' &&
@@ -275,12 +277,12 @@ export default function Integrations() {
 
   useEffect(() => {
     if (
-      !gatewayRoutingAllowed &&
+      !customProviderAllowed &&
       selectedProvider === ModelProvider.CUSTOM
     ) {
       setSelectedProvider(null)
     }
-  }, [gatewayRoutingAllowed, selectedProvider])
+  }, [customProviderAllowed, selectedProvider])
 
   // Pick the visible config: default-row preferred, then any row, scoped to
   // the dropdown filter at the top of the section.
@@ -545,6 +547,10 @@ export default function Integrations() {
           showToast('Please enter your Azure OpenAI endpoint URL', 'error')
           return
         }
+        if (!isEditMode && showCustomDirectEndpoint && !azureEndpointUrl.trim()) {
+          showToast('Please enter the custom OpenAI-compatible endpoint URL', 'error')
+          return
+        }
         if (!isCustomAIProvider) {
           setAiProviderWizardStep(2)
           return
@@ -616,12 +622,19 @@ export default function Integrations() {
           showToast('Please enter your Azure OpenAI endpoint URL', 'error')
           return
         }
+        if (showCustomDirectEndpoint && !azureEndpointUrl.trim()) {
+          showToast('Please enter the custom OpenAI-compatible endpoint URL', 'error')
+          return
+        }
         createAIProviderMutation.mutate({
           provider: selectedProvider,
           api_key: apiKey.trim() || undefined,
           name: name || null,
           routing_mode: effectiveCredentialRoutingMode,
-          endpoint_url: selectedProvider === ModelProvider.AZURE ? azureEndpointUrl.trim() : undefined,
+          endpoint_url:
+            selectedProvider === ModelProvider.AZURE || showCustomDirectEndpoint
+              ? azureEndpointUrl.trim()
+              : undefined,
           ...(gatewayRoutingAllowed
             ? {
                 gateway_model: gatewayModel.trim() || undefined,
@@ -717,9 +730,9 @@ export default function Integrations() {
     () =>
       AI_INTEGRATION_PROVIDERS.filter(
         (provider) =>
-          gatewayRoutingAllowed || provider !== ModelProvider.CUSTOM,
+          customProviderAllowed || provider !== ModelProvider.CUSTOM,
       ),
-    [gatewayRoutingAllowed],
+    [customProviderAllowed],
   )
   const aiIntegrationProviders = (aiproviders as AIProvider[]).filter((p) =>
     AI_INTEGRATION_PROVIDERS.includes(p.provider as ModelProvider)
@@ -1113,7 +1126,11 @@ export default function Integrations() {
                     {aiProviderWizardStep === 1 ? 'Credentials' : 'Enabled models'}
                   </p>
                 ) : isCustomAIProvider ? (
-                  <p className="mt-0.5 text-xs text-gray-500">Custom gateway model integration</p>
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    {gatewayRoutingAllowed
+                      ? 'Custom gateway model integration'
+                      : 'Custom OpenAI-compatible endpoint'}
+                  </p>
                 ) : null}
               </div>
               <button onClick={resetForm} className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
@@ -1300,6 +1317,24 @@ export default function Integrations() {
                       />
                       <p className="mt-1 text-xs text-gray-500">
                         Your Azure OpenAI resource root URL. You can also paste a full v1 URL — we normalize it automatically.
+                      </p>
+                    </div>
+                  )}
+                  {showCustomDirectEndpoint && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Endpoint URL *
+                      </label>
+                      <input
+                        type="url"
+                        required={!isEditMode}
+                        value={azureEndpointUrl}
+                        onChange={(e) => setAzureEndpointUrl(e.target.value)}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                        placeholder="https://llm.example.com/v1"
+                      />
+                      <p className="mt-1 text-xs text-gray-500">
+                        OpenAI-compatible base URL used for direct calls from this public install.
                       </p>
                     </div>
                   )}
