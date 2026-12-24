@@ -1050,8 +1050,10 @@ def list_traces(
     )
     if exclude_playground_websocket:
         query = query.filter(
-            SyntheticCallTrace.evaluator_result_id.is_(None),
-            SyntheticCallTrace.transport != "websocket",
+            or_(
+                SyntheticCallTrace.transport != "websocket",
+                SyntheticCallTrace.evaluator_result_id.isnot(None),
+            )
         )
     if since is not None:
         query = query.filter(SyntheticCallTrace.started_at >= since)

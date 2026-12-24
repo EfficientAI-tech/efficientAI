@@ -324,6 +324,9 @@ _TRACE_COLUMNS = [
     "updated_at",
 ]
 
+# List pages only need header fields. `turns` stays on the detail read.
+_TRACE_LIST_COLUMNS = [col for col in _TRACE_COLUMNS if col != "turns"]
+
 
 def _select_trace_query(where_clause: str) -> str:
     cols = ", ".join(_TRACE_COLUMNS)
@@ -340,21 +343,26 @@ def _latest_trace_keys_sql(where_clause: str) -> str:
     )
 
 
-def _fetch_traces_by_ids(
+def _fetch_traces_by_keys(
     client,
     *,
     where_clause: str,
     params: Dict[str, Any],
-    trace_ids: List[UUID],
+    keys: List[Tuple[UUID, Any]],
 ) -> List[TraceRecord]:
-    if not trace_ids:
+    if not keys:
         return []
-    cols = ", ".join(_TRACE_COLUMNS)
+    cols = ", ".join(_TRACE_LIST_COLUMNS)
     fetch_params = dict(params)
-    fetch_params["page_ids"] = trace_ids
+    fetch_params["page_ids"] = [trace_id for trace_id, _started in keys]
+    fetch_params["page_started"] = [
+        _dt_to_ch(_ch_to_dt(started) or started) for _trace_id, started in keys
+    ]
     result = client.query(
         f"SELECT {cols} FROM call_traces "
-        f"WHERE ({where_clause}) AND trace_uuid IN {{page_ids:Array(UUID)}} "
+        f"WHERE ({where_clause}) "
+        f"AND trace_uuid IN {{page_ids:Array(UUID)}} "
+        f"AND started_at IN {{page_started:Array(DateTime64(3))}} "
         f"ORDER BY updated_at DESC LIMIT 1 BY trace_uuid",
         parameters=fetch_params,
     )
@@ -364,7 +372,7 @@ def _fetch_traces_by_ids(
             _row_to_trace(row, list(result.column_names)) for row in result.result_rows
         )
     }
-    return [by_id[trace_id] for trace_id in trace_ids if trace_id in by_id]
+    return [by_id[trace_id] for trace_id, _started in keys if trace_id in by_id]
 
 
 def count_traces(
@@ -604,8 +612,7 @@ def _trace_list_filters(
             conditions.append("status = {status:String}")
             params["status"] = status
     if exclude_playground_websocket:
-        conditions.append("evaluator_result_id IS NULL")
-        conditions.append("transport != 'websocket'")
+        conditions.append("(transport != 'websocket' OR evaluator_result_id IS NOT NULL)")
     if search and search.strip():
         conditions.append(
             "("
@@ -666,17 +673,17 @@ def list_traces(
             f"OR (started_at = {{cursor_started:DateTime64(3)}} AND trace_uuid < {{cursor_id:UUID}})"
         )
         result = client.query(
-            f"SELECT trace_uuid FROM ({latest_keys}) "
+            f"SELECT trace_uuid, started_at FROM ({latest_keys}) "
             f"WHERE {cursor_where} "
             f"ORDER BY started_at DESC, trace_uuid DESC LIMIT {limit + 1}",
             parameters=params,
         )
-        page_ids = [UUID(str(row[0])) for row in result.result_rows]
-        has_more = len(page_ids) > limit
+        page_keys = [(UUID(str(row[0])), row[1]) for row in result.result_rows]
+        has_more = len(page_keys) > limit
         if has_more:
-            page_ids = page_ids[:limit]
-        rows = _fetch_traces_by_ids(
-            client, where_clause=where, params=params, trace_ids=page_ids
+            page_keys = page_keys[:limit]
+        rows = _fetch_traces_by_keys(
+            client, where_clause=where, params=params, keys=page_keys
         )
         next_cursor = _encode_trace_cursor(rows[-1]) if has_more and rows else None
         return rows, None, next_cursor, has_more
@@ -695,13 +702,13 @@ def list_traces(
         min_span_count=min_span_count,
     )
     result = client.query(
-        f"SELECT trace_uuid FROM ({latest_keys}) "
+        f"SELECT trace_uuid, started_at FROM ({latest_keys}) "
         f"ORDER BY started_at DESC, trace_uuid DESC LIMIT {limit} OFFSET {skip}",
         parameters=params,
     )
-    page_ids = [UUID(str(row[0])) for row in result.result_rows]
-    rows = _fetch_traces_by_ids(
-        client, where_clause=where, params=params, trace_ids=page_ids
+    page_keys = [(UUID(str(row[0])), row[1]) for row in result.result_rows]
+    rows = _fetch_traces_by_keys(
+        client, where_clause=where, params=params, keys=page_keys
     )
     return rows, total, None, False
 
