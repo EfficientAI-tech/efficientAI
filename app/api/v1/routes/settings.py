@@ -95,10 +95,11 @@ def license_info(
     quota_usage = get_quota_usage(db, organization_id)
 
     licensed = has_valid_license(organization_id)
+    from app.core.edition import get_edition
 
     return {
         "is_enterprise": licensed,
-        "gateway_routing_allowed": licensed,
+        "gateway_routing_allowed": licensed and get_edition().enterprise,
         "enabled_features": enabled_for_org,
         "all_enterprise_features": ENTERPRISE_FEATURES,
         "feature_catalog": get_feature_catalog(),

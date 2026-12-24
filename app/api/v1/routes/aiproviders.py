@@ -113,9 +113,10 @@ def _assert_gateway_fields_allowed(
     gateway_extra_headers: Optional[dict] = None,
 ) -> None:
     from app.core.license import has_valid_license
+    from app.core.edition import get_edition
     from app.services.ai.llm_gateway_settings import assert_llm_gateway_entitlement
 
-    if has_valid_license(organization_id):
+    if get_edition().enterprise and has_valid_license(organization_id):
         return
 
     has_gateway_fields = any(
@@ -147,9 +148,10 @@ def _assert_gateway_update_allowed(
 ) -> None:
     """Reject new gateway configuration on OSS; allow clears and unrelated edits."""
     from app.core.license import has_valid_license
+    from app.core.edition import get_edition
     from app.services.ai.llm_gateway_settings import assert_llm_gateway_entitlement
 
-    if has_valid_license(organization_id):
+    if get_edition().enterprise and has_valid_license(organization_id):
         return
 
     def _enabling(field: str, value: Any) -> bool:
@@ -197,6 +199,7 @@ def _validate_routing_and_api_key(
     has_existing_key: bool = False,
     check_routing_entitlement: bool = True,
 ) -> None:
+    from app.core.edition import get_edition
     from app.services.ai.llm_gateway_settings import assert_credential_routing_allowed
 
     if check_routing_entitlement:
@@ -204,6 +207,15 @@ def _validate_routing_and_api_key(
 
     mode = routing_mode.value if hasattr(routing_mode, "value") else str(routing_mode)
     trimmed_key = (api_key or "").strip()
+
+    # Public builds always route direct, so every credential needs a real key.
+    if not get_edition().enterprise:
+        if not trimmed_key and not has_existing_key:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="api_key is required.",
+            )
+        return
 
     if mode == CredentialRoutingMode.GATEWAY.value:
         return
@@ -227,14 +239,84 @@ def _validate_routing_and_api_key(
             return
 
 
+def _normalized_enabled_models(enabled_models: Optional[List[str]]) -> List[str]:
+    return [model.strip() for model in (enabled_models or []) if str(model).strip()]
+
+
+def _is_public_custom_provider(provider_value: Any) -> bool:
+    from app.core.edition import get_edition
+
+    if get_edition().enterprise:
+        return False
+    return str(provider_value).lower() == "custom"
+
+
+def _assert_public_custom_direct_fields(
+    provider_value: Any,
+    *,
+    endpoint_url: Optional[str],
+    enabled_models: Optional[List[str]],
+) -> None:
+    """Public custom credentials need a direct endpoint and at least one model."""
+    if not _is_public_custom_provider(provider_value):
+        return
+    if not (endpoint_url or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="endpoint_url is required for custom providers on public builds.",
+        )
+    if not _normalized_enabled_models(enabled_models):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="enabled_models is required for custom providers on public builds.",
+        )
+
+
+def _assert_public_custom_update_fields(
+    provider_value: Any,
+    *,
+    update_data: dict,
+    stored_enabled_models: Optional[List[str]],
+) -> None:
+    """Keep public custom endpoints and model lists from being cleared.
+
+    Older custom credentials may lack enabled_models. Updates that leave those
+    fields unchanged, including rename, key rotation, and disable, must succeed.
+    """
+    if not _is_public_custom_provider(provider_value):
+        return
+    if "endpoint_url" in update_data and not (update_data["endpoint_url"] or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="endpoint_url is required for custom providers on public builds.",
+        )
+    if "enabled_models" not in update_data:
+        return
+    next_models = _normalized_enabled_models(update_data["enabled_models"])
+    stored_models = _normalized_enabled_models(stored_enabled_models)
+    if not next_models and stored_models:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="enabled_models is required for custom providers on public builds.",
+        )
+
+
 def _encrypt_provider_api_key(
     api_key: Optional[str],
     *,
     routing_mode: CredentialRoutingMode,
 ) -> str:
+    from app.core.edition import get_edition
+
     trimmed = (api_key or "").strip()
     if trimmed:
         return encrypt_api_key(trimmed)
+
+    if not get_edition().enterprise:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="api_key is required.",
+        )
 
     mode = routing_mode.value if hasattr(routing_mode, "value") else str(routing_mode)
     if mode in (
@@ -259,6 +341,7 @@ async def create_aiprovider(
     provider_value = aiprovider.provider.value if hasattr(aiprovider.provider, 'value') else aiprovider.provider
 
     from app.core.license import has_valid_license
+    from app.core.edition import get_edition
 
     if str(provider_value).lower() == "custom" and not has_valid_license(organization_id):
         raise HTTPException(
@@ -290,6 +373,12 @@ async def create_aiprovider(
         gateway_auth_secret_env=aiprovider.gateway_auth_secret_env,
         gateway_auth_secret=aiprovider.gateway_auth_secret,
         gateway_extra_headers=aiprovider.gateway_extra_headers,
+    )
+
+    _assert_public_custom_direct_fields(
+        provider_value,
+        endpoint_url=aiprovider.endpoint_url,
+        enabled_models=aiprovider.enabled_models,
     )
 
     existing_default = db.query(AIProvider).filter(
@@ -447,6 +536,12 @@ async def update_aiprovider(
         )
 
     _assert_gateway_update_allowed(organization_id, db_aiprovider, update_data)
+
+    _assert_public_custom_update_fields(
+        db_aiprovider.provider,
+        update_data=update_data,
+        stored_enabled_models=db_aiprovider.enabled_models,
+    )
 
     skip_fields = {
         "api_key",

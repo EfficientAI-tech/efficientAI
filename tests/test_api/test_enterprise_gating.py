@@ -76,8 +76,7 @@ def test_llm_gateway_enable_forbidden_without_license(unlicensed_client):
         "/api/v1/organizations/llm-gateway",
         json={"mode": "enabled", "gateway_type": "inherit", "gateway_interface": "inherit"},
     )
-    assert response.status_code == 403
-    assert response.json()["detail"]["error"] == "enterprise_license_required"
+    assert response.status_code == 404
 
 
 def test_aiprovider_gateway_routing_forbidden_without_license(unlicensed_client):
@@ -118,6 +117,21 @@ def test_aiprovider_direct_routing_allowed_without_license(unlicensed_client):
     )
     assert response.status_code == 201
     assert response.json()["routing_mode"] == "direct"
+
+
+def test_custom_direct_credential_forbidden_without_license(unlicensed_client):
+    response = unlicensed_client.post(
+        "/api/v1/aiproviders",
+        json={
+            "provider": "custom",
+            "name": "OSS custom",
+            "api_key": "sk-custom-direct",
+            "routing_mode": "direct",
+            "endpoint_url": "https://llm.example.com/v1",
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"]["error"] == "enterprise_license_required"
 
 
 def test_license_info_includes_oss_quotas(unlicensed_client):

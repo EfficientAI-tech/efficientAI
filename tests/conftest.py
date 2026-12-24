@@ -1008,7 +1008,6 @@ def _build_session_api_app():
         agents,
         audio,
         auth,
-        llm_gateway,
         call_import_evaluations,
         call_import_schemas,
         call_import_tags,
@@ -1070,7 +1069,6 @@ def _build_session_api_app():
     app.include_router(audio.router, prefix="/api/v1")
     app.include_router(integrations.router, prefix="/api/v1")
     app.include_router(aiproviders.router, prefix="/api/v1")
-    app.include_router(llm_gateway.router, prefix="/api/v1")
     app.include_router(metrics.router, prefix="/api/v1")
     app.include_router(evaluator_result_metric_clusters.router, prefix="/api/v1")
     app.include_router(evaluator_results.router, prefix="/api/v1")

@@ -5,11 +5,7 @@ import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Plus, Trash2, X, AlertCircle, Plug, Edit, Brain, ChevronDown, Phone, Star, Network } from 'lucide-react'
 import { IntegrationCreate, IntegrationPlatform, Integration, AIProvider, AIProviderCreate, AIProviderUpdate, ModelProvider, TelephonyProvider, CredentialRoutingMode, GatewayInterfaceMode, CredentialGatewayType } from '../../types/api'
-import type {
-  LLMGatewayMode,
-  LLMGatewaySettings,
-  LLMGatewayType,
-} from '../../lib/api'
+import type { LLMGatewaySettings } from '../../lib/api'
 import Button from '../../components/Button'
 import TelephonyProviderBrand from '../../components/TelephonyProviderBrand'
 import { useToast } from '../../hooks/useToast'
@@ -23,6 +19,7 @@ import {
 } from '../../config/providers'
 import WalkthroughToggleButton from '../../components/walkthrough/WalkthroughToggleButton'
 import AlertingSyncSettingsCard from '@enterprise/integrations/AlertingSyncSettingsCard'
+import { LlmGatewaySettingsModal } from '@enterprise/llm_gateway'
 import { useIsAdmin } from '../../hooks/useRole'
 import { useLicenseStore } from '../../store/licenseStore'
 import AIProviderEnabledModelsStep from './AIProviderEnabledModelsStep'
@@ -98,7 +95,10 @@ export default function Integrations() {
   const queryClient = useQueryClient()
   const isAdmin = useIsAdmin()
   const { showToast, ToastContainer } = useToast()
-  const gatewayRoutingAllowed = useLicenseStore((s) => s.gatewayRoutingAllowed)
+  const gatewayRoutingAllowed =
+    useLicenseStore((s) => s.gatewayRoutingAllowed) &&
+    Boolean(import.meta.env.VITE_IS_ENTERPRISE)
+  const customProviderAllowed = useLicenseStore((s) => s.isEnterprise)
   const licenseLoaded = useLicenseStore((s) => s.isLoaded)
   const defaultCredentialRouting = (): CredentialRoutingMode =>
     gatewayRoutingAllowed ? 'inherit' : 'direct'
@@ -150,42 +150,14 @@ export default function Integrations() {
   const [telephonySipDomain, setTelephonySipDomain] = useState('')
   const [telephonyProviderFilter, setTelephonyProviderFilter] = useState<TelephonyProvider>(TelephonyProvider.PLIVO)
 
-  const [llmGatewayMode, setLlmGatewayMode] = useState<LLMGatewayMode>('inherit')
-  const [llmGatewayType, setLlmGatewayType] = useState<LLMGatewayType>('inherit')
-  const [llmGatewayInterface, setLlmGatewayInterface] = useState<GatewayInterfaceMode>('inherit')
-  const [llmGatewayBaseUrl, setLlmGatewayBaseUrl] = useState('')
-  const [llmGatewayVirtualKey, setLlmGatewayVirtualKey] = useState('')
-  const [llmGatewayMasterKey, setLlmGatewayMasterKey] = useState('')
-  const [clearLlmGatewayVirtualKey, setClearLlmGatewayVirtualKey] = useState(false)
-  const [clearLlmGatewayMasterKey, setClearLlmGatewayMasterKey] = useState(false)
   const [showLlmGatewayModal, setShowLlmGatewayModal] = useState(false)
 
-  const syncLlmGatewayFormFromSettings = () => {
-    if (!llmGatewaySettings) return
-    setLlmGatewayMode(llmGatewaySettings.mode)
-    setLlmGatewayType(llmGatewaySettings.gateway_type)
-    setLlmGatewayInterface(llmGatewaySettings.gateway_interface || 'inherit')
-    setLlmGatewayBaseUrl(llmGatewaySettings.base_url || '')
-    setLlmGatewayVirtualKey('')
-    setLlmGatewayMasterKey('')
-    setClearLlmGatewayVirtualKey(false)
-    setClearLlmGatewayMasterKey(false)
-  }
-
   const openLlmGatewayModal = () => {
-    syncLlmGatewayFormFromSettings()
     setShowLlmGatewayModal(true)
   }
 
   const closeLlmGatewayModal = () => {
     setShowLlmGatewayModal(false)
-    syncLlmGatewayFormFromSettings()
-  }
-
-  const llmGatewayInterfaceLabel = (iface?: string) => {
-    if (iface === 'native_openai') return 'Native OpenAI'
-    if (iface === 'litellm_shim') return 'LiteLLM shim'
-    return 'Inherit'
   }
 
   const llmGatewayRoutingLabel = (routing: LLMGatewaySettings['effective_routing']) => {
@@ -250,12 +222,9 @@ export default function Integrations() {
   const { data: llmGatewaySettings } = useQuery<LLMGatewaySettings>({
     queryKey: ['llm-gateway-settings'],
     queryFn: () => apiClient.getLLMGatewaySettings(),
+    enabled: gatewayRoutingAllowed,
+    retry: false,
   })
-
-  const effectiveLlmGatewayType =
-    llmGatewayType !== 'inherit'
-      ? llmGatewayType
-      : llmGatewaySettings?.platform_gateway_type || 'bifrost'
 
   // Saved org gateway type (not the unsaved LLM Gateway modal draft).
   const orgGatewayType: ResolvedGatewayType =
@@ -273,7 +242,9 @@ export default function Integrations() {
   const isCustomAIProvider =
     integrationType === 'ai_provider' &&
     String(activeAIProvider || '').toLowerCase() === ModelProvider.CUSTOM
-  const aiProviderUsesModelsStep = integrationType === 'ai_provider' && !isCustomAIProvider
+  const aiProviderUsesModelsStep =
+    integrationType === 'ai_provider' &&
+    (!isCustomAIProvider || !gatewayRoutingAllowed)
   const showGatewayModelField =
     gatewayRoutingAllowed &&
     integrationType === 'ai_provider' &&
@@ -286,6 +257,7 @@ export default function Integrations() {
   const aiProviderRequiresApiKey = isCustomAIProvider
     ? !gatewayRoutingAllowed || credentialRoutingMode === 'direct'
     : !isEditMode
+  const showCustomDirectEndpoint = isCustomAIProvider && !gatewayRoutingAllowed
 
   const isElevenLabsVoicePlatform =
     integrationType === 'voice_platform' &&
@@ -307,48 +279,12 @@ export default function Integrations() {
 
   useEffect(() => {
     if (
-      !gatewayRoutingAllowed &&
+      !customProviderAllowed &&
       selectedProvider === ModelProvider.CUSTOM
     ) {
       setSelectedProvider(null)
     }
-  }, [gatewayRoutingAllowed, selectedProvider])
-
-  const showLlmGatewayConfigOptions = llmGatewayMode !== 'disabled'
-
-  useEffect(() => {
-    if (!llmGatewaySettings || showLlmGatewayModal) return
-    syncLlmGatewayFormFromSettings()
-  }, [llmGatewaySettings, showLlmGatewayModal])
-
-  const updateLlmGatewayMutation = useMutation({
-    mutationFn: () =>
-      apiClient.updateLLMGatewaySettings({
-        mode: llmGatewayMode,
-        gateway_type: llmGatewayType,
-        gateway_interface: llmGatewayInterface,
-        base_url: llmGatewayBaseUrl.trim() || null,
-        virtual_key: llmGatewayVirtualKey.trim() || undefined,
-        master_key: llmGatewayMasterKey.trim() || undefined,
-        clear_virtual_key: clearLlmGatewayVirtualKey,
-        clear_master_key: clearLlmGatewayMasterKey,
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['llm-gateway-settings'] })
-      showToast('LLM gateway settings saved', 'success')
-      setLlmGatewayVirtualKey('')
-      setLlmGatewayMasterKey('')
-      setClearLlmGatewayVirtualKey(false)
-      setClearLlmGatewayMasterKey(false)
-      setShowLlmGatewayModal(false)
-    },
-    onError: (error: any) => {
-      showToast(
-        `Failed to save LLM gateway settings: ${error.response?.data?.detail || error.message}`,
-        'error',
-      )
-    },
-  })
+  }, [customProviderAllowed, selectedProvider])
 
   // Pick the visible config: default-row preferred, then any row, scoped to
   // the dropdown filter at the top of the section.
@@ -613,10 +549,23 @@ export default function Integrations() {
           showToast('Please enter your Azure OpenAI endpoint URL', 'error')
           return
         }
-        if (!isCustomAIProvider) {
+        if (!isEditMode && showCustomDirectEndpoint && !azureEndpointUrl.trim()) {
+          showToast('Please enter the custom OpenAI-compatible endpoint URL', 'error')
+          return
+        }
+        if (aiProviderUsesModelsStep) {
           setAiProviderWizardStep(2)
           return
         }
+      }
+
+      if (showCustomDirectEndpoint && !azureEndpointUrl.trim()) {
+        showToast('Please enter the custom OpenAI-compatible endpoint URL', 'error')
+        return
+      }
+      if (showCustomDirectEndpoint && enabledModels.length === 0) {
+        showToast('Please enable at least one custom model', 'error')
+        return
       }
 
       if (isEditMode && selectedAIProvider) {
@@ -628,6 +577,10 @@ export default function Integrations() {
         const trimmedAzureEndpointUrl = azureEndpointUrl.trim()
         if (trimmedAzureEndpointUrl !== (selectedAIProvider.endpoint_url || '')) {
           updateData.endpoint_url = trimmedAzureEndpointUrl || null
+        }
+        if (showCustomDirectEndpoint && !trimmedAzureEndpointUrl) {
+          showToast('Please enter the custom OpenAI-compatible endpoint URL', 'error')
+          return
         }
         if (
           gatewayRoutingAllowed &&
@@ -684,12 +637,23 @@ export default function Integrations() {
           showToast('Please enter your Azure OpenAI endpoint URL', 'error')
           return
         }
+        if (showCustomDirectEndpoint && !azureEndpointUrl.trim()) {
+          showToast('Please enter the custom OpenAI-compatible endpoint URL', 'error')
+          return
+        }
+        if (showCustomDirectEndpoint && enabledModels.length === 0) {
+          showToast('Please enable at least one custom model', 'error')
+          return
+        }
         createAIProviderMutation.mutate({
           provider: selectedProvider,
           api_key: apiKey.trim() || undefined,
           name: name || null,
           routing_mode: effectiveCredentialRoutingMode,
-          endpoint_url: selectedProvider === ModelProvider.AZURE ? azureEndpointUrl.trim() : undefined,
+          endpoint_url:
+            selectedProvider === ModelProvider.AZURE || showCustomDirectEndpoint
+              ? azureEndpointUrl.trim()
+              : undefined,
           ...(gatewayRoutingAllowed
             ? {
                 gateway_model: gatewayModel.trim() || undefined,
@@ -785,9 +749,9 @@ export default function Integrations() {
     () =>
       AI_INTEGRATION_PROVIDERS.filter(
         (provider) =>
-          gatewayRoutingAllowed || provider !== ModelProvider.CUSTOM,
+          customProviderAllowed || provider !== ModelProvider.CUSTOM,
       ),
-    [gatewayRoutingAllowed],
+    [customProviderAllowed],
   )
   const aiIntegrationProviders = (aiproviders as AIProvider[]).filter((p) =>
     AI_INTEGRATION_PROVIDERS.includes(p.provider as ModelProvider)
@@ -812,14 +776,14 @@ export default function Integrations() {
         <div className="flex flex-wrap items-center justify-end gap-2 pr-2">
           <Button
             variant="outline"
-            onClick={gatewayRoutingAllowed ? openLlmGatewayModal : undefined}
-            disabled={!licenseLoaded || !gatewayRoutingAllowed}
+            onClick={openLlmGatewayModal}
+            disabled={!licenseLoaded}
             title={
               !licenseLoaded
                 ? 'Checking license…'
                 : gatewayRoutingAllowed
                 ? 'Configure organization LLM gateway routing'
-                : 'LLM gateway routing requires a valid EFFICIENTAI_LICENSE key'
+                : 'LLM gateway routing is available in the enterprise edition'
             }
             leftIcon={<Network className="h-5 w-5" />}
           >
@@ -1152,210 +1116,11 @@ export default function Integrations() {
 
       {isAdmin && <AlertingSyncSettingsCard />}
 
-      {showLlmGatewayModal && renderModal(
-        <div className="fixed inset-0 bg-gray-500 bg-opacity-75 flex items-center justify-center z-[9999]">
-          <div className="bg-white rounded-lg shadow-xl max-w-lg w-full mx-4 max-h-[90vh] overflow-y-auto">
-            <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
-              <div className="flex items-center gap-2 min-w-0">
-                <Network className="h-5 w-5 text-indigo-600 flex-shrink-0" />
-                <h3 className="text-lg font-semibold text-gray-900 truncate">LLM Gateway</h3>
-              </div>
-              <button onClick={closeLlmGatewayModal} className="text-gray-400 hover:text-gray-600">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div className="p-6 space-y-4">
-              <p className="text-sm text-gray-600">
-                Route batch and evaluation LLM calls through Bifrost or a self-hosted LiteLLM Proxy. Real-time voice agents are unaffected.
-              </p>
-
-              {!gatewayRoutingAllowed && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                  LLM gateway enablement is an Enterprise feature. Set{' '}
-                  <code className="font-mono text-xs bg-amber-100 px-1 rounded">EFFICIENTAI_LICENSE</code>{' '}
-                  to unlock Bifrost / LiteLLM Proxy routing.
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={`px-2.5 py-1 text-xs font-medium rounded-full ${
-                    llmGatewaySettings?.effective_routing !== 'direct'
-                      ? 'bg-indigo-100 text-indigo-800'
-                      : 'bg-gray-100 text-gray-700'
-                  }`}
-                >
-                  Effective routing: {llmGatewayRoutingLabel(llmGatewaySettings?.effective_routing || 'direct')}
-                </span>
-                {llmGatewaySettings?.effective_base_url && (
-                  <span className="text-xs text-gray-500 truncate max-w-full">
-                    {llmGatewaySettings.effective_base_url}
-                  </span>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">Organization mode</label>
-                <select
-                  value={llmGatewayMode}
-                  onChange={(e) => setLlmGatewayMode(e.target.value as LLMGatewayMode)}
-                  className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-                  disabled={!gatewayRoutingAllowed && llmGatewayMode !== 'disabled' && llmGatewayMode !== 'inherit'}
-                >
-                  <option value="inherit">Inherit platform default</option>
-                  <option value="enabled" disabled={!gatewayRoutingAllowed}>
-                    Enabled (use gateway){!gatewayRoutingAllowed ? ' — Enterprise' : ''}
-                  </option>
-                  <option value="disabled">Disabled (direct to providers)</option>
-                </select>
-              </div>
-
-              {showLlmGatewayConfigOptions ? (
-                <>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Gateway type</label>
-                    <select
-                      value={llmGatewayType}
-                      onChange={(e) => setLlmGatewayType(e.target.value as LLMGatewayType)}
-                      className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-                    >
-                      <option value="inherit">
-                        Inherit platform ({llmGatewaySettings?.platform_gateway_type === 'litellm_proxy' ? 'LiteLLM Proxy' : 'Bifrost'})
-                      </option>
-                      <option value="bifrost">Bifrost</option>
-                      <option value="litellm_proxy">LiteLLM Proxy</option>
-                    </select>
-                  </div>
-
-                  {effectiveLlmGatewayType === 'bifrost' && (
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Bifrost API surface</label>
-                      <select
-                        value={llmGatewayInterface}
-                        onChange={(e) => setLlmGatewayInterface(e.target.value as GatewayInterfaceMode)}
-                        className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-                      >
-                        <option value="inherit">
-                          Inherit platform ({llmGatewayInterfaceLabel(llmGatewaySettings?.platform_gateway_interface)})
-                        </option>
-                        <option value="litellm_shim">LiteLLM shim (/litellm)</option>
-                        <option value="native_openai">Native OpenAI-compatible</option>
-                      </select>
-                      <p className="text-xs text-gray-500 mt-1">
-                        Use native OpenAI-compatible for custom Bifrost models (e.g. Gemma) that do not work through the /litellm shim.
-                      </p>
-                    </div>
-                  )}
-
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Base URL override</label>
-                    <input
-                      type="url"
-                      value={llmGatewayBaseUrl}
-                      onChange={(e) => setLlmGatewayBaseUrl(e.target.value)}
-                      placeholder={
-                        llmGatewaySettings?.platform_base_url ||
-                        (effectiveLlmGatewayType === 'litellm_proxy'
-                          ? 'http://localhost:4000'
-                          : (llmGatewayInterface === 'native_openai' || llmGatewaySettings?.effective_gateway_interface === 'native_openai')
-                            ? 'http://localhost:8080'
-                            : 'http://localhost:8080/litellm')
-                      }
-                      className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-                    />
-                    <p className="text-xs text-gray-500 mt-1">
-                      {effectiveLlmGatewayType === 'litellm_proxy'
-                        ? 'LiteLLM Proxy base URL (e.g. http://localhost:4000). Leave blank to inherit the platform URL.'
-                        : (llmGatewayInterface === 'native_openai' || llmGatewaySettings?.effective_gateway_interface === 'native_openai')
-                          ? 'Bifrost host root only (e.g. http://localhost:8080). /v1 is added automatically. Do not include /v1/chat/completions.'
-                          : 'Bifrost URL with /litellm path. Leave blank to inherit the platform URL.'}
-                    </p>
-                  </div>
-
-                  {effectiveLlmGatewayType === 'bifrost' && (
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Virtual key (x-bf-vk)</label>
-                      <input
-                        type="password"
-                        value={llmGatewayVirtualKey}
-                        onChange={(e) => setLlmGatewayVirtualKey(e.target.value)}
-                        placeholder={
-                          llmGatewaySettings?.has_virtual_key
-                            ? '•••••••• (stored — enter new value to replace)'
-                            : 'Optional Bifrost virtual key'
-                        }
-                        className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-                      />
-                      {llmGatewaySettings?.has_virtual_key && (
-                        <label className="mt-2 flex items-center gap-2 text-sm text-gray-600">
-                          <input
-                            type="checkbox"
-                            checked={clearLlmGatewayVirtualKey}
-                            onChange={(e) => setClearLlmGatewayVirtualKey(e.target.checked)}
-                          />
-                          Remove stored virtual key
-                        </label>
-                      )}
-                    </div>
-                  )}
-
-                  {effectiveLlmGatewayType === 'litellm_proxy' && (
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Master key</label>
-                      <input
-                        type="password"
-                        value={llmGatewayMasterKey}
-                        onChange={(e) => setLlmGatewayMasterKey(e.target.value)}
-                        placeholder={
-                          llmGatewaySettings?.has_master_key
-                            ? '•••••••• (stored — enter new value to replace)'
-                            : 'Optional LiteLLM Proxy master key'
-                        }
-                        className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-                      />
-                      {llmGatewaySettings?.has_master_key && (
-                        <label className="mt-2 flex items-center gap-2 text-sm text-gray-600">
-                          <input
-                            type="checkbox"
-                            checked={clearLlmGatewayMasterKey}
-                            onChange={(e) => setClearLlmGatewayMasterKey(e.target.checked)}
-                          />
-                          Remove stored master key
-                        </label>
-                      )}
-                    </div>
-                  )}
-
-                  {llmGatewaySettings?.gateway_managed_credentials && (
-                    <p className="text-xs text-indigo-700 bg-indigo-50 border border-indigo-100 rounded-md px-3 py-2">
-                      Gateway-managed credentials are enabled. AI provider integrations can omit API keys when the gateway is active.
-                    </p>
-                  )}
-                </>
-              ) : (
-                <p className="text-sm text-gray-500">
-                  This organization will call LLM providers directly. Enable the gateway or inherit the platform default to configure gateway type, URL, and keys.
-                </p>
-              )}
-
-              <div className="flex gap-3 pt-2">
-                <Button type="button" variant="outline" onClick={closeLlmGatewayModal} className="flex-1">
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  variant="primary"
-                  onClick={() => updateLlmGatewayMutation.mutate()}
-                  isLoading={updateLlmGatewayMutation.isPending}
-                  className="flex-1"
-                >
-                  Save Gateway Settings
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <LlmGatewaySettingsModal
+        open={showLlmGatewayModal}
+        onClose={closeLlmGatewayModal}
+        gatewayRoutingAllowed={gatewayRoutingAllowed}
+      />
 
       {showModal && renderModal(
         <div className="fixed inset-0 bg-gray-500 bg-opacity-75 flex items-center justify-center z-[9999]">
@@ -1380,7 +1145,11 @@ export default function Integrations() {
                     {aiProviderWizardStep === 1 ? 'Credentials' : 'Enabled models'}
                   </p>
                 ) : isCustomAIProvider ? (
-                  <p className="mt-0.5 text-xs text-gray-500">Custom gateway model integration</p>
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    {gatewayRoutingAllowed
+                      ? 'Custom gateway model integration'
+                      : 'Custom OpenAI-compatible endpoint'}
+                  </p>
                 ) : null}
               </div>
               <button onClick={resetForm} className="text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
@@ -1570,11 +1339,28 @@ export default function Integrations() {
                       </p>
                     </div>
                   )}
+                  {showCustomDirectEndpoint && (
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Endpoint URL *
+                      </label>
+                      <input
+                        type="url"
+                        required={!isEditMode}
+                        value={azureEndpointUrl}
+                        onChange={(e) => setAzureEndpointUrl(e.target.value)}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500"
+                        placeholder="https://llm.example.com/v1"
+                      />
+                      <p className="mt-1 text-xs text-gray-500">
+                        OpenAI-compatible base URL used for direct calls from this public install.
+                      </p>
+                    </div>
+                  )}
                   {!gatewayRoutingAllowed && licenseLoaded && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                      Gateway routing is locked on open source installs. Set{' '}
-                      <code className="font-mono text-xs bg-amber-100 px-1 rounded">EFFICIENTAI_LICENSE</code>{' '}
-                      in config or your environment, then restart the API server.
+                      Gateway routing is available in the enterprise edition. Public
+                      installs must store a provider API key and use direct routing.
                     </div>
                   )}
                   {gatewayRoutingAllowed && (
@@ -1907,7 +1693,7 @@ export default function Integrations() {
                       {isEditMode ? 'Save provider' : 'Configure provider'}
                     </Button>
                   </>
-                ) : isCustomAIProvider && integrationType === 'ai_provider' ? (
+                ) : isCustomAIProvider && integrationType === 'ai_provider' && gatewayRoutingAllowed ? (
                   <Button
                     type="submit"
                     variant="primary"
