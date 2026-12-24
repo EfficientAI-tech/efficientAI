@@ -123,7 +123,7 @@ auth:
   providers:
     - api_key
     - local_password
-    # - external_oidc        # requires EFFICIENTAI_LICENSE feature: oidc_sso
+    # - external_oidc        # private enterprise image; license feature: oidc_sso
 
   local_password:
     token_ttl_minutes: 720   # 12h Bearer token lifetime
@@ -141,8 +141,7 @@ auth:
   #   org_claim_path: ["https://efficientai.com/org"]
 
 # Enterprise license JWT (RS256, signed by the EfficientAI team).
-# Unlocks gated features: oidc_sso, mfa_enforce, audit_export,
-# voice_playground, gepa_optimization, scim_provisioning, saml_sso.
+# Ignored by the public image. Set this on the private enterprise deployment.
 # license:
 #   key: "eyJhbGciOi..."
 
@@ -211,7 +210,7 @@ AUTH_LOCAL_ALLOW_SIGNUP=true
 | `auth.oidc.jwks_uri`               | `AUTH_OIDC_JWKS_URI`              | (derived)        | Optional override; normally discovered automatically.                     |
 | `auth.oidc.default_org_name`       | `AUTH_OIDC_DEFAULT_ORG_NAME`      | —                | Fallback org for first-time SSO users.                                    |
 | `auth.oidc.org_claim_path`         | `AUTH_OIDC_ORG_CLAIM_PATH`        | —                | Dotted path into the JWT to locate the org name.                          |
-| `license.key`                      | `EFFICIENTAI_LICENSE`             | —                | Enterprise license JWT (unlocks `oidc_sso` and other gated features).     |
+| `license.key`                      | `EFFICIENTAI_LICENSE`             | —                | Enterprise license JWT. Ignored by the public image; set on the private enterprise deployment. |
 
 See the [Authentication guide](../getting-started/authentication.md) for
 the full deployment recipes and per-IdP cookbook.

@@ -231,7 +231,7 @@ traces:
 #      -> Users sign up with email + password. API keys are minted from the
 #         UI or via scripts/create_api_key.py for programmatic access.
 #
-#   2. Enterprise self-hosted (requires an EFFICIENTAI_LICENSE with oidc_sso):
+#   2. Enterprise self-hosted (private enterprise image; license feature oidc_sso):
 #        providers: [api_key, external_oidc]
 #      -> Humans sign in via your existing identity provider over OIDC:
 #         Okta, Azure AD / Entra ID, Google Workspace, AWS Cognito, Auth0,
@@ -248,7 +248,7 @@ auth:
   providers:
     - api_key
     - local_password
-    # - external_oidc     # requires EFFICIENTAI_LICENSE feature: oidc_sso
+    # - external_oidc     # private enterprise image; license feature: oidc_sso
 
   local_password:
     # Lifetime of the Bearer tokens minted at POST /auth/login (in minutes).
@@ -313,9 +313,8 @@ judge_alignment:
 #   allowed_networks: []
 #   #  - "10.20.0.0/24"
 
-# Enterprise License (JWT signed with RS256). Unlocks gated features like
-# oidc_sso, mfa_enforce, audit_export, voice_playground, gepa_optimization,
-# call_imports.
+# Enterprise License (JWT signed with RS256). Ignored by the public image.
+# Set this on the private enterprise deployment.
 # license:
 #   key: "eyJhbGciOi..."
 

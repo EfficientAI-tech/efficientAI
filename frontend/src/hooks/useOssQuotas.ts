@@ -38,12 +38,12 @@ export function useOssQuotas() {
   const limitMessage = (resource: OssQuotaResource): string => {
     const messages: Record<OssQuotaResource, string> = {
       user_metrics:
-        'Open source limit: 5 user-created metrics. Upgrade with EFFICIENTAI_LICENSE for unlimited metrics.',
-      agents: 'Open source limit: 3 agents. Upgrade with EFFICIENTAI_LICENSE for unlimited agents.',
+        'Open source limit: 5 user-created metrics. The private enterprise image lifts this limit.',
+      agents: 'Open source limit: 3 agents. The private enterprise image lifts this limit.',
       org_members:
-        'Open source limit: 1 organization member (solo use). Upgrade with EFFICIENTAI_LICENSE to invite more users.',
+        'Open source limit: 1 organization member (solo use). The private enterprise image lifts this limit.',
       workspaces:
-        'Open source limit: 1 workspace. Upgrade with EFFICIENTAI_LICENSE to create additional workspaces.',
+        'Open source limit: 1 workspace. The private enterprise image lifts this limit.',
     }
     return messages[resource]
   }

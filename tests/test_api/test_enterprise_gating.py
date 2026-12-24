@@ -12,7 +12,7 @@ from app.core import license as license_module
 
 @pytest.fixture
 def unlicensed_client(authenticated_client, monkeypatch):
-    """Authenticated client with real license checks and no enterprise JWT."""
+    """Authenticated client on the public edition, which ignores a license key."""
     import app.dependencies as app_dependencies
     from app.config import settings
 

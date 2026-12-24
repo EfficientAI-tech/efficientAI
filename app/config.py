@@ -326,7 +326,7 @@ class Settings(BaseSettings):
     LOKI_S3_SECRET_ACCESS_KEY: Optional[str] = None
     LOKI_S3_PREFIX: str = "logs/"
 
-    # Enterprise License (JWT signed with RS256)
+    # Ignored by the public edition. The private enterprise image verifies this JWT.
     EFFICIENTAI_LICENSE: Optional[str] = None
 
     # Plivo Telephony (optional)

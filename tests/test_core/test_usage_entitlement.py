@@ -3,42 +3,43 @@
 from uuid import uuid4
 
 from app.core import usage_entitlement as ue
+from app.core.edition import Edition, install_edition, reset_edition
 
 
-def test_has_enterprise_entitlement_deployment_wide(monkeypatch):
-    monkeypatch.setattr(
-        ue,
-        "get_license_info",
-        lambda: {"features": ["voice_playground"], "org_id": None},
-    )
-    monkeypatch.setattr(
-        ue,
-        "get_enabled_features",
-        lambda: ["voice_playground"],
-    )
-    assert ue.has_enterprise_entitlement() is True
-    assert ue.has_enterprise_entitlement(uuid4()) is True
+def test_has_enterprise_entitlement_deployment_wide():
+    class _Edition(Edition):
+        enterprise = True
+
+        def has_entitlement(self, organization_id=None) -> bool:
+            return True
+
+    install_edition(_Edition())
+    try:
+        assert ue.has_enterprise_entitlement() is True
+        assert ue.has_enterprise_entitlement(uuid4()) is True
+    finally:
+        reset_edition()
 
 
-def test_has_enterprise_entitlement_org_scoped(monkeypatch):
+def test_has_enterprise_entitlement_org_scoped():
     org_id = uuid4()
-    monkeypatch.setattr(
-        ue,
-        "get_license_info",
-        lambda: {"features": ["call_imports"], "org_id": str(org_id)},
-    )
-    monkeypatch.setattr(
-        ue,
-        "get_enabled_features",
-        lambda: ["call_imports"],
-    )
-    assert ue.has_enterprise_entitlement(org_id) is True
-    assert ue.has_enterprise_entitlement(uuid4()) is False
+
+    class _Edition(Edition):
+        enterprise = True
+
+        def has_entitlement(self, organization_id=None) -> bool:
+            return organization_id == org_id
+
+    install_edition(_Edition())
+    try:
+        assert ue.has_enterprise_entitlement(org_id) is True
+        assert ue.has_enterprise_entitlement(uuid4()) is False
+    finally:
+        reset_edition()
 
 
-def test_has_enterprise_entitlement_no_license(monkeypatch):
-    monkeypatch.setattr(ue, "get_license_info", lambda: {})
-    monkeypatch.setattr(ue, "get_enabled_features", lambda: [])
+def test_has_enterprise_entitlement_no_license():
+    reset_edition()
     assert ue.has_enterprise_entitlement(uuid4()) is False
 
 

@@ -36,6 +36,18 @@ class Edition:
         """Public edition enables no deployment-scoped auth features."""
         return False
 
+    def is_feature_enabled(self, feature: str, organization_id: Optional[UUID] = None) -> bool:
+        """Public edition enables no catalog features, even if a license is set."""
+        return False
+
+    def license_payload(self) -> dict[str, Any]:
+        """Public edition exposes no license claims."""
+        return {}
+
+    def licensed_org_id(self) -> Optional[str]:
+        """Public edition is never scoped to a licensed organization."""
+        return None
+
     def validate_auth_configuration(self) -> None:
         """Public edition adds no extra auth configuration checks."""
         return None

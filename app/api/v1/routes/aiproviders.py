@@ -349,8 +349,8 @@ async def create_aiprovider(
             detail={
                 "error": "enterprise_license_required",
                 "message": (
-                    "Custom Bifrost model integrations require a valid "
-                    "EFFICIENTAI_LICENSE key."
+                    "Custom Bifrost model integrations require the private "
+                    "enterprise image and a valid enterprise license."
                 ),
             },
         )

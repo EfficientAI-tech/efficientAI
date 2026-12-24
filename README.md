@@ -605,9 +605,8 @@ auth:
     # org_claim_path: ["https://efficientai.com/org"]
 ```
 
-```bash
-echo "EFFICIENTAI_LICENSE=eyJ..." >> .env   # must include feature: oidc_sso
-```
+OIDC SSO is served by the private enterprise image. Set
+`EFFICIENTAI_LICENSE` on that deployment; a public checkout ignores the key.
 
 Register the SPA in your IdP as a **public OIDC client** with:
 
@@ -992,9 +991,8 @@ See `CONTRIBUTING.md` for PR format, review expectations, and release label conv
 
 The open-source core is licensed under the **MIT License** — see [LICENSE](LICENSE).
 
-Content under the `enterprise/` directory is licensed separately under
-[enterprise/LICENSE.md](enterprise/LICENSE.md). Enterprise product capabilities
-(unlimited usage history, call imports, voice playground, alerts, and more) require
-a valid **`EFFICIENTAI_LICENSE`** JWT key. Contact
+Enterprise capabilities ship in the private enterprise image, not in this
+public repository. A public checkout ignores `EFFICIENTAI_LICENSE`. See
+[enterprise/LICENSE.md](enterprise/LICENSE.md). Contact
 [sales@efficientai.com](mailto:sales@efficientai.com) or visit
 [efficientai.cloud](https://efficientai.cloud).
