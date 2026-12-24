@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'win32'",
@@ -6093,7 +6093,7 @@ wheels = [
 
 [[package]]
 name = "plivo"
-version = "4.62.0"
+version = "4.64.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "decorator" },
@@ -6102,9 +6102,9 @@ dependencies = [
     { name = "requests" },
     { name = "six" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4d/85/e8326e5f513c1cdbe3f8fa5ba8ea36a612543237fb9aa4ea0a42c585a05a/plivo-4.62.0.tar.gz", hash = "sha256:2fde377382bd387b6a6d26fe88685e1d5c99c4ca366bac97c4cd2d2513f225dd", size = 58293, upload-time = "2026-07-28T10:21:15.645Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fc/86/bbe1a177c1cec9a45e6c319d3e424c2ff2eee8592f73b1916a6fc6423716/plivo-4.64.0.tar.gz", hash = "sha256:797dd7fb00806895daa77e34ec3c28c598e9b8f23ad92ca07dc656eb23dac18c", size = 60176, upload-time = "2026-12-17T11:09:08.855Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f8/1d/cd7606255e17efc6f2d29adffa72133f8b590cfe5964f68ec1c985cbd15e/plivo-4.62.0-py2.py3-none-any.whl", hash = "sha256:48a68b205502cd78fb614560a4b6730b4818700b690550219a4fe593f38ad241", size = 90643, upload-time = "2026-07-28T10:21:14.257Z" },
+    { url = "https://files.pythonhosted.org/packages/fa/25/7f2320802be0a6554287cc79e82e58e1488aee504f62aa19f40c417e6fba/plivo-4.64.0-py2.py3-none-any.whl", hash = "sha256:c5fe948ada962416b26885ec61863d50aa9ddd9f5232588d83e6aa58a04e0492", size = 92593, upload-time = "2026-12-17T11:09:07.75Z" },
 ]
 
 [[package]]
