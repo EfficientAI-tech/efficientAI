@@ -14,6 +14,10 @@ dependencies = [
     "uvicorn[standard]>=0.24.0",
     "sqlalchemy>=2.0.0",
     "alembic>=1.12.0",
+    # Alembic accepts any Mako; 1.4.2+ fixes GHSA-5639-2j2p-m4mx. pip and
+    # `uv pip install` ignore [tool.uv] constraint-dependencies, so the floor
+    # has to live here as well as in the uv constraints below.
+    "mako>=1.4.2",
     "psycopg2-binary>=2.9.9",
     "pydantic[email]>=2.5.0",
     "pydantic-settings>=2.1.0",
@@ -58,8 +62,8 @@ dependencies = [
     "aiohttp>=3.14.4",
     "websockets>=12.0",
     # Residual risk: Pillow 13.0.0 still has CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9
-    # (ImageMath INT32_MIN / -1). No patched release exists, and this codebase
-    # does not call ImageMath.
+    # (ImageMath INT32_MIN / -1; Dependabot alert #212). No patched release
+    # exists, and this codebase does not call ImageMath.
     "pillow>=13.0.0",
     "protobuf>=4.25.0",
     "opentelemetry-proto>=1.27.0",
@@ -83,6 +87,9 @@ dependencies = [
     "flexprice>=2.1.0",
     "clickhouse-connect>=0.7.0",
     "audioop-lts>=0.2.2; python_version >= '3.13'",
+    # urllib3/requests pull brotlicffi on non-CPython. Keep the patched floor
+    # in project metadata so pip installs cannot leave 1.2.0.2 in place.
+    "brotlicffi>=1.2.1.0; platform_python_implementation != 'CPython'",
 ]
 
 [project.optional-dependencies]
@@ -148,12 +155,11 @@ plivo = [
     "plivo>=4.47.0",
 ]
 # GEPA prompt optimization (enterprise feature)
-# Residual risk: dspy pulls orjson, and every release through 3.13.0 is still
-# covered by GHSA-8w9h-qcf8-jg86, GHSA-gxwc-9pfr-x84p, GHSA-xx49-6mph-j9xm, and
-# GHSA-x24x-6cph-g679. No patched orjson release exists yet.
+# dspy is intentionally excluded: it pulls orjson, and every orjson release
+# through 3.13.0 is still covered by GHSA-8w9h-qcf8-jg86, GHSA-gxwc-9pfr-x84p,
+# GHSA-xx49-6mph-j9xm, and GHSA-x24x-6cph-g679. No patched orjson release exists.
 gepa = [
     "gepa",
-    "dspy",
 ]
 # Optional: Speaker Consistency metric (has version conflicts with torchaudio)
 # speechbrain = ["speechbrain>=1.0.0"]
@@ -171,6 +177,7 @@ constraint-dependencies = [
     "multidict>=6.9.1",
     "pyasn1>=0.6.5",
     "brotli>=1.2.1",
+    "brotlicffi>=1.2.1.0",
     "dnspython>=2.9.2",
     "msgpack>=1.2.3",
     "fsspec>=2026.6.0",
@@ -182,6 +189,7 @@ constraint-dependencies = [
     "hydra-core>=1.3.8",
     "pytorch-lightning>=2.6.6",
     "diskcache>=5.6.4",
+    "mako>=1.4.2",
 ]
 
 [tool.uv.sources]
