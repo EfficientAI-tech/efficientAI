@@ -6660,8 +6660,10 @@ export interface PublicBlindTestEntrySubmit {
 }
 
 export const publicBlindTestApi = {
-  async getForm(shareToken: string): Promise<any> {
-    const res = await publicClient.get(`/api/v1/public/blind-tests/${shareToken}`)
+  async getForm(shareToken: string, clientToken?: string): Promise<any> {
+    const res = await publicClient.get(`/api/v1/public/blind-tests/${shareToken}`, {
+      params: clientToken ? { client_token: clientToken } : undefined,
+    })
     return res.data
   },
   async submit(shareToken: string, payload: {

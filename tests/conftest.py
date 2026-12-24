@@ -670,24 +670,6 @@ def _install_static_stubs():
         sys.modules["app.services.voice_agent.bot_fast_api"] = fake_bot_fast_api_module
         sys.modules["app.services.voice_agent.voice_bundle"] = fake_voice_bundle_module
 
-    if "app.services.reporting.voice_playground_report_service" not in sys.modules:
-        fake_reporting_pkg = types.ModuleType("app.services.reporting")
-        fake_reporting_pkg.__path__ = [
-            str(Path(__file__).resolve().parents[1] / "app" / "services" / "reporting")
-        ]
-        fake_report_service_module = types.ModuleType("app.services.reporting.voice_playground_report_service")
-
-        class _FakeVoicePlaygroundReportService:
-            def get_threshold_defaults(self, *_args, **_kwargs):
-                return {}
-
-            def update_threshold_defaults(self, *_args, **_kwargs):
-                return {}
-
-        fake_report_service_module.voice_playground_report_service = _FakeVoicePlaygroundReportService()
-        sys.modules["app.services.reporting"] = fake_reporting_pkg
-        sys.modules["app.services.reporting.voice_playground_report_service"] = fake_report_service_module
-
     fake_workers_tasks_pkg = sys.modules.get("app.workers.tasks")
     if fake_workers_tasks_pkg is None:
         fake_workers_tasks_pkg = types.ModuleType("app.workers.tasks")
@@ -729,9 +711,6 @@ def _install_static_stubs():
     fake_workers_tasks_pkg.process_evaluation_task = _FakePromptOptTask()
     fake_workers_tasks_pkg.process_evaluator_result_task = _FakePromptOptTask()
     fake_workers_tasks_pkg.run_evaluator_task = _FakePromptOptTask()
-    fake_workers_tasks_pkg.generate_tts_comparison_task = _FakePromptOptTask()
-    fake_workers_tasks_pkg.evaluate_tts_comparison_task = _FakePromptOptTask()
-    fake_workers_tasks_pkg.generate_tts_report_pdf_task = _FakePromptOptTask()
     fake_workers_tasks_pkg.run_prompt_optimization_task = _FakePromptOptTask()
     # Required by app.workers.celery_app's eager import block - missing
     # these makes any test that imports a route file fail before the
@@ -766,9 +745,6 @@ def _install_static_stubs():
     fake_celery_app_module.process_evaluation_task = _FakePromptOptTask()
     fake_celery_app_module.process_evaluator_result_task = _FakePromptOptTask()
     fake_celery_app_module.run_evaluator_task = _FakePromptOptTask()
-    fake_celery_app_module.generate_tts_comparison_task = _FakePromptOptTask()
-    fake_celery_app_module.evaluate_tts_comparison_task = _FakePromptOptTask()
-    fake_celery_app_module.generate_tts_report_pdf_task = _FakePromptOptTask()
     fake_celery_app_module.run_prompt_optimization_task = _FakePromptOptTask()
     fake_celery_app_module.process_call_import_row_task = _FakePromptOptTask()
     fake_celery_app_module.run_judge_alignment_task = _FakePromptOptTask()
@@ -1041,7 +1017,6 @@ def _build_session_api_app():
         test_agents,
         tool_connections,
         voice_agent,
-        voice_playground,
         voicebundles,
         vobiz_telephony,
         workspaces,
@@ -1086,7 +1061,6 @@ def _build_session_api_app():
     app.include_router(playground.router, prefix="/api/v1")
     app.include_router(prompt_optimization.router, prefix="/api/v1")
     app.include_router(voice_agent.router, prefix="/api/v1")
-    app.include_router(voice_playground.router, prefix="/api/v1")
     app.include_router(telephony.router, prefix="/api/v1")
     app.include_router(telephony.plivo_webhook_router, prefix="/api/v1")
     app.include_router(vobiz_telephony.router, prefix="/api/v1")

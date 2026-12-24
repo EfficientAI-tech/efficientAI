@@ -79,6 +79,16 @@ def test_llm_gateway_enable_forbidden_without_license(unlicensed_client):
     assert response.status_code == 404
 
 
+def test_voice_playground_absent_from_public_api(unlicensed_client):
+    response = unlicensed_client.get("/api/v1/voice-playground/comparisons")
+    assert response.status_code == 404
+
+
+def test_public_blind_test_absent_from_public_api(unlicensed_client):
+    response = unlicensed_client.get("/api/v1/public/blind-tests/share-token")
+    assert response.status_code == 404
+
+
 def test_aiprovider_gateway_routing_forbidden_without_license(unlicensed_client):
     response = unlicensed_client.post(
         "/api/v1/aiproviders",
