@@ -29,7 +29,7 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "httpx>=0.25.0",
     # MCP client for tool connections (Slack, Notion, Google Drive, ... MCP servers)
-    "mcp>=1.10,<2",
+    "mcp>=1.10,<3",
     "click>=8.1.0",
     "pyyaml>=6.0.0",
     "aiofiles>=23.2.0",
