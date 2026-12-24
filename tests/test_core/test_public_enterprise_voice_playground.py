@@ -61,3 +61,13 @@ def test_public_frontend_uses_voice_playground_fallbacks():
     assert (fallback_root / "voice_playground" / "index.ts").exists()
     assert (fallback_root / "voice_playground" / "VoicePlayground.tsx").exists()
     assert (fallback_root / "voice_playground" / "BlindTestForm.tsx").exists()
+    assert 'feature="voice_playground"' in app_source
+    assert "VITE_IS_ENTERPRISE" in app_source
+
+
+def test_public_walkthrough_requires_enterprise_build():
+    source = (
+        REPO_ROOT / "frontend" / "src" / "context" / "WalkthroughContext.tsx"
+    ).read_text(encoding="utf-8")
+    assert "VITE_IS_ENTERPRISE" in source
+

@@ -178,7 +178,7 @@ def _mount_frontend(app: FastAPI) -> None:
             or full_path == "health/detail"
             or full_path == "metrics"
         ):
-            return {"detail": "Not found"}
+            return JSONResponse(status_code=404, content={"detail": "Not found"})
 
         file_path = frontend_dist / full_path
         if file_path.exists() and file_path.is_file() and file_path.parent == frontend_dist:
@@ -187,7 +187,7 @@ def _mount_frontend(app: FastAPI) -> None:
         index_path = frontend_dist / "index.html"
         if index_path.exists():
             return FileResponse(str(index_path))
-        return {"detail": "Frontend not found"}
+        return JSONResponse(status_code=404, content={"detail": "Frontend not found"})
 
 
 def create_app() -> FastAPI:

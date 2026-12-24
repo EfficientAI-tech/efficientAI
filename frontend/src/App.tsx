@@ -273,7 +273,18 @@ function App() {
           <Route path="alerts" element={<EnterpriseGate feature="alerts"><Alerts /></EnterpriseGate>} />
           <Route path="alerts/history" element={<EnterpriseGate feature="alerts"><AlertHistory /></EnterpriseGate>} />
           <Route path="alerts/:id" element={<EnterpriseGate feature="alerts"><AlertDetail /></EnterpriseGate>} />
-          <Route path="voice-playground" element={<EnterpriseGate feature="voice_playground"><VoicePlayground /></EnterpriseGate>} />
+          <Route
+            path="voice-playground"
+            element={
+              import.meta.env.VITE_IS_ENTERPRISE ? (
+                <EnterpriseGate feature="voice_playground">
+                  <VoicePlayground />
+                </EnterpriseGate>
+              ) : (
+                <VoicePlayground />
+              )
+            }
+          />
           <Route path="cron-jobs" element={<CronJobs />} />
           <Route path="configurations/cron-jobs" element={<Navigate to="/cron-jobs" replace />} />
           <Route path="prompts" element={<PromptsLayout />}>
