@@ -24,7 +24,7 @@ from typing import Dict, List, Optional, Tuple, Union
 import secrets
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
-from jose import JWTError
+from jwt import PyJWTError as JWTError
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.orm import Session
 
