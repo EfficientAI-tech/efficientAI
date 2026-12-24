@@ -37,6 +37,7 @@ def test_licensed_public_custom_direct_credential_is_accepted(authenticated_clie
             "api_key": "sk-custom-direct",
             "routing_mode": "direct",
             "endpoint_url": "https://llm.example.com/v1",
+            "enabled_models": ["openai/gpt-4o"],
         },
     )
     assert response.status_code == 201
@@ -44,6 +45,7 @@ def test_licensed_public_custom_direct_credential_is_accepted(authenticated_clie
     assert body["provider"] == "custom"
     assert body["routing_mode"] == "direct"
     assert body["endpoint_url"] == "https://llm.example.com/v1"
+    assert body["enabled_models"] == ["openai/gpt-4o"]
     assert body["gateway_managed"] is False
     assert body["effective_routing"] == "direct"
 
@@ -60,6 +62,48 @@ def test_licensed_public_custom_direct_requires_endpoint_url(authenticated_clien
     )
     assert response.status_code == 400
     assert "endpoint_url" in response.json()["detail"]
+
+
+def test_licensed_public_custom_direct_requires_enabled_models(authenticated_client):
+    response = authenticated_client.post(
+        "/api/v1/aiproviders",
+        json={
+            "provider": "custom",
+            "name": "Missing models",
+            "api_key": "sk-custom-direct",
+            "routing_mode": "direct",
+            "endpoint_url": "https://llm.example.com/v1",
+        },
+    )
+    assert response.status_code == 400
+    assert "enabled_models" in response.json()["detail"]
+
+
+def test_public_custom_update_cannot_clear_endpoint_url(authenticated_client):
+    created = authenticated_client.post(
+        "/api/v1/aiproviders",
+        json={
+            "provider": "custom",
+            "name": "Clear endpoint",
+            "api_key": "sk-custom-direct",
+            "routing_mode": "direct",
+            "endpoint_url": "https://llm.example.com/v1",
+            "enabled_models": ["openai/gpt-4o"],
+        },
+    )
+    assert created.status_code == 201
+    provider_id = created.json()["id"]
+
+    response = authenticated_client.put(
+        f"/api/v1/aiproviders/{provider_id}",
+        json={"endpoint_url": None},
+    )
+    assert response.status_code == 400
+    assert "endpoint_url" in response.json()["detail"]
+
+    listed = authenticated_client.get(f"/api/v1/aiproviders/{provider_id}")
+    assert listed.status_code == 200
+    assert listed.json()["endpoint_url"] == "https://llm.example.com/v1"
 
 
 def test_create_aiprovider_gateway_routing_rejected_on_public_build(authenticated_client):

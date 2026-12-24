@@ -242,7 +242,9 @@ export default function Integrations() {
   const isCustomAIProvider =
     integrationType === 'ai_provider' &&
     String(activeAIProvider || '').toLowerCase() === ModelProvider.CUSTOM
-  const aiProviderUsesModelsStep = integrationType === 'ai_provider' && !isCustomAIProvider
+  const aiProviderUsesModelsStep =
+    integrationType === 'ai_provider' &&
+    (!isCustomAIProvider || !gatewayRoutingAllowed)
   const showGatewayModelField =
     gatewayRoutingAllowed &&
     integrationType === 'ai_provider' &&
@@ -551,10 +553,19 @@ export default function Integrations() {
           showToast('Please enter the custom OpenAI-compatible endpoint URL', 'error')
           return
         }
-        if (!isCustomAIProvider) {
+        if (aiProviderUsesModelsStep) {
           setAiProviderWizardStep(2)
           return
         }
+      }
+
+      if (showCustomDirectEndpoint && !azureEndpointUrl.trim()) {
+        showToast('Please enter the custom OpenAI-compatible endpoint URL', 'error')
+        return
+      }
+      if (showCustomDirectEndpoint && enabledModels.length === 0) {
+        showToast('Please enable at least one custom model', 'error')
+        return
       }
 
       if (isEditMode && selectedAIProvider) {
@@ -566,6 +577,10 @@ export default function Integrations() {
         const trimmedAzureEndpointUrl = azureEndpointUrl.trim()
         if (trimmedAzureEndpointUrl !== (selectedAIProvider.endpoint_url || '')) {
           updateData.endpoint_url = trimmedAzureEndpointUrl || null
+        }
+        if (showCustomDirectEndpoint && !trimmedAzureEndpointUrl) {
+          showToast('Please enter the custom OpenAI-compatible endpoint URL', 'error')
+          return
         }
         if (
           gatewayRoutingAllowed &&
@@ -624,6 +639,10 @@ export default function Integrations() {
         }
         if (showCustomDirectEndpoint && !azureEndpointUrl.trim()) {
           showToast('Please enter the custom OpenAI-compatible endpoint URL', 'error')
+          return
+        }
+        if (showCustomDirectEndpoint && enabledModels.length === 0) {
+          showToast('Please enable at least one custom model', 'error')
           return
         }
         createAIProviderMutation.mutate({
@@ -1674,7 +1693,7 @@ export default function Integrations() {
                       {isEditMode ? 'Save provider' : 'Configure provider'}
                     </Button>
                   </>
-                ) : isCustomAIProvider && integrationType === 'ai_provider' ? (
+                ) : isCustomAIProvider && integrationType === 'ai_provider' && gatewayRoutingAllowed ? (
                   <Button
                     type="submit"
                     variant="primary"

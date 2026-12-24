@@ -239,6 +239,32 @@ def _validate_routing_and_api_key(
             return
 
 
+def _assert_public_custom_direct_fields(
+    provider_value: Any,
+    *,
+    endpoint_url: Optional[str],
+    enabled_models: Optional[List[str]],
+) -> None:
+    """Public custom credentials need a direct endpoint and at least one model."""
+    from app.core.edition import get_edition
+
+    if get_edition().enterprise:
+        return
+    if str(provider_value).lower() != "custom":
+        return
+    if not (endpoint_url or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="endpoint_url is required for custom providers on public builds.",
+        )
+    models = [model.strip() for model in (enabled_models or []) if str(model).strip()]
+    if not models:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="enabled_models is required for custom providers on public builds.",
+        )
+
+
 def _encrypt_provider_api_key(
     api_key: Optional[str],
     *,
@@ -313,15 +339,11 @@ async def create_aiprovider(
         gateway_extra_headers=aiprovider.gateway_extra_headers,
     )
 
-    if (
-        str(provider_value).lower() == "custom"
-        and not get_edition().enterprise
-        and not (aiprovider.endpoint_url or "").strip()
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="endpoint_url is required for custom providers on public builds.",
-        )
+    _assert_public_custom_direct_fields(
+        provider_value,
+        endpoint_url=aiprovider.endpoint_url,
+        enabled_models=aiprovider.enabled_models,
+    )
 
     existing_default = db.query(AIProvider).filter(
         AIProvider.organization_id == organization_id,
@@ -478,6 +500,22 @@ async def update_aiprovider(
         )
 
     _assert_gateway_update_allowed(organization_id, db_aiprovider, update_data)
+
+    next_endpoint_url = (
+        update_data["endpoint_url"]
+        if "endpoint_url" in update_data
+        else db_aiprovider.endpoint_url
+    )
+    next_enabled_models = (
+        update_data["enabled_models"]
+        if "enabled_models" in update_data
+        else db_aiprovider.enabled_models
+    )
+    _assert_public_custom_direct_fields(
+        db_aiprovider.provider,
+        endpoint_url=next_endpoint_url,
+        enabled_models=next_enabled_models,
+    )
 
     skip_fields = {
         "api_key",
