@@ -239,6 +239,18 @@ def _validate_routing_and_api_key(
             return
 
 
+def _normalized_enabled_models(enabled_models: Optional[List[str]]) -> List[str]:
+    return [model.strip() for model in (enabled_models or []) if str(model).strip()]
+
+
+def _is_public_custom_provider(provider_value: Any) -> bool:
+    from app.core.edition import get_edition
+
+    if get_edition().enterprise:
+        return False
+    return str(provider_value).lower() == "custom"
+
+
 def _assert_public_custom_direct_fields(
     provider_value: Any,
     *,
@@ -246,19 +258,43 @@ def _assert_public_custom_direct_fields(
     enabled_models: Optional[List[str]],
 ) -> None:
     """Public custom credentials need a direct endpoint and at least one model."""
-    from app.core.edition import get_edition
-
-    if get_edition().enterprise:
-        return
-    if str(provider_value).lower() != "custom":
+    if not _is_public_custom_provider(provider_value):
         return
     if not (endpoint_url or "").strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="endpoint_url is required for custom providers on public builds.",
         )
-    models = [model.strip() for model in (enabled_models or []) if str(model).strip()]
-    if not models:
+    if not _normalized_enabled_models(enabled_models):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="enabled_models is required for custom providers on public builds.",
+        )
+
+
+def _assert_public_custom_update_fields(
+    provider_value: Any,
+    *,
+    update_data: dict,
+    stored_enabled_models: Optional[List[str]],
+) -> None:
+    """Keep public custom endpoints and model lists from being cleared.
+
+    Older custom credentials may lack enabled_models. Updates that leave those
+    fields unchanged, including rename, key rotation, and disable, must succeed.
+    """
+    if not _is_public_custom_provider(provider_value):
+        return
+    if "endpoint_url" in update_data and not (update_data["endpoint_url"] or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="endpoint_url is required for custom providers on public builds.",
+        )
+    if "enabled_models" not in update_data:
+        return
+    next_models = _normalized_enabled_models(update_data["enabled_models"])
+    stored_models = _normalized_enabled_models(stored_enabled_models)
+    if not next_models and stored_models:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="enabled_models is required for custom providers on public builds.",
@@ -501,20 +537,10 @@ async def update_aiprovider(
 
     _assert_gateway_update_allowed(organization_id, db_aiprovider, update_data)
 
-    next_endpoint_url = (
-        update_data["endpoint_url"]
-        if "endpoint_url" in update_data
-        else db_aiprovider.endpoint_url
-    )
-    next_enabled_models = (
-        update_data["enabled_models"]
-        if "enabled_models" in update_data
-        else db_aiprovider.enabled_models
-    )
-    _assert_public_custom_direct_fields(
+    _assert_public_custom_update_fields(
         db_aiprovider.provider,
-        endpoint_url=next_endpoint_url,
-        enabled_models=next_enabled_models,
+        update_data=update_data,
+        stored_enabled_models=db_aiprovider.enabled_models,
     )
 
     skip_fields = {

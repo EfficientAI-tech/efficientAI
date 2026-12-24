@@ -106,6 +106,126 @@ def test_public_custom_update_cannot_clear_endpoint_url(authenticated_client):
     assert listed.json()["endpoint_url"] == "https://llm.example.com/v1"
 
 
+def _insert_legacy_custom_provider(db_session, org_id, **overrides):
+    row = AIProvider(
+        organization_id=org_id,
+        provider="custom",
+        api_key=encrypt_api_key(overrides.get("api_key", "sk-legacy-custom")),
+        name=overrides.get("name", "Legacy custom"),
+        endpoint_url=overrides.get("endpoint_url", "https://llm.example.com/v1"),
+        enabled_models=overrides.get("enabled_models"),
+        gateway_model=overrides.get("gateway_model", "openai/gpt-4o"),
+        routing_mode=overrides.get("routing_mode", "direct"),
+        is_active=overrides.get("is_active", True),
+    )
+    db_session.add(row)
+    db_session.commit()
+    db_session.refresh(row)
+    return row
+
+
+def test_legacy_custom_without_enabled_models_can_be_renamed(
+    authenticated_client, db_session, org_id
+):
+    row = _insert_legacy_custom_provider(db_session, org_id)
+
+    response = authenticated_client.put(
+        f"/api/v1/aiproviders/{row.id}",
+        json={"name": "Renamed legacy custom"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["name"] == "Renamed legacy custom"
+    assert body["endpoint_url"] == "https://llm.example.com/v1"
+    assert body["enabled_models"] is None
+    assert body["gateway_model"] == "openai/gpt-4o"
+
+
+def test_legacy_custom_without_enabled_models_can_rotate_key(
+    authenticated_client, db_session, org_id
+):
+    row = _insert_legacy_custom_provider(db_session, org_id)
+
+    response = authenticated_client.put(
+        f"/api/v1/aiproviders/{row.id}",
+        json={"api_key": "sk-legacy-custom-rotated"},
+    )
+    assert response.status_code == 200
+    assert response.json()["name"] == "Legacy custom"
+    assert response.json()["enabled_models"] is None
+
+
+def test_legacy_custom_without_enabled_models_can_be_disabled(
+    authenticated_client, db_session, org_id
+):
+    row = _insert_legacy_custom_provider(db_session, org_id)
+
+    response = authenticated_client.put(
+        f"/api/v1/aiproviders/{row.id}",
+        json={"is_active": False},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["is_active"] is False
+    assert body["endpoint_url"] == "https://llm.example.com/v1"
+    assert body["enabled_models"] is None
+
+
+def test_legacy_custom_update_may_resubmit_empty_enabled_models(
+    authenticated_client, db_session, org_id
+):
+    row = _insert_legacy_custom_provider(db_session, org_id)
+
+    response = authenticated_client.put(
+        f"/api/v1/aiproviders/{row.id}",
+        json={"name": "Still legacy", "enabled_models": None},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["name"] == "Still legacy"
+    assert body["enabled_models"] is None
+
+
+def test_legacy_custom_can_add_enabled_models_later(
+    authenticated_client, db_session, org_id
+):
+    row = _insert_legacy_custom_provider(db_session, org_id)
+
+    response = authenticated_client.put(
+        f"/api/v1/aiproviders/{row.id}",
+        json={"enabled_models": ["openai/gpt-4o"]},
+    )
+    assert response.status_code == 200
+    assert response.json()["enabled_models"] == ["openai/gpt-4o"]
+
+
+def test_public_custom_update_cannot_clear_enabled_models(authenticated_client):
+    created = authenticated_client.post(
+        "/api/v1/aiproviders",
+        json={
+            "provider": "custom",
+            "name": "Keep models",
+            "api_key": "sk-custom-direct",
+            "routing_mode": "direct",
+            "endpoint_url": "https://llm.example.com/v1",
+            "enabled_models": ["openai/gpt-4o"],
+        },
+    )
+    assert created.status_code == 201
+    provider_id = created.json()["id"]
+
+    response = authenticated_client.put(
+        f"/api/v1/aiproviders/{provider_id}",
+        json={"enabled_models": None},
+    )
+    assert response.status_code == 400
+    assert "enabled_models" in response.json()["detail"]
+
+    listed = authenticated_client.get(f"/api/v1/aiproviders/{provider_id}")
+    assert listed.status_code == 200
+    assert listed.json()["enabled_models"] == ["openai/gpt-4o"]
+
+
 def test_create_aiprovider_gateway_routing_rejected_on_public_build(authenticated_client):
     response = authenticated_client.post(
         "/api/v1/aiproviders",
