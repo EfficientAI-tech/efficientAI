@@ -28,7 +28,7 @@ _gepa_install_attempted = False
 
 
 def _lazy_install_gepa() -> bool:
-    """One-shot attempt to pip-install gepa + dspy at runtime."""
+    """One-shot attempt to pip-install gepa at runtime."""
     global _gepa_install_attempted
     if _gepa_install_attempted:
         return False
@@ -38,10 +38,10 @@ def _lazy_install_gepa() -> bool:
     try:
         import subprocess, sys
         subprocess.check_call(
-            [sys.executable, "-m", "pip", "install", "--quiet", "gepa", "dspy"],
+            [sys.executable, "-m", "pip", "install", "--quiet", "gepa"],
             timeout=300,
         )
-        logger.info("[GEPA] gepa + dspy installed successfully")
+        logger.info("[GEPA] gepa installed successfully")
         return True
     except Exception as install_err:
         logger.warning(f"[GEPA] Auto-install failed: {install_err}")
@@ -63,11 +63,11 @@ def _ensure_gepa():
             except ImportError as e:
                 raise ImportError(
                     f"[GEPA] Still not importable after install: {e}. "
-                    "Try manually: pip install gepa dspy"
+                    "Try manually: pip install gepa"
                 ) from e
         raise ImportError(
             "[GEPA] Not installed and auto-install failed. "
-            "Install manually: pip install gepa dspy"
+            "Install manually: pip install gepa"
         )
 
 
