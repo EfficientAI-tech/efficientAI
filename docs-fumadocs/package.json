@@ -24,7 +24,7 @@
     "ci:check": "npm run validate:docs && npm run check:links && npm run test:cloudfront-uri && npm run types:check && npm run build && npm run verify:routes"
   },
   "dependencies": {
-    "fumadocs-core": "16.15.9",
+    "fumadocs-core": "17.0.3",
     "fumadocs-mdx": "15.0.4",
     "fumadocs-openapi": "^11.4.2",
     "fumadocs-ui": "16.15.9",
