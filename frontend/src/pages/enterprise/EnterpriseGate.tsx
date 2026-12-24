@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useLicenseStore } from '../../store/licenseStore'
 import EnterpriseUpgrade from './EnterpriseUpgrade'
-import { resolveEnterpriseGate } from './enterpriseGate'
+import { resolveEnterpriseGate } from './resolveEnterpriseGate'
 
 export default function EnterpriseGate({
   feature,

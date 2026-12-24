@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { resolveEnterpriseGate } from './enterpriseGate'
+import { resolveEnterpriseGate } from './resolveEnterpriseGate'
 
 const srcRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -82,6 +82,15 @@ describe('public license-needed screens', () => {
     expect(blindTest).toContain('EnterpriseUpgrade')
     expect(blindTest).toContain('feature="voice_playground"')
     expect(blindTest).not.toContain('Blind tests are not included')
+    expect(blindTest).not.toContain('fetchLicense')
+    expect(blindTest).not.toContain('useLicenseStore')
+  })
+
+  it('keeps enterprise page filenames distinct on case-insensitive filesystems', () => {
+    const stems = readdirSync(resolve(srcRoot, 'pages/enterprise'))
+      .filter((name) => !name.endsWith('.test.ts'))
+      .map((name) => name.replace(/\.[^.]+$/, '').toLowerCase())
+    expect(new Set(stems).size).toBe(stems.length)
   })
 
   it('keeps upgrade titles available before the license catalog loads', () => {
