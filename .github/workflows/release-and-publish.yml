@@ -292,21 +292,21 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Download API digests
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: /tmp/digests/api
           pattern: api-digest-*
           merge-multiple: true
 
       - name: Download Worker digests
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: /tmp/digests/worker
           pattern: worker-digest-*
           merge-multiple: true
 
       - name: Download Harbor worker digests
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: /tmp/digests/worker-harbor
           pattern: worker-harbor-digest-*
