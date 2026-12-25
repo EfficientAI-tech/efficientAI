@@ -382,8 +382,6 @@ def count_traces(
     status: Optional[str] = None,
     since: Optional[datetime] = None,
     exclude_playground_websocket: bool = False,
-    source: Optional[str] = None,
-    exclude_imported: bool = False,
     import_job_id: Optional[str] = None,
     search: Optional[str] = None,
     environment: Optional[str] = None,
@@ -395,8 +393,6 @@ def count_traces(
         status=status,
         since=since,
         exclude_playground_websocket=exclude_playground_websocket,
-        source=source,
-        exclude_imported=exclude_imported,
         import_job_id=import_job_id,
         search=search,
         environment=environment,
@@ -582,8 +578,6 @@ def _trace_list_filters(
     status: Optional[str] = None,
     since: Optional[datetime] = None,
     exclude_playground_websocket: bool = False,
-    source: Optional[str] = None,
-    exclude_imported: bool = False,
     import_job_id: Optional[str] = None,
     search: Optional[str] = None,
     environment: Optional[str] = None,
@@ -594,11 +588,6 @@ def _trace_list_filters(
         "workspace_id = {ws_id:UUID}",
     ]
     params: Dict[str, Any] = {"org_id": organization_id, "ws_id": workspace_id}
-    if source:
-        conditions.append("source = {source:String}")
-        params["source"] = source
-    if exclude_imported:
-        conditions.append("(source = '' OR source = 'live' OR source IS NULL)")
     if import_job_id:
         conditions.append("import_job_id = {import_job_id:String}")
         params["import_job_id"] = import_job_id
@@ -641,8 +630,6 @@ def list_traces(
     cursor: Optional[str] = None,
     since: Optional[datetime] = None,
     exclude_playground_websocket: bool = False,
-    source: Optional[str] = None,
-    exclude_imported: bool = False,
     import_job_id: Optional[str] = None,
     search: Optional[str] = None,
     environment: Optional[str] = None,
@@ -655,8 +642,6 @@ def list_traces(
         status=status,
         since=since,
         exclude_playground_websocket=exclude_playground_websocket,
-        source=source,
-        exclude_imported=exclude_imported,
         import_job_id=import_job_id,
         search=search,
         environment=environment,
@@ -694,8 +679,6 @@ def list_traces(
         status=status,
         since=since,
         exclude_playground_websocket=exclude_playground_websocket,
-        source=source,
-        exclude_imported=exclude_imported,
         import_job_id=import_job_id,
         search=search,
         environment=environment,

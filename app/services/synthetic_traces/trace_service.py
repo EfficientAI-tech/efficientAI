@@ -1025,7 +1025,6 @@ def list_traces(
     cursor: Optional[str] = None,
     since: Optional[datetime] = None,
     exclude_playground_websocket: bool = False,
-    exclude_imported: bool = True,
 ) -> tuple[List[SyntheticCallTrace], Optional[int], Optional[str], bool]:
     if not ch_trace_ops.use_ch() and not _pg_trace_table_available(db):
         return [], 0, None, False
@@ -1040,7 +1039,6 @@ def list_traces(
             cursor=cursor,
             since=since,
             exclude_playground_websocket=exclude_playground_websocket,
-            exclude_imported=exclude_imported,
         )
 
     _require_pg_trace_storage(db)
@@ -1107,7 +1105,6 @@ def count_traces(
     status: Optional[str] = None,
     since: Optional[datetime] = None,
     exclude_playground_websocket: bool = False,
-    exclude_imported: bool = True,
 ) -> int:
     if ch_trace_ops.use_ch():
         from app.services.synthetic_traces.clickhouse_store import count_traces as ch_count_traces
@@ -1118,7 +1115,6 @@ def count_traces(
             status=status,
             since=since,
             exclude_playground_websocket=exclude_playground_websocket,
-            exclude_imported=exclude_imported,
         )
     _, total, _, _ = list_traces(
         db,
@@ -1129,7 +1125,6 @@ def count_traces(
         status=status,
         since=since,
         exclude_playground_websocket=exclude_playground_websocket,
-        exclude_imported=exclude_imported,
     )
     return int(total or 0)
 

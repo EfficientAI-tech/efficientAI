@@ -13,16 +13,35 @@ from app.services.langfuse.errors import ClickHouseMemoryLimitError, is_clickhou
 from app.services.synthetic_traces.clickhouse_store import (
     TraceRecord,
     _TRACE_COLUMNS,
+    _TRACE_LIST_COLUMNS,
+    _ch_to_dt,
+    _decode_trace_cursor,
     _dt_to_ch,
+    _encode_trace_cursor,
     _json_dumps,
     _json_loads,
     _row_to_trace,
     _utcnow,
-    delete_trace_record,
-    get_observations,
-    get_trace_by_id,
-    list_traces,
 )
+
+_LANGFUSE_TRACES = "langfuse_traces"
+_LANGFUSE_OBSERVATIONS = "langfuse_observations"
+_READ_SETTINGS = {"max_threads": 1}
+_TRACE_DETAIL_COLUMNS = [
+    "trace_uuid",
+    "organization_id",
+    "workspace_id",
+    "environment",
+    "source",
+    "external_trace_id",
+    "import_job_id",
+    "status",
+    "started_at",
+    "ended_at",
+    "component_aggregates",
+    "span_count",
+    "updated_at",
+]
 
 
 def _header_row(trace: TraceRecord) -> list:
@@ -97,7 +116,7 @@ def bulk_upsert_headers(
     if not traces or not clickhouse_enabled():
         return 0
     rows = [_header_row(trace) for trace in traces]
-    _insert_rows("call_traces", rows, _TRACE_COLUMNS, flush_rows=flush_rows)
+    _insert_rows(_LANGFUSE_TRACES, rows, _TRACE_COLUMNS, flush_rows=flush_rows)
     return len(rows)
 
 
@@ -151,7 +170,7 @@ def bulk_insert_observations(
         "status_message",
         "received_at",
     ]
-    _insert_rows("trace_observations", rows, columns, flush_rows=flush_rows)
+    _insert_rows(_LANGFUSE_OBSERVATIONS, rows, columns, flush_rows=flush_rows)
     return len(rows)
 
 
@@ -222,13 +241,14 @@ def _load_spans_for_traces(
         return {}
     result = get_client().query(
         """
-        SELECT trace_uuid, span_id, parent_span_id, name, kind, start_time_unix_nano,
-               end_time_unix_nano, attributes
-        FROM trace_observations FINAL
+        SELECT trace_uuid, span_id, parent_span_id, name
+        FROM langfuse_observations
         WHERE workspace_id = {ws_id:UUID} AND trace_uuid IN {ids:Array(UUID)}
-        ORDER BY start_time_unix_nano ASC
+        ORDER BY received_at DESC
+        LIMIT 1 BY trace_uuid, span_id
         """,
         parameters={"ws_id": workspace_id, "ids": trace_ids},
+        settings=_READ_SETTINGS,
     )
     grouped: Dict[str, List[Dict[str, Any]]] = {}
     for row in result.result_rows:
@@ -237,10 +257,6 @@ def _load_spans_for_traces(
                 "span_id": row[1],
                 "parent_span_id": row[2],
                 "name": row[3],
-                "kind": row[4],
-                "start_time_unix_nano": row[5],
-                "end_time_unix_nano": row[6],
-                "attributes": _as_dict(row[7]),
             }
         )
     return grouped
@@ -277,14 +293,12 @@ def list_imported_environments(
     conditions = [
         "organization_id = {org_id:UUID}",
         "workspace_id = {ws_id:UUID}",
-        "source = {source:String}",
         "environment IS NOT NULL",
         "environment != ''",
     ]
     params: Dict[str, Any] = {
         "org_id": organization_id,
         "ws_id": workspace_id,
-        "source": LANGFUSE_SOURCE,
     }
     if import_job_id:
         conditions.append("import_job_id = {import_job_id:String}")
@@ -292,13 +306,87 @@ def list_imported_environments(
     result = get_client().query(
         f"""
         SELECT DISTINCT environment
-        FROM call_traces FINAL
+        FROM langfuse_traces
         WHERE {' AND '.join(conditions)}
         ORDER BY environment ASC
         """,
         parameters=params,
     )
     return [str(row[0]) for row in result.result_rows if row and row[0]]
+
+
+def _imported_list_filters(
+    *,
+    organization_id: UUID,
+    workspace_id: UUID,
+    import_job_id: Optional[str] = None,
+    search: Optional[str] = None,
+    environment: Optional[str] = None,
+    min_span_count: Optional[int] = None,
+) -> Tuple[str, Dict[str, Any]]:
+    conditions = [
+        "organization_id = {org_id:UUID}",
+        "workspace_id = {ws_id:UUID}",
+    ]
+    params: Dict[str, Any] = {"org_id": organization_id, "ws_id": workspace_id}
+    if import_job_id:
+        conditions.append("import_job_id = {import_job_id:String}")
+        params["import_job_id"] = import_job_id
+    if search and search.strip():
+        conditions.append(
+            "("
+            "positionCaseInsensitive(ifNull(external_trace_id, ''), {search:String}) > 0 "
+            "OR positionCaseInsensitive(toString(trace_uuid), {search:String}) > 0 "
+            "OR positionCaseInsensitive(ifNull(component_aggregates, ''), {search:String}) > 0"
+            ")"
+        )
+        params["search"] = search.strip()
+    if environment and environment.strip() and environment.strip().lower() != "all":
+        conditions.append("environment = {environment:String}")
+        params["environment"] = environment.strip()
+    if min_span_count is not None and int(min_span_count) > 0:
+        conditions.append("span_count >= {min_span_count:UInt32}")
+        params["min_span_count"] = int(min_span_count)
+    return " AND ".join(conditions), params
+
+
+def _count_imported_traces(where: str, params: Dict[str, Any]) -> int:
+    result = get_client().query(
+        f"SELECT uniqExact(trace_uuid) FROM langfuse_traces WHERE {where}",
+        parameters=params,
+    )
+    return int(result.result_rows[0][0]) if result.result_rows else 0
+
+
+def _fetch_imported_traces_by_keys(
+    *,
+    where_clause: str,
+    params: Dict[str, Any],
+    keys: List[Tuple[UUID, Any]],
+) -> List[TraceRecord]:
+    if not keys:
+        return []
+    cols = ", ".join(_TRACE_LIST_COLUMNS)
+    fetch_params = dict(params)
+    fetch_params["page_ids"] = [trace_id for trace_id, _started in keys]
+    fetch_params["page_started"] = [
+        _dt_to_ch(_ch_to_dt(started) or started) for _trace_id, started in keys
+    ]
+    result = get_client().query(
+        f"SELECT {cols} FROM langfuse_traces "
+        f"WHERE ({where_clause}) "
+        f"AND trace_uuid IN {{page_ids:Array(UUID)}} "
+        f"AND started_at IN {{page_started:Array(DateTime64(3))}} "
+        f"ORDER BY updated_at DESC LIMIT 1 BY trace_uuid",
+        parameters=fetch_params,
+    )
+    by_id = {
+        trace.id: trace
+        for trace in (
+            _row_to_trace(row, list(result.column_names)) for row in result.result_rows
+        )
+    }
+    return [by_id[trace_id] for trace_id, _started in keys if trace_id in by_id]
 
 
 def list_imported_traces(
@@ -313,19 +401,55 @@ def list_imported_traces(
     environment: Optional[str] = None,
     min_span_count: Optional[int] = None,
 ) -> Tuple[List[TraceRecord], Optional[int], Optional[str], bool]:
-    return list_traces(
+    client = get_client()
+    where, params = _imported_list_filters(
         organization_id=organization_id,
         workspace_id=workspace_id,
-        skip=skip,
-        limit=limit,
-        cursor=cursor,
-        source=LANGFUSE_SOURCE,
-        exclude_imported=False,
         import_job_id=import_job_id,
         search=search,
         environment=environment,
         min_span_count=min_span_count,
     )
+    latest_keys = (
+        f"SELECT trace_uuid, started_at FROM langfuse_traces WHERE {where} "
+        f"ORDER BY updated_at DESC LIMIT 1 BY trace_uuid"
+    )
+
+    if cursor:
+        started_at, trace_id = _decode_trace_cursor(cursor)
+        params["cursor_started"] = _dt_to_ch(started_at)
+        params["cursor_id"] = trace_id
+        cursor_where = (
+            f"started_at < {{cursor_started:DateTime64(3)}} "
+            f"OR (started_at = {{cursor_started:DateTime64(3)}} AND trace_uuid < {{cursor_id:UUID}})"
+        )
+        result = client.query(
+            f"SELECT trace_uuid, started_at FROM ({latest_keys}) "
+            f"WHERE {cursor_where} "
+            f"ORDER BY started_at DESC, trace_uuid DESC LIMIT {limit + 1}",
+            parameters=params,
+        )
+        page_keys = [(UUID(str(row[0])), row[1]) for row in result.result_rows]
+        has_more = len(page_keys) > limit
+        if has_more:
+            page_keys = page_keys[:limit]
+        rows = _fetch_imported_traces_by_keys(
+            where_clause=where, params=params, keys=page_keys
+        )
+        next_cursor = _encode_trace_cursor(rows[-1]) if has_more and rows else None
+        return rows, None, next_cursor, has_more
+
+    total = _count_imported_traces(where, params)
+    result = client.query(
+        f"SELECT trace_uuid, started_at FROM ({latest_keys}) "
+        f"ORDER BY started_at DESC, trace_uuid DESC LIMIT {limit} OFFSET {skip}",
+        parameters=params,
+    )
+    page_keys = [(UUID(str(row[0])), row[1]) for row in result.result_rows]
+    rows = _fetch_imported_traces_by_keys(
+        where_clause=where, params=params, keys=page_keys
+    )
+    return rows, total, None, False
 
 
 def list_imported_trace_ids_for_job(
@@ -351,24 +475,123 @@ def list_imported_trace_ids_for_job(
     return ids
 
 
+def _imported_trace_exists(
+    *,
+    organization_id: UUID,
+    workspace_id: UUID,
+    trace_id: UUID,
+) -> bool:
+    if not clickhouse_enabled():
+        return False
+    result = get_client().query(
+        "SELECT 1 FROM langfuse_traces "
+        "WHERE organization_id = {org_id:UUID} "
+        "AND workspace_id = {ws_id:UUID} "
+        "AND trace_uuid = {trace_id:UUID} "
+        "LIMIT 1",
+        parameters={
+            "org_id": organization_id,
+            "ws_id": workspace_id,
+            "trace_id": trace_id,
+        },
+        settings=_READ_SETTINGS,
+    )
+    return bool(result.result_rows)
+
+
+def _get_imported_trace_record(
+    *,
+    organization_id: UUID,
+    workspace_id: UUID,
+    trace_id: UUID,
+) -> Optional[TraceRecord]:
+    if not clickhouse_enabled():
+        return None
+    cols = ", ".join(_TRACE_DETAIL_COLUMNS)
+    result = get_client().query(
+        f"SELECT {cols} FROM langfuse_traces "
+        "WHERE organization_id = {org_id:UUID} "
+        "AND workspace_id = {ws_id:UUID} "
+        "AND trace_uuid = {trace_id:UUID} "
+        "ORDER BY updated_at DESC LIMIT 1",
+        parameters={
+            "org_id": organization_id,
+            "ws_id": workspace_id,
+            "trace_id": trace_id,
+        },
+        settings=_READ_SETTINGS,
+    )
+    if not result.result_rows:
+        return None
+    return _row_to_trace(result.result_rows[0], list(result.column_names))
+
+
+def _get_imported_observations(
+    *,
+    workspace_id: UUID,
+    trace_id: UUID,
+) -> List[Dict[str, Any]]:
+    result = get_client().query(
+        """
+        SELECT span_id, parent_span_id, name, kind, start_time_unix_nano,
+               end_time_unix_nano, attributes, status_code, status_message
+        FROM langfuse_observations
+        WHERE workspace_id = {ws_id:UUID} AND trace_uuid = {trace_id:UUID}
+        ORDER BY span_id, received_at DESC
+        LIMIT 1 BY span_id
+        """,
+        parameters={"ws_id": workspace_id, "trace_id": trace_id},
+        settings=_READ_SETTINGS,
+    )
+    spans: List[Dict[str, Any]] = []
+    for row in result.result_rows:
+        span: Dict[str, Any] = {
+            "span_id": row[0],
+            "parent_span_id": row[1],
+            "name": row[2],
+            "kind": row[3],
+            "start_time_unix_nano": row[4],
+            "end_time_unix_nano": row[5],
+            "attributes": _as_dict(row[6]),
+            "events": [],
+        }
+        if row[7]:
+            span["status"] = {"code": row[7], "message": row[8]}
+        spans.append(span)
+    spans.sort(key=lambda span: int(span.get("start_time_unix_nano") or 0))
+    return spans
+
+
 def delete_imported_trace(
     *,
     organization_id: UUID,
     workspace_id: UUID,
     trace_id: UUID,
 ) -> bool:
-    trace = get_trace_by_id(
+    if not _imported_trace_exists(
         organization_id=organization_id,
         workspace_id=workspace_id,
         trace_id=trace_id,
-    )
-    if trace is None or (trace.source or "live") != LANGFUSE_SOURCE:
+    ):
         return False
-    return delete_trace_record(
-        organization_id=organization_id,
-        workspace_id=workspace_id,
-        trace_id=trace_id,
+    params = {
+        "org_id": organization_id,
+        "ws_id": workspace_id,
+        "trace_id": trace_id,
+    }
+    client = get_client()
+    client.command(
+        "ALTER TABLE langfuse_observations DELETE WHERE "
+        "workspace_id = {ws_id:UUID} AND trace_uuid = {trace_id:UUID}",
+        parameters=params,
     )
+    client.command(
+        "ALTER TABLE langfuse_traces DELETE WHERE "
+        "organization_id = {org_id:UUID} AND workspace_id = {ws_id:UUID} "
+        "AND trace_uuid = {trace_id:UUID}",
+        parameters=params,
+    )
+    return True
 
 
 def delete_imported_traces_for_job(
@@ -377,18 +600,39 @@ def delete_imported_traces_for_job(
     workspace_id: UUID,
     import_job_id: str,
 ) -> int:
-    deleted = 0
-    for trace_id in list_imported_trace_ids_for_job(
-        organization_id=organization_id,
-        workspace_id=workspace_id,
-        import_job_id=import_job_id,
-    ):
-        if delete_imported_trace(
-            organization_id=organization_id,
-            workspace_id=workspace_id,
-            trace_id=trace_id,
-        ):
-            deleted += 1
+    if not clickhouse_enabled():
+        return 0
+    params = {
+        "org_id": organization_id,
+        "ws_id": workspace_id,
+        "import_job_id": import_job_id,
+    }
+    client = get_client()
+    count_result = client.query(
+        "SELECT uniqExact(trace_uuid) FROM langfuse_traces "
+        "WHERE organization_id = {org_id:UUID} "
+        "AND workspace_id = {ws_id:UUID} "
+        "AND import_job_id = {import_job_id:String}",
+        parameters=params,
+    )
+    deleted = int(count_result.result_rows[0][0]) if count_result.result_rows else 0
+    if deleted == 0:
+        return 0
+    client.command(
+        "ALTER TABLE langfuse_observations DELETE WHERE "
+        "workspace_id = {ws_id:UUID} AND trace_uuid IN ("
+        "SELECT trace_uuid FROM langfuse_traces "
+        "WHERE organization_id = {org_id:UUID} "
+        "AND workspace_id = {ws_id:UUID} "
+        "AND import_job_id = {import_job_id:String})",
+        parameters=params,
+    )
+    client.command(
+        "ALTER TABLE langfuse_traces DELETE WHERE "
+        "organization_id = {org_id:UUID} AND workspace_id = {ws_id:UUID} "
+        "AND import_job_id = {import_job_id:String}",
+        parameters=params,
+    )
     return deleted
 
 
@@ -398,16 +642,14 @@ def get_imported_trace(
     workspace_id: UUID,
     trace_id: UUID,
 ) -> Optional[Dict[str, Any]]:
-    trace = get_trace_by_id(
+    trace = _get_imported_trace_record(
         organization_id=organization_id,
         workspace_id=workspace_id,
         trace_id=trace_id,
     )
     if trace is None or trace.workspace_id != workspace_id:
         return None
-    if (trace.source or "live") != LANGFUSE_SOURCE:
-        return None
-    spans = get_observations(trace.id, workspace_id=workspace_id)
+    spans = _get_imported_observations(workspace_id=workspace_id, trace_id=trace.id)
     summary = summarize_imported_trace(trace, spans)
     summary["spans"] = [_span_without_io(span) for span in spans]
     return summary
@@ -432,14 +674,11 @@ def get_imported_observation(
     trace_id: UUID,
     span_id: str,
 ) -> Optional[Dict[str, Any]]:
-    trace = get_trace_by_id(
+    if not _imported_trace_exists(
         organization_id=organization_id,
         workspace_id=workspace_id,
         trace_id=trace_id,
-    )
-    if trace is None or trace.workspace_id != workspace_id:
-        return None
-    if (trace.source or "live") != LANGFUSE_SOURCE:
+    ):
         return None
     if not clickhouse_enabled():
         return None
@@ -447,13 +686,15 @@ def get_imported_observation(
         """
         SELECT span_id, parent_span_id, name, kind, start_time_unix_nano,
                end_time_unix_nano, attributes, events, status_code, status_message
-        FROM trace_observations FINAL
+        FROM langfuse_observations
         WHERE workspace_id = {ws_id:UUID}
           AND trace_uuid = {trace_id:UUID}
           AND span_id = {span_id:String}
+        ORDER BY received_at DESC
         LIMIT 1
         """,
-        parameters={"ws_id": workspace_id, "trace_id": trace.id, "span_id": span_id},
+        parameters={"ws_id": workspace_id, "trace_id": trace_id, "span_id": span_id},
+        settings=_READ_SETTINGS,
     )
     if not result.result_rows:
         return None

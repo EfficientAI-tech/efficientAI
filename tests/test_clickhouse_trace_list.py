@@ -1,4 +1,4 @@
-"""ClickHouse trace list queries stay narrow and skip imported Langfuse rows."""
+"""ClickHouse live trace list queries stay narrow and read call_traces only."""
 
 from datetime import datetime, timezone
 from uuid import UUID
@@ -56,15 +56,16 @@ def test_list_traces_pages_ids_then_fetches_narrow_rows(monkeypatch):
         skip=0,
         limit=15,
         exclude_playground_websocket=True,
-        exclude_imported=True,
     )
 
     assert total == 1
     assert len(rows) == 1
     assert rows[0].id == TRACE_ID
     joined = "\n".join(client.queries)
+    assert "FROM call_traces" in joined
+    assert "langfuse_traces" not in joined
     assert "FROM call_traces FINAL" not in joined
-    assert "source = 'live'" in joined
+    assert "source = 'live'" not in joined
     assert "transport != 'websocket' OR evaluator_result_id IS NOT NULL" in joined
     fetch_sql = client.queries[-1]
     assert "turns" not in fetch_sql

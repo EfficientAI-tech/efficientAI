@@ -334,9 +334,8 @@ export default function LangfuseTraceDetailPanel({
                     return (
                       <div
                         key={row.span_id}
-                        className={`flex w-full items-start gap-1 px-2 py-1.5 ${
-                          active ? 'bg-primary-50' : 'hover:bg-gray-50'
-                        }`}
+                        className={`flex w-full items-start gap-1 px-2 py-1.5 ${active ? 'bg-primary-50' : 'hover:bg-gray-50'
+                          }`}
                         style={{ paddingLeft: 8 + row.depth * 14 }}
                       >
                         {hasChildren && !filtering ? (
@@ -362,9 +361,8 @@ export default function LangfuseTraceDetailPanel({
                         >
                           <span className="flex items-start gap-2">
                             <span
-                              className={`mt-0.5 rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
-                                TYPE_STYLES[type] || TYPE_STYLES.SPAN
-                              }`}
+                              className={`mt-0.5 rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase ${TYPE_STYLES[type] || TYPE_STYLES.SPAN
+                                }`}
                             >
                               {type}
                             </span>
@@ -417,9 +415,8 @@ export default function LangfuseTraceDetailPanel({
               <div className="rounded-lg border border-gray-200 bg-white p-5 shadow">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className={`rounded border px-2 py-0.5 text-xs font-semibold uppercase ${
-                      TYPE_STYLES[observationType(selected)] || TYPE_STYLES.SPAN
-                    }`}
+                    className={`rounded border px-2 py-0.5 text-xs font-semibold uppercase ${TYPE_STYLES[observationType(selected)] || TYPE_STYLES.SPAN
+                      }`}
                   >
                     {observationType(selected)}
                   </span>

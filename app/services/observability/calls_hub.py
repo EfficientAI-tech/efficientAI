@@ -157,7 +157,6 @@ def _count_traces(
         status=status,
         since=since,
         exclude_playground_websocket=True,
-        exclude_imported=True,
     )
 
 
@@ -215,7 +214,6 @@ def list_calls_hub_page(
         status=trace_list_status,
         since=since,
         exclude_playground_websocket=True,
-        exclude_imported=True,
     )
     if search and search.strip():
         trace_rows_window = [r for r in trace_rows_window if _trace_rows_match_search(r, search)]

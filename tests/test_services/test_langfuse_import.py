@@ -223,6 +223,7 @@ def test_bulk_insert_observations_uses_requested_flush_size(monkeypatch):
     )
     assert written == 260
     assert [item["count"] for item in client.inserts] == [250, 10]
+    assert all(item["table"] == "langfuse_observations" for item in client.inserts)
     assert all(item["settings"]["max_insert_block_size"] == 250 for item in client.inserts)
 
 

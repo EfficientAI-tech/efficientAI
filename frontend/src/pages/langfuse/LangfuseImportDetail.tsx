@@ -31,6 +31,8 @@ type ImportJob = {
   range_start?: string | null
   range_end?: string | null
   created_at?: string | null
+  finished_at?: string | null
+  created_by_email?: string | null
   last_error?: string | null
   windows_total?: number
   windows_completed?: number
@@ -143,7 +145,7 @@ export default function LangfuseImportDetail() {
   })
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <ToastContainer />
       <div className="flex items-center justify-between">
         <Link
@@ -203,27 +205,6 @@ export default function LangfuseImportDetail() {
         </div>
       </div>
 
-      <div className="rounded-lg bg-white p-6 shadow">
-        <div className="min-w-0">
-          <h1 className="truncate text-2xl font-bold text-gray-900">{importTitle}</h1>
-          <div className="mt-3 flex min-w-0 max-w-full flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-gray-600">
-            {job?.status && <StatusBadge status={job.status} />}
-            <AuditMetaChip label="Provider" value="Langfuse" />
-            <AuditMetaChip label="Project" value={job?.discovery?.project?.name || job?.discovery?.project?.id} />
-            <AuditMetaChip label="Dataset" value={job?.dataset} />
-            <AuditMetaChip
-              label="Range"
-              value={
-                job?.range_start && job?.range_end
-                  ? `${new Date(job.range_start).toLocaleDateString()} – ${new Date(job.range_end).toLocaleDateString()}`
-                  : undefined
-              }
-            />
-            <AuditMetaChip label="Created" value={formatWhen(job?.created_at)} />
-          </div>
-        </div>
-      </div>
-
       {jobQuery.isLoading ? (
         <div className="rounded-lg border border-gray-200 bg-white p-12 text-center text-sm text-gray-500">
           <Loader className="mx-auto mb-2 h-5 w-5 animate-spin text-primary-500" />
@@ -231,55 +212,75 @@ export default function LangfuseImportDetail() {
         </div>
       ) : (
         <>
-          <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            {job?.status && (
-              <LangfuseStageTracker
-                embedded
-                status={job.status}
-                windowsCompleted={job.windows_completed}
-                windowsTotal={job.windows_total}
-                currentWindowStatus={job.current_window_status}
-              />
-            )}
-            <div className="mt-4 mb-2.5 flex items-center justify-between border-b border-slate-200 pb-2">
-              <h3 className="text-sm font-semibold text-slate-900">Observation import</h3>
-              <span className="text-sm font-semibold text-slate-900">{importPercent(job)}%</span>
+          <div className="rounded-lg bg-white p-4 shadow">
+            <div className="min-w-0">
+              <h1 className="truncate text-2xl font-bold text-gray-900">{importTitle}</h1>
+              <div className="mt-2 flex min-w-0 max-w-full flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-gray-600">
+                {job?.status && <StatusBadge status={job.status} />}
+                <AuditMetaChip
+                  label="Project"
+                  value={job?.discovery?.project?.name || job?.discovery?.project?.id}
+                />
+                <AuditMetaChip label="Dataset" value={job?.dataset} />
+                <AuditMetaChip label="Created" value={formatWhen(job?.created_at)} />
+                <AuditMetaChip label="Created by" value={job?.created_by_email} />
+                {job?.finished_at ? (
+                  <AuditMetaChip label="Finished" value={formatWhen(job.finished_at)} />
+                ) : null}
+              </div>
             </div>
-            <CallImportProgressBar
-              total={job?.observations_total ?? 0}
-              completed={job?.observations_written ?? 0}
-              failed={job?.status === 'failed' ? 1 : 0}
-            />
-            {job?.windows_total ? (
-              <p className="mt-2 text-xs text-gray-600">
-                {job.windows_completed ?? 0}/{job.windows_total} windows
-                {job.current_window_status ? ` · current window ${job.current_window_status}` : ''}
-                {job.status === 'paused' ? ' · paused' : ''}
-              </p>
-            ) : null}
-            <div className="mt-2.5 grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="rounded-md border border-slate-100 bg-slate-50 p-2">
-                <div className="text-gray-500">Total</div>
-                <div className="font-semibold text-gray-900">{job?.observations_total ?? 0}</div>
+
+            {job?.status && (
+              <div className="mt-4">
+                <LangfuseStageTracker
+                  embedded
+                  status={job.status}
+                  windowsCompleted={job.windows_completed}
+                  windowsTotal={job.windows_total}
+                  currentWindowStatus={job.current_window_status}
+                />
               </div>
-              <div className="rounded-md border border-green-100 bg-slate-50 p-2">
-                <div className="text-green-700">Written</div>
-                <div className="font-semibold text-green-800">{job?.observations_written ?? 0}</div>
+            )}
+
+            <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50/80 p-3 shadow-sm">
+              <div className="mb-2.5 flex items-center justify-between border-b border-slate-200 pb-2">
+                <h3 className="text-sm font-semibold text-slate-900">Observation import</h3>
+                <span className="text-sm font-semibold text-slate-900">{importPercent(job)}%</span>
               </div>
-              <div className="rounded-md border border-slate-100 bg-slate-50 p-2">
-                <div className="text-gray-500">Traces</div>
-                <div className="font-semibold text-gray-900">{job?.traces_written ?? 0}</div>
+              <CallImportProgressBar
+                total={job?.observations_total ?? 0}
+                completed={job?.observations_written ?? 0}
+                failed={job?.status === 'failed' ? 1 : 0}
+              />
+              {job?.current_window_status && job.status !== 'completed' ? (
+                <p className="mt-2 text-xs text-gray-600">
+                  Current window {job.current_window_status}
+                  {job.status === 'paused' ? ' · paused' : ''}
+                </p>
+              ) : null}
+              <div className="mt-2.5 grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="rounded-md border border-slate-100 bg-white p-2">
+                  <div className="text-gray-500">Total</div>
+                  <div className="font-semibold text-gray-900">{job?.observations_total ?? 0}</div>
+                </div>
+                <div className="rounded-md border border-green-100 bg-white p-2">
+                  <div className="text-green-700">Written</div>
+                  <div className="font-semibold text-green-800">{job?.observations_written ?? 0}</div>
+                </div>
+                <div className="rounded-md border border-slate-100 bg-white p-2">
+                  <div className="text-gray-500">Traces</div>
+                  <div className="font-semibold text-gray-900">{job?.traces_written ?? 0}</div>
+                </div>
               </div>
             </div>
           </div>
 
           {job?.last_error && (
             <div
-              className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-sm ${
-                retrying
+              className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-sm ${retrying
                   ? 'border-amber-200 bg-amber-50 text-amber-900'
                   : 'border-red-200 bg-red-50 text-red-800'
-              }`}
+                }`}
             >
               <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
               <div className="min-w-0">
@@ -293,7 +294,7 @@ export default function LangfuseImportDetail() {
           )}
 
           <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow">
-            <div className="flex flex-col gap-3 border-b border-gray-200 px-6 py-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-col gap-3 border-b border-gray-200 px-6 py-3 lg:flex-row lg:items-center lg:justify-between">
               <h2 className="text-lg font-semibold text-gray-900">Traces in this import</h2>
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -381,25 +382,25 @@ export default function LangfuseImportDetail() {
                           className="cursor-pointer hover:bg-gray-50"
                           onClick={() => setSelectedTraceId(trace.id)}
                         >
-                          <td className="px-4 py-4">
+                          <td className="px-4 py-3">
                             <div className="truncate text-sm font-semibold text-gray-900">
                               {trace.name || 'Untitled trace'}
                             </div>
                           </td>
-                          <td className="truncate px-4 py-4 text-sm text-gray-700">
+                          <td className="truncate px-4 py-3 text-sm text-gray-700">
                             {trace.environment || '—'}
                           </td>
-                          <td className="truncate px-4 py-4 text-sm text-gray-700">
+                          <td className="truncate px-4 py-3 text-sm text-gray-700">
                             {formatDuration(trace.duration_ms)}
                           </td>
-                          <td className="truncate px-4 py-4 text-sm text-gray-500">
+                          <td className="truncate px-4 py-3 text-sm text-gray-500">
                             {formatWhen(trace.started_at)}
                           </td>
-                          <td className="truncate px-4 py-4 text-sm text-gray-700">
+                          <td className="truncate px-4 py-3 text-sm text-gray-700">
                             {trace.span_count ?? 0}
                           </td>
                           <td
-                            className="px-4 py-4 text-right"
+                            className="px-4 py-3 text-right"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <button

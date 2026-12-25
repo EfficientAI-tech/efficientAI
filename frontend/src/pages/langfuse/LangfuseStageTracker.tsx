@@ -8,30 +8,27 @@ const STAGES: Array<{
   description: string
   Icon: typeof Clock
 }> = [
-  {
-    index: 1,
-    label: 'Queued',
-    description: 'Import is waiting for a worker.',
-    Icon: Clock,
-  },
-  {
-    index: 2,
-    label: 'Copying observations',
-    description: 'Windows are copied into this workspace.',
-    Icon: Copy,
-  },
-  {
-    index: 3,
-    label: 'Complete',
-    description: 'Traces are ready to inspect.',
-    Icon: Flag,
-  },
-]
+    {
+      index: 1,
+      label: 'Queued',
+      description: 'Import is waiting for a worker.',
+      Icon: Clock,
+    },
+    {
+      index: 2,
+      label: 'Copying observations',
+      description: 'Windows are copied into this workspace.',
+      Icon: Copy,
+    },
+    {
+      index: 3,
+      label: 'Complete',
+      description: 'Traces are ready to inspect.',
+      Icon: Flag,
+    },
+  ]
 
-function stageState(
-  index: 1 | 2 | 3,
-  status: string,
-): StageState {
+function stageState(index: 1 | 2 | 3, status: string): StageState {
   if (status === 'completed') return 'done'
   if (status === 'pending') {
     if (index === 1) return 'active'
@@ -73,8 +70,7 @@ export default function LangfuseStageTracker({
             <li key={stage.index} className="min-w-0 flex-1">
               <div className="flex items-center gap-3">
                 <div
-                  className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full ${
-                    state === 'done'
+                  className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full ${state === 'done'
                       ? 'bg-green-100 text-green-700'
                       : state === 'failed'
                         ? 'bg-red-100 text-red-700'
@@ -83,15 +79,14 @@ export default function LangfuseStageTracker({
                           : state === 'active'
                             ? 'bg-primary-100 text-primary-700'
                             : 'bg-gray-100 text-gray-400'
-                  }`}
+                    }`}
                 >
                   {state === 'done' ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
                 </div>
                 <div className="min-w-0">
                   <div
-                    className={`text-sm font-semibold ${
-                      state === 'pending' ? 'text-gray-500' : 'text-gray-900'
-                    }`}
+                    className={`text-sm font-semibold ${state === 'pending' ? 'text-gray-500' : 'text-gray-900'
+                      }`}
                   >
                     {stage.index}. {stage.label}
                     {state === 'failed' ? ' · Failed' : ''}
@@ -101,9 +96,8 @@ export default function LangfuseStageTracker({
                 </div>
               </div>
               <div
-                className={`ml-9 mt-3 h-0.5 ${
-                  state === 'done' ? 'bg-green-300' : 'bg-gray-200'
-                }`}
+                className={`ml-9 mt-2 h-0.5 ${state === 'done' ? 'bg-green-300' : 'bg-gray-200'
+                  }`}
                 aria-hidden="true"
               />
             </li>
