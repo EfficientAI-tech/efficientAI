@@ -1,10 +1,5 @@
-import EnterpriseFeatureNotice from '../EnterpriseFeatureNotice'
+import EnterpriseUpgrade from '../../../pages/enterprise/EnterpriseUpgrade'
 
 export default function VoicePlayground() {
-  return (
-    <EnterpriseFeatureNotice
-      title="Voice playground is not included"
-      description="This open-source build does not run TTS comparisons or blind tests. Voice playground is available in the EfficientAI enterprise edition."
-    />
-  )
+  return <EnterpriseUpgrade feature="voice_playground" />
 }

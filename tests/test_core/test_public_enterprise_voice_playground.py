@@ -62,7 +62,19 @@ def test_public_frontend_uses_voice_playground_fallbacks():
     assert (fallback_root / "voice_playground" / "VoicePlayground.tsx").exists()
     assert (fallback_root / "voice_playground" / "BlindTestForm.tsx").exists()
     assert 'feature="voice_playground"' in app_source
-    assert "VITE_IS_ENTERPRISE" in app_source
+    playground_route = app_source.split('path="voice-playground"', 1)[1][:280]
+    assert 'EnterpriseGate feature="voice_playground"' in playground_route
+    assert "VITE_IS_ENTERPRISE" not in playground_route
+    playground_fallback = (
+        fallback_root / "voice_playground" / "VoicePlayground.tsx"
+    ).read_text(encoding="utf-8")
+    blind_test_fallback = (
+        fallback_root / "voice_playground" / "BlindTestForm.tsx"
+    ).read_text(encoding="utf-8")
+    assert "EnterpriseUpgrade" in playground_fallback
+    assert 'feature="voice_playground"' in playground_fallback
+    assert "EnterpriseUpgrade" in blind_test_fallback
+    assert 'feature="voice_playground"' in blind_test_fallback
 
 
 def test_public_walkthrough_requires_enterprise_build():

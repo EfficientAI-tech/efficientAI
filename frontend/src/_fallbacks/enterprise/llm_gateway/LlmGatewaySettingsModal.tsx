@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import EnterpriseFeatureNotice from '../EnterpriseFeatureNotice'
+import EnterpriseUpgrade from '../../../pages/enterprise/EnterpriseUpgrade'
 
 interface LlmGatewaySettingsModalProps {
   open: boolean
@@ -19,7 +19,7 @@ export default function LlmGatewaySettingsModal({
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-xl shadow-xl w-full max-w-xl overflow-hidden"
+        className="bg-white rounded-xl shadow-xl w-full max-w-2xl overflow-hidden"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="px-6 py-4 border-b border-gray-200 flex justify-end">
@@ -32,21 +32,7 @@ export default function LlmGatewaySettingsModal({
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="p-6">
-          <EnterpriseFeatureNotice
-            title="LLM gateway is not included"
-            description="This open-source build routes batch and evaluation LLM calls directly to providers. Bifrost and LiteLLM Proxy routing are available in the EfficientAI enterprise edition."
-          />
-        </div>
-        <div className="px-6 py-4 border-t border-gray-200 bg-gray-50/80 flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-3 py-2 text-sm font-medium text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
-          >
-            Close
-          </button>
-        </div>
+        <EnterpriseUpgrade feature="llm_gateway" />
       </div>
     </div>
   )

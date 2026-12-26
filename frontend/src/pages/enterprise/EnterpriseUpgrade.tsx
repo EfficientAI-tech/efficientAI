@@ -2,10 +2,18 @@ import { Lock, Mail, ExternalLink } from 'lucide-react'
 import { useLicenseStore } from '../../store/licenseStore'
 
 const FALLBACK_TITLE = 'Enterprise Feature'
+const FEATURE_TITLE_FALLBACKS: Record<string, string> = {
+  alerts: 'Alerting',
+  call_imports: 'Call Imports',
+  llm_gateway: 'LLM Gateway',
+  voice_playground: 'Voice Playground',
+}
 
 export default function EnterpriseUpgrade({ feature }: { feature?: string }) {
   const getFeatureMeta = useLicenseStore((state) => state.getFeatureMeta)
-  const title = feature ? (getFeatureMeta(feature)?.title ?? FALLBACK_TITLE) : 'Extended Usage History'
+  const title = feature
+    ? (getFeatureMeta(feature)?.title ?? FEATURE_TITLE_FALLBACKS[feature] ?? FALLBACK_TITLE)
+    : 'Extended Usage History'
 
   return (
     <div className="flex items-center justify-center min-h-[60vh]">

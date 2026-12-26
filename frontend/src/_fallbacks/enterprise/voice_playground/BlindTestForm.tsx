@@ -1,10 +1,5 @@
-import EnterpriseFeatureNotice from '../EnterpriseFeatureNotice'
+import EnterpriseUpgrade from '../../../pages/enterprise/EnterpriseUpgrade'
 
 export default function BlindTestForm() {
-  return (
-    <EnterpriseFeatureNotice
-      title="Blind tests are not included"
-      description="This open-source build does not serve voice playground blind tests. Blind tests are available in the EfficientAI enterprise edition."
-    />
-  )
+  return <EnterpriseUpgrade feature="voice_playground" />
 }
