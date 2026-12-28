@@ -997,8 +997,8 @@ checkout ignores `EFFICIENTAI_LICENSE`; `eai start` here always runs the
 open-source edition.
 
 Licensed teams use the same `eai start-all` / `eai start` commands from the
-enterprise virtualenv, or private GHCR images with the enterprise Compose
-overlay. See the [Enterprise docs](https://docs.efficientai.cloud/docs/enterprise/)
+enterprise virtualenv, or private GHCR or Amazon ECR images with the
+enterprise Compose overlay. See the [Enterprise docs](https://docs.efficientai.cloud/docs/enterprise/)
 and [enterprise/LICENSE.md](enterprise/LICENSE.md). Contact
 [sales@efficientai.com](mailto:sales@efficientai.com) or visit
 [efficientai.cloud](https://efficientai.cloud).

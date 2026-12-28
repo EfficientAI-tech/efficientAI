@@ -33,8 +33,8 @@ Without a valid enterprise license, you may **not**:
 ### Running Enterprise
 
 Open-source `eai start` in this repository does **not** read the license.
-Run the private enterprise image or install from `efficientAI-enterprise`
-and use `eai start-all` from that virtualenv. Steps:
+Run the private enterprise image from GHCR or Amazon ECR, or install from
+`efficientAI-enterprise` and use `eai start-all` from that virtualenv. Steps:
 https://docs.efficientai.cloud/docs/enterprise/
 
 ### License Keys

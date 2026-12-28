@@ -114,10 +114,44 @@ Set `EFFICIENTAI_PUBLIC_ROOT` when the public checkout is not a sibling named
 For production-style installs, use the **private** container images together with
 this repository's `docker-compose.yml` for databases and Redis.
 
-1. Log in to GitHub Container Registry with a token that can read
-   `EfficientAI-tech/efficientAI-enterprise` packages (`read:packages`).
-2. Set `EFFICIENTAI_LICENSE` in `.env` or the shell.
-3. From `efficientAI-enterprise`, apply the enterprise compose overlay:
+1. In the **public** checkout, create `.env` if it is missing. Compose loads
+   `env_file: .env` from that directory:
+
+```bash
+# From the public efficientAI checkout
+test -f .env || cp env.example .env
+```
+
+2. Log in to the private registry that will serve the enterprise images.
+   GHCR is the default. AWS installs can pull the same tags from Amazon ECR
+   in `ap-south-1` after EfficientAI grants pull access.
+
+GHCR:
+
+```bash
+echo "$GHCR_TOKEN" | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password-stdin
+```
+
+Use a personal access token with `read:packages` for
+`EfficientAI-tech/efficientAI-enterprise`.
+
+ECR:
+
+```bash
+aws ecr get-login-password --region ap-south-1 \
+  | docker login --username AWS --password-stdin <account>.dkr.ecr.ap-south-1.amazonaws.com
+```
+
+Then point Compose at the ECR image names:
+
+```bash
+export EFFICIENTAI_ENTERPRISE_API_IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/efficientai-enterprise-api
+export EFFICIENTAI_ENTERPRISE_WORKER_IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/efficientai-enterprise-worker
+```
+
+3. Set `EFFICIENTAI_LICENSE` in the public `.env`, the enterprise environment,
+   or the shell.
+4. From `efficientAI-enterprise`, apply the enterprise compose overlay:
 
 ```bash
 docker compose \
@@ -126,16 +160,21 @@ docker compose \
   up
 ```
 
-Images (private GHCR):
+Images (private GHCR, default):
 
 - `ghcr.io/efficientai-tech/efficientai-enterprise-api`
 - `ghcr.io/efficientai-tech/efficientai-enterprise-worker` (and `:latest-harbor` for Harbor simulations)
 
+Images (private ECR, `ap-south-1`):
+
+- `<account>.dkr.ecr.ap-south-1.amazonaws.com/efficientai-enterprise-api`
+- `<account>.dkr.ecr.ap-south-1.amazonaws.com/efficientai-enterprise-worker` (and `:latest-harbor` for Harbor simulations)
+
 `EFFICIENTAI_VERSION` pins **public** images only. Private tags use
 `EFFICIENTAI_ENTERPRISE_VERSION` (base tag; Harbor appends `-harbor`).
 
-A valid license does **not** grant registry pull access — you need both the
-license JWT and GHCR permissions.
+A valid license does **not** grant registry pull access. You need both the
+license JWT and permission to pull from GHCR or ECR.
 
 ## Confirm Enterprise is active
 
