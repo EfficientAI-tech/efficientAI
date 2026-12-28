@@ -224,11 +224,16 @@ For companies that already run Okta, Entra ID, Google Workspace, Cognito,
 Auth0, or any other OIDC-compliant identity provider. Humans sign in via
 SSO; machines keep using API keys.
 
-### 1. Run the private enterprise image and drop in a license
+### 1. Run the private enterprise deployment and drop in a license
 
-OIDC SSO is served by the private enterprise image. Request an enterprise
-license from the EfficientAI team (the JWT must include the `oidc_sso`
-feature). Add it to `.env` on that deployment:
+OIDC SSO is served only by the **private** enterprise build (private Docker
+images or the `efficientAI-enterprise` source checkout with `eai start-all`).
+The public `eai` CLI and public container images ignore the license key.
+See [Enterprise — Run locally](/docs/enterprise/#run-enterprise-locally-source) and
+[Docker](/docs/enterprise/#run-enterprise-with-docker).
+
+Request an enterprise license from the EfficientAI team (the JWT must include
+the `oidc_sso` feature). Add it to `.env` on that deployment:
 
 ```bash title=".env"
 EFFICIENTAI_LICENSE=eyJhbGciOi...

@@ -991,8 +991,14 @@ See `CONTRIBUTING.md` for PR format, review expectations, and release label conv
 
 The open-source core is licensed under the **MIT License** — see [LICENSE](LICENSE).
 
-Enterprise capabilities ship in the private enterprise image, not in this
-public repository. A public checkout ignores `EFFICIENTAI_LICENSE`. See
-[enterprise/LICENSE.md](enterprise/LICENSE.md). Contact
+Enterprise capabilities ship in the private enterprise image and
+`efficientAI-enterprise` package, not in this public repository. A public
+checkout ignores `EFFICIENTAI_LICENSE`; `eai start` here always runs the
+open-source edition.
+
+Licensed teams use the same `eai start-all` / `eai start` commands from the
+enterprise virtualenv, or private GHCR or Amazon ECR images with the
+enterprise Compose overlay. See the [Enterprise docs](https://docs.efficientai.cloud/docs/enterprise/)
+and [enterprise/LICENSE.md](enterprise/LICENSE.md). Contact
 [sales@efficientai.com](mailto:sales@efficientai.com) or visit
 [efficientai.cloud](https://efficientai.cloud).

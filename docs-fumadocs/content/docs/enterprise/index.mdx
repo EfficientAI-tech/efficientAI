@@ -67,6 +67,160 @@ Restart the private enterprise backend after updating the license. A public Effi
 
 Verify entitlements with `GET /api/v1/license-info` after restart.
 
+## Run Enterprise locally (source)
+
+Enterprise features are **not** enabled by `eai start` in this public repository.
+That command always boots the open-source edition and ignores `EFFICIENTAI_LICENSE`.
+
+Licensed teams with access to the private `efficientAI-enterprise` repository run
+the same CLI from a **dedicated enterprise virtualenv**:
+
+1. Keep sibling checkouts: `efficientAI/` (this repo) and `efficientAI-enterprise/`.
+2. Start Postgres and Redis from the public repo (`docker compose up -d db redis`).
+3. Create `config.yml` in the enterprise checkout (copy from `config.yml.example`
+   here) and add your `license.key` or `EFFICIENTAI_LICENSE`.
+4. Install **public first**, then enterprise, so `eai` in that venv targets the
+   licensed entrypoints:
+
+```bash
+cd efficientAI-enterprise
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ../efficientAI
+pip install -e .
+```
+
+5. From `efficientAI-enterprise`, start the stack:
+
+```bash
+# API + media + workers + beat (recommended for feature development)
+eai start-all --config config.yml
+
+# API / UI only (background jobs need start-all or separate workers)
+eai start --config config.yml
+```
+
+The enterprise `eai` CLI copies the private frontend overlay into your public
+`frontend/src/enterprise` tree, builds from the public frontend, sets
+`FRONTEND_DIR` to that `dist/`, and boots `efficientai_enterprise` API, media,
+and Celery processes. Flags match the public CLI (`--watch-frontend`, `--reload`,
+`eai worker`, `eai beat`, `eai telephony-worker`, and so on).
+
+Set `EFFICIENTAI_PUBLIC_ROOT` when the public checkout is not a sibling named
+`efficientAI`.
+
+## Run Enterprise with Docker
+
+For production-style installs, use the **private** container images together with
+this repository's `docker-compose.yml` for databases and Redis.
+
+1. In the **public** checkout, create `.env` if it is missing, then replace
+   `SECRET_KEY` when it would fail startup. Compose loads `env_file: .env`
+   from that directory and mounts `config.docker.yml`, which sets
+   `debug: false`. In that mode the process rejects an empty key, a key
+   shorter than 32 characters, and placeholders such as
+   `your-secret-key-here-change-in-production`, `your-secret-key-here`,
+   `changeme`, `change-me`, and `secret`, including quoted or padded values.
+
+```bash
+# From the public efficientAI checkout
+test -f .env || cp env.example .env
+python3 - <<'PY'
+from pathlib import Path
+import re, secrets
+
+placeholders = {
+    "your-secret-key-here-change-in-production",
+    "your-secret-key-here",
+    "your-secret-key-change-in-production",
+    "changeme",
+    "change-me",
+    "secret",
+}
+path = Path(".env")
+text = path.read_text()
+match = re.search(r"^SECRET_KEY=(.*)$", text, flags=re.M)
+raw = match.group(1).strip() if match else ""
+if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in {'"', "'"}:
+    raw = raw[1:-1].strip()
+if (not raw) or len(raw) < 32 or raw.lower() in placeholders:
+    line = "SECRET_KEY=" + secrets.token_urlsafe(48)
+    if match:
+        text = re.sub(r"^SECRET_KEY=.*$", line, text, count=1, flags=re.M)
+    else:
+        if text and not text.endswith("\n"):
+            text += "\n"
+        text += line + "\n"
+    path.write_text(text)
+PY
+```
+
+2. Log in to the private registry that will serve the enterprise images.
+   GHCR is the default. AWS installs can pull the same tags from Amazon ECR
+   in `ap-south-1` after EfficientAI grants pull access.
+
+GHCR:
+
+```bash
+echo "$GHCR_TOKEN" | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password-stdin
+```
+
+Use a personal access token with `read:packages` for
+`EfficientAI-tech/efficientAI-enterprise`.
+
+ECR:
+
+```bash
+aws ecr get-login-password --region ap-south-1 \
+  | docker login --username AWS --password-stdin <account>.dkr.ecr.ap-south-1.amazonaws.com
+```
+
+Then point Compose at the ECR image names:
+
+```bash
+export EFFICIENTAI_ENTERPRISE_API_IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/efficientai-enterprise-api
+export EFFICIENTAI_ENTERPRISE_WORKER_IMAGE=<account>.dkr.ecr.ap-south-1.amazonaws.com/efficientai-enterprise-worker
+```
+
+3. Set `EFFICIENTAI_LICENSE` in the public `.env`, the enterprise environment,
+   or the shell.
+4. From `efficientAI-enterprise`, apply the enterprise compose overlay:
+
+```bash
+docker compose \
+  -f ../efficientAI/docker-compose.yml \
+  -f docker-compose.enterprise.yml \
+  up
+```
+
+Images (private GHCR, default):
+
+- `ghcr.io/efficientai-tech/efficientai-enterprise-api`
+- `ghcr.io/efficientai-tech/efficientai-enterprise-worker` (and `:latest-harbor` for Harbor simulations)
+
+Images (private ECR, `ap-south-1`):
+
+- `<account>.dkr.ecr.ap-south-1.amazonaws.com/efficientai-enterprise-api`
+- `<account>.dkr.ecr.ap-south-1.amazonaws.com/efficientai-enterprise-worker` (and `:latest-harbor` for Harbor simulations)
+
+`EFFICIENTAI_VERSION` pins **public** images only. Private tags use
+`EFFICIENTAI_ENTERPRISE_VERSION` (base tag; Harbor appends `-harbor`).
+
+A valid license does **not** grant registry pull access. You need both the
+license JWT and permission to pull from GHCR or ECR.
+
+## Confirm Enterprise is active
+
+After restart, open the app and check:
+
+- `GET /api/v1/auth/config` returns `"tier": "enterprise"`.
+- `GET /api/v1/settings/license-info` returns `"is_enterprise": true` after sign-in.
+- Licensed areas (for example Alerts, Call Imports, Voice Playground) show enterprise
+  pages, not open-source "not included" stubs.
+
+If the tier stays `oss`, the process is still on the public edition (wrong image,
+missing or invalid license, or `eai` from the public venv).
+
 ## FAQ
 
 <EnterpriseFaq />

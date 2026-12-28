@@ -30,6 +30,13 @@ Without a valid enterprise license, you may **not**:
 - Circumvent license checks in the private edition
 - Sublicense, sell, or redistribute the private enterprise build
 
+### Running Enterprise
+
+Open-source `eai start` in this repository does **not** read the license.
+Run the private enterprise image from GHCR or Amazon ECR, or install from
+`efficientAI-enterprise` and use `eai start-all` from that virtualenv. Steps:
+https://docs.efficientai.cloud/docs/enterprise/
+
 ### License Keys
 
 Enterprise license keys are JWT tokens signed by EfficientAI. Set them on the
