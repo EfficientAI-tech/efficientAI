@@ -114,10 +114,13 @@ Set `EFFICIENTAI_PUBLIC_ROOT` when the public checkout is not a sibling named
 For production-style installs, use the **private** container images together with
 this repository's `docker-compose.yml` for databases and Redis.
 
-1. In the **public** checkout, create `.env` if it is missing, then replace the
-   placeholder `SECRET_KEY`. Compose loads `env_file: .env` from that directory
-   and mounts `config.docker.yml`, which sets `debug: false`. Startup rejects
-   `SECRET_KEY=your-secret-key-here-change-in-production` in that mode.
+1. In the **public** checkout, create `.env` if it is missing, then replace
+   `SECRET_KEY` when it would fail startup. Compose loads `env_file: .env`
+   from that directory and mounts `config.docker.yml`, which sets
+   `debug: false`. In that mode the process rejects an empty key, a key
+   shorter than 32 characters, and placeholders such as
+   `your-secret-key-here-change-in-production`, `your-secret-key-here`,
+   `changeme`, `change-me`, and `secret`, including quoted or padded values.
 
 ```bash
 # From the public efficientAI checkout
@@ -125,19 +128,30 @@ test -f .env || cp env.example .env
 python3 - <<'PY'
 from pathlib import Path
 import re, secrets
+
+placeholders = {
+    "your-secret-key-here-change-in-production",
+    "your-secret-key-here",
+    "your-secret-key-change-in-production",
+    "changeme",
+    "change-me",
+    "secret",
+}
 path = Path(".env")
 text = path.read_text()
-placeholder = "your-secret-key-here-change-in-production"
-if re.search(rf"^SECRET_KEY={re.escape(placeholder)}$", text, flags=re.M):
-    path.write_text(
-        re.sub(
-            rf"^SECRET_KEY={re.escape(placeholder)}$",
-            "SECRET_KEY=" + secrets.token_urlsafe(48),
-            text,
-            count=1,
-            flags=re.M,
-        )
-    )
+match = re.search(r"^SECRET_KEY=(.*)$", text, flags=re.M)
+raw = match.group(1).strip() if match else ""
+if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in {'"', "'"}:
+    raw = raw[1:-1].strip()
+if (not raw) or len(raw) < 32 or raw.lower() in placeholders:
+    line = "SECRET_KEY=" + secrets.token_urlsafe(48)
+    if match:
+        text = re.sub(r"^SECRET_KEY=.*$", line, text, count=1, flags=re.M)
+    else:
+        if text and not text.endswith("\n"):
+            text += "\n"
+        text += line + "\n"
+    path.write_text(text)
 PY
 ```
 
