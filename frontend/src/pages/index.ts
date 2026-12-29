@@ -28,9 +28,6 @@ export * from './evaluators'
 // Observability
 export * from './observability'
 
-// Alerting
-export * from './alerting'
-
 // Configurations
 export * from './configurations'
 

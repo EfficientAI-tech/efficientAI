@@ -15,6 +15,7 @@ from app.config import settings, validate_auth_configuration
 from app.core.security_settings import finalize_security_settings
 from app.core.auth.rbac import require_admin
 from app.core.api_rate_limit import check_health_rate_limit
+from app.core.edition import get_edition
 from app.core.health import build_liveness_status, build_readiness_status
 from app.core.operational_access_middleware import is_operational_access_allowed
 from app.core.migration_middleware import MigrationCheckMiddleware
@@ -177,7 +178,7 @@ def _mount_frontend(app: FastAPI) -> None:
             or full_path == "health/detail"
             or full_path == "metrics"
         ):
-            return {"detail": "Not found"}
+            return JSONResponse(status_code=404, content={"detail": "Not found"})
 
         file_path = frontend_dist / full_path
         if file_path.exists() and file_path.is_file() and file_path.parent == frontend_dist:
@@ -186,7 +187,7 @@ def _mount_frontend(app: FastAPI) -> None:
         index_path = frontend_dist / "index.html"
         if index_path.exists():
             return FileResponse(str(index_path))
-        return {"detail": "Frontend not found"}
+        return JSONResponse(status_code=404, content={"detail": "Frontend not found"})
 
 
 def create_app() -> FastAPI:
@@ -248,6 +249,8 @@ def create_app() -> FastAPI:
                 "Voice WebSockets co-located on API (unset MEDIA_WS_BASE_URL to "
                 "keep this mode; set it to ws://host:8001 when running eai telephony-worker)"
             )
+
+    get_edition().register(app)
 
     @app.get("/health")
     async def health_check(request: Request):

@@ -14,6 +14,12 @@ module.exports = {
       'warn',
       { allowConstantExport: true },
     ],
+    // typescript-eslint 8 recommended enables these; keep the previous lint contract.
+    '@typescript-eslint/no-explicit-any': 'off',
+    '@typescript-eslint/no-unused-vars': [
+      'error',
+      { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+    ],
   },
 }
 

@@ -1,8 +1,8 @@
 import axios, { AxiosInstance } from 'axios'
 export { uploadFileToPresignedPutUrl } from './presignedUpload'
-import { CallImportsApi, type CallImportAudioUploadProgress } from '../pages/callImports/api/callImportsApi'
-export type { CallImportAudioUploadProgress } from '../pages/callImports/api/callImportsApi'
-export { AUDIO_UPLOAD_CHUNK_SIZE } from '../pages/callImports/api/callImportsApi'
+import { CallImportsApi, type CallImportAudioUploadProgress } from './callImportsApi'
+export type { CallImportAudioUploadProgress } from './callImportsApi'
+export { AUDIO_UPLOAD_CHUNK_SIZE } from './callImportsApi'
 import { RedTeamApi } from './redTeamApi'
 import {
   clearAuthSession,
@@ -6765,8 +6765,10 @@ export interface PublicBlindTestEntrySubmit {
 }
 
 export const publicBlindTestApi = {
-  async getForm(shareToken: string): Promise<any> {
-    const res = await publicClient.get(`/api/v1/public/blind-tests/${shareToken}`)
+  async getForm(shareToken: string, clientToken?: string): Promise<any> {
+    const res = await publicClient.get(`/api/v1/public/blind-tests/${shareToken}`, {
+      params: clientToken ? { client_token: clientToken } : undefined,
+    })
     return res.data
   },
   async submit(shareToken: string, payload: {

@@ -10,7 +10,7 @@ import { InfoTooltip } from '../../components/shared'
 import type { Integration } from '../../types/api'
 import PlatformImportWindowPicker, {
   toDatetimeLocalValue,
-} from '../callImports/components/PlatformImportWindowPicker'
+} from './PlatformImportWindowPicker'
 import { formatWhen } from './langfuseUi'
 
 type Step = 'setup' | 'review' | 'started'

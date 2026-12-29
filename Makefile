@@ -1,4 +1,4 @@
-.PHONY: help install-dev check-pytest test test-parallel test-docker-db test-unit test-integration test-phase1 test-file test-k test-sharding test-sharding-integration
+.PHONY: help install-dev clean-enterprise-frontend check-pytest test test-parallel test-docker-db test-unit test-integration test-phase1 test-file test-k test-sharding test-sharding-integration
 
 PYTHON ?= python
 PYTEST ?= $(PYTHON) -m pytest
@@ -15,6 +15,7 @@ TEST_DATABASE_URL ?= postgresql://$(TEST_DB_USER):$(TEST_DB_PASSWORD)@$(TEST_DB_
 help: ## Show available make targets
 	@echo "Available targets:"
 	@echo "  make install-dev       - install project + dev dependencies"
+	@echo "  make clean-enterprise-frontend - remove a leftover frontend/src/enterprise overlay"
 	@echo "  make test              - run all tests under tests/"
 	@echo "  make test-parallel     - run all tests with pytest-xdist (-n auto)"
 	@echo "  make test-docker-db    - run tests against running Docker Compose Postgres"
@@ -25,8 +26,11 @@ help: ## Show available make targets
 	@echo "  make test-sharding       - run call-import db_sharding tests (unit; no integration marker)"
 	@echo "  make test-sharding-integration - run 2-shard Postgres integration tests (CI)"
 
-install-dev: ## Install project and dev dependencies
+install-dev: clean-enterprise-frontend ## Install project and dev dependencies
 	$(PYTHON) -m pip install -e sdks/python -e ".[dev]"
+
+clean-enterprise-frontend: ## Delete frontend/src/enterprise if a private overlay was left linked
+	rm -rf frontend/src/enterprise
 
 check-pytest:
 	@$(PYTHON) -c "import pytest" >/dev/null 2>&1 || ( \

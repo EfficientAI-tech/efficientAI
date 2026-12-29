@@ -92,15 +92,19 @@ def isolate_eval_progress_buffer(monkeypatch, worker_id):
     """
     import redis
 
-    from app.services.call_imports import eval_progress_buffer as buf
+    try:
+        from app.services.call_imports import eval_progress_buffer as buf
+    except ImportError:
+        buf = None
 
     client = _eval_buffer_test_client(worker_id)
     try:
         client.flushdb()
     except redis.RedisError:
         pass
-    monkeypatch.setattr(buf, "_redis", client)
-    monkeypatch.setattr(buf, "_scripts", {})
+    if buf is not None:
+        monkeypatch.setattr(buf, "_redis", client)
+        monkeypatch.setattr(buf, "_scripts", {})
     # Per-process catalog caches (eval settings, LLM credentials/gateway
     # settings) are keyed by Redis versions that restart at 0 every test, so
     # entries must not survive from one test to the next.
@@ -115,7 +119,8 @@ def isolate_eval_progress_buffer(monkeypatch, worker_id):
         finalize_requests.append(str(evaluation_id))
         return True
 
-    monkeypatch.setattr(buf, "request_finalize", _record_finalize)
+    if buf is not None:
+        monkeypatch.setattr(buf, "request_finalize", _record_finalize)
     yield finalize_requests
 
 
@@ -231,6 +236,9 @@ def _is_license_behavior_test_module(module_name: str) -> bool:
         "test_oss_quotas",
         "test_oss_quotas_org_members",
         "test_usage_entitlement",
+        "test_edition",
+        "test_public_enterprise_images",
+        "test_usage_retention",
     }
 
 _FAKE_DEPLOYMENT_LICENSE = {
@@ -253,12 +261,34 @@ def _deployment_enterprise_license_for_tests(monkeypatch, request):
         yield
         return
 
-    import app.core.license as license_module
+    from app.core.edition import Edition, install_edition, reset_edition
+    from app.core.license import AUTH_FEATURES, DEFAULT_ENTERPRISE_OFFERINGS, FEATURE_CATALOG
 
-    monkeypatch.setattr(license_module, "get_license_info", lambda: dict(_FAKE_DEPLOYMENT_LICENSE))
-    license_module.reset_license_cache()
+    enabled = set(_FAKE_DEPLOYMENT_LICENSE["features"]) | set(DEFAULT_ENTERPRISE_OFFERINGS)
+
+    class _PytestEnterpriseEdition(Edition):
+        # Entitled like the old fake license, but still a public process so
+        # public-build checks that key off edition.enterprise stay in force.
+        enterprise = False
+
+        def has_entitlement(self, organization_id=None) -> bool:
+            return True
+
+        def is_feature_enabled(self, feature: str, organization_id=None) -> bool:
+            return feature in enabled or feature in DEFAULT_ENTERPRISE_OFFERINGS
+
+        def has_auth_feature(self, feature: str) -> bool:
+            return feature in AUTH_FEATURES and feature in enabled
+
+        def license_payload(self) -> dict:
+            return dict(_FAKE_DEPLOYMENT_LICENSE)
+
+        def _enabled_features(self) -> list[str]:
+            return [feature for feature in FEATURE_CATALOG if feature in enabled]
+
+    install_edition(_PytestEnterpriseEdition())
     yield
-    license_module.reset_license_cache()
+    reset_edition()
 
 
 @pytest.fixture
@@ -669,24 +699,6 @@ def _install_static_stubs():
         sys.modules["app.services.voice_agent.bot_fast_api"] = fake_bot_fast_api_module
         sys.modules["app.services.voice_agent.voice_bundle"] = fake_voice_bundle_module
 
-    if "app.services.reporting.voice_playground_report_service" not in sys.modules:
-        fake_reporting_pkg = types.ModuleType("app.services.reporting")
-        fake_reporting_pkg.__path__ = [
-            str(Path(__file__).resolve().parents[1] / "app" / "services" / "reporting")
-        ]
-        fake_report_service_module = types.ModuleType("app.services.reporting.voice_playground_report_service")
-
-        class _FakeVoicePlaygroundReportService:
-            def get_threshold_defaults(self, *_args, **_kwargs):
-                return {}
-
-            def update_threshold_defaults(self, *_args, **_kwargs):
-                return {}
-
-        fake_report_service_module.voice_playground_report_service = _FakeVoicePlaygroundReportService()
-        sys.modules["app.services.reporting"] = fake_reporting_pkg
-        sys.modules["app.services.reporting.voice_playground_report_service"] = fake_report_service_module
-
     fake_workers_tasks_pkg = sys.modules.get("app.workers.tasks")
     if fake_workers_tasks_pkg is None:
         fake_workers_tasks_pkg = types.ModuleType("app.workers.tasks")
@@ -728,9 +740,6 @@ def _install_static_stubs():
     fake_workers_tasks_pkg.process_evaluation_task = _FakePromptOptTask()
     fake_workers_tasks_pkg.process_evaluator_result_task = _FakePromptOptTask()
     fake_workers_tasks_pkg.run_evaluator_task = _FakePromptOptTask()
-    fake_workers_tasks_pkg.generate_tts_comparison_task = _FakePromptOptTask()
-    fake_workers_tasks_pkg.evaluate_tts_comparison_task = _FakePromptOptTask()
-    fake_workers_tasks_pkg.generate_tts_report_pdf_task = _FakePromptOptTask()
     fake_workers_tasks_pkg.run_prompt_optimization_task = _FakePromptOptTask()
     # Required by app.workers.celery_app's eager import block - missing
     # these makes any test that imports a route file fail before the
@@ -766,9 +775,6 @@ def _install_static_stubs():
     fake_celery_app_module.process_evaluation_task = _FakePromptOptTask()
     fake_celery_app_module.process_evaluator_result_task = _FakePromptOptTask()
     fake_celery_app_module.run_evaluator_task = _FakePromptOptTask()
-    fake_celery_app_module.generate_tts_comparison_task = _FakePromptOptTask()
-    fake_celery_app_module.evaluate_tts_comparison_task = _FakePromptOptTask()
-    fake_celery_app_module.generate_tts_report_pdf_task = _FakePromptOptTask()
     fake_celery_app_module.run_prompt_optimization_task = _FakePromptOptTask()
     fake_celery_app_module.process_call_import_row_task = _FakePromptOptTask()
     fake_celery_app_module.run_judge_alignment_task = _FakePromptOptTask()
@@ -780,6 +786,11 @@ def _install_static_stubs():
     workers_pkg.celery_app = fake_celery_app_module
 
 def _wire_bulk_ops_stubs(db_session):
+    # Bulk call-import tasks live in the private edition.
+    try:
+        import app.services.call_imports.bulk_ops  # noqa: F401
+    except ImportError:
+        return
     # Bulk call-import tasks: materialize runs synchronously in API tests;
     # diarize/delete are no-ops (return immediately).
     fake_bulk_ops_module = sys.modules.get("app.workers.tasks.call_import_bulk_ops")
@@ -1006,20 +1017,13 @@ def _build_session_api_app():
     from app.api.v1.routes import (
         aiproviders,
         agents,
-        alerts,
         audio,
         auth,
-        llm_gateway,
-        call_import_evaluations,
-        call_import_schemas,
-        call_import_tags,
-        call_imports,
         chat,
         conversation_evaluations,
         cron_jobs,
         data_sources,
         evaluations,
-        evaluator_result_metric_clusters,
         evaluator_results,
         evaluators,
         evaluator_suites,
@@ -1027,7 +1031,6 @@ def _build_session_api_app():
         integrations,
         manual_evaluations,
         metrics,
-        scenario_metrics,
         model_config,
         observability,
         personas,
@@ -1044,13 +1047,11 @@ def _build_session_api_app():
         test_agents,
         tool_connections,
         voice_agent,
-        voice_playground,
         voicebundles,
         vobiz_telephony,
         workspaces,
         workspace_iam,
         platform_admin,
-        metric_studio,
         langfuse,
     )
 
@@ -1074,16 +1075,12 @@ def _build_session_api_app():
     app.include_router(audio.router, prefix="/api/v1")
     app.include_router(integrations.router, prefix="/api/v1")
     app.include_router(aiproviders.router, prefix="/api/v1")
-    app.include_router(llm_gateway.router, prefix="/api/v1")
-    app.include_router(scenario_metrics.router, prefix="/api/v1")
     app.include_router(metrics.router, prefix="/api/v1")
-    app.include_router(evaluator_result_metric_clusters.router, prefix="/api/v1")
     app.include_router(evaluator_results.router, prefix="/api/v1")
     app.include_router(voicebundles.router, prefix="/api/v1")
     app.include_router(test_agents.router, prefix="/api/v1")
     app.include_router(manual_evaluations.router, prefix="/api/v1")
     app.include_router(conversation_evaluations.router, prefix="/api/v1")
-    app.include_router(alerts.router, prefix="/api/v1")
     app.include_router(model_config.router, prefix="/api/v1")
     app.include_router(data_sources.router, prefix="/api/v1")
     app.include_router(chat.router, prefix="/api/v1")
@@ -1094,18 +1091,12 @@ def _build_session_api_app():
     app.include_router(playground.router, prefix="/api/v1")
     app.include_router(prompt_optimization.router, prefix="/api/v1")
     app.include_router(voice_agent.router, prefix="/api/v1")
-    app.include_router(voice_playground.router, prefix="/api/v1")
     app.include_router(telephony.router, prefix="/api/v1")
     app.include_router(telephony.plivo_webhook_router, prefix="/api/v1")
     app.include_router(vobiz_telephony.router, prefix="/api/v1")
-    app.include_router(call_imports.router, prefix="/api/v1")
-    app.include_router(call_import_schemas.router, prefix="/api/v1")
-    app.include_router(call_import_tags.router, prefix="/api/v1")
-    app.include_router(call_import_evaluations.router, prefix="/api/v1")
     app.include_router(workspaces.router, prefix="/api/v1")
     app.include_router(workspace_iam.router, prefix="/api/v1")
     app.include_router(platform_admin.router, prefix="/api/v1")
-    app.include_router(metric_studio.router, prefix="/api/v1")
     app.include_router(simulation_runs.router, prefix="/api/v1")
     app.include_router(red_team_runs.router, prefix="/api/v1")
     app.include_router(langfuse.router, prefix="/api/v1")

@@ -42,7 +42,7 @@ from app.services.red_team.presets import (
     preview,
     resolve_config,
 )
-from app.services.call_imports.audit import emails_for_user_ids
+from app.core.auth.user_emails import emails_for_user_ids
 from app.services.red_team.report import (
     is_redacted,
     redacted_transcript,

@@ -129,7 +129,7 @@ auth:
   providers:
     - api_key
     - local_password
-    # - external_oidc     # requires EFFICIENTAI_LICENSE feature: oidc_sso
+    # - external_oidc     # private enterprise image; license feature: oidc_sso
 
   local_password:
     # Lifetime of the Bearer tokens minted at POST /auth/login (in minutes).
@@ -167,8 +167,8 @@ judge_alignment:
 #   master_key: null
 #   passthrough_provider_keys: true
 
-# Enterprise License (JWT signed with RS256). Unlocks gated features like
-# oidc_sso, mfa_enforce, audit_export, voice_playground, gepa_optimization.
+# Enterprise License (JWT signed with RS256). Ignored by the public image.
+# Set this on the private enterprise deployment.
 # license:
 #   key: "eyJhbGciOi..."
 

@@ -156,9 +156,9 @@ def finalize_stopped_run(db: Session, run: RedTeamRun) -> None:
     task_id = (run.celery_task_id or "").strip()
     if task_id:
         try:
-            from app.services.call_imports.bulk_ops import _batch_revoke_celery_task_ids
+            from app.workers.celery_revoke import revoke_celery_tasks
 
-            _batch_revoke_celery_task_ids([task_id], terminate=True)
+            revoke_celery_tasks([task_id], terminate=True)
         except Exception as exc:
             logger.warning("[RedTeam {}] Celery revoke failed: {}", run.run_id, exc)
 

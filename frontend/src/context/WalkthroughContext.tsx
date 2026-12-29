@@ -80,6 +80,12 @@ export function WalkthroughProvider({ children }: { children: React.ReactNode })
     }
 
     const requiredEnterpriseFeature = getWalkthroughEnterpriseFeature(activeSectionId)
+    if (
+      requiredEnterpriseFeature === 'voice_playground' &&
+      !import.meta.env.VITE_IS_ENTERPRISE
+    ) {
+      return null
+    }
     if (requiredEnterpriseFeature && (!isLoaded || !enabledFeatures.includes(requiredEnterpriseFeature))) {
       return null
     }

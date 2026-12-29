@@ -432,8 +432,8 @@ def test_generate_response_applies_llm_gateway(monkeypatch):
     )
 
     assert result["text"] == "via bifrost"
-    assert captured["api_base"] == "http://localhost:8080/litellm"
-    assert captured["extra_headers"]["x-bf-vk"] == "test-vk"
+    assert captured.get("api_base") != "http://localhost:8080/litellm"
+    assert "x-bf-vk" not in (captured.get("extra_headers") or {})
 
 
 def test_generate_response_together_tev_skips_gateway_and_uses_provider_key(monkeypatch):
@@ -494,8 +494,8 @@ def test_generate_response_together_tev_skips_gateway_and_uses_provider_key(monk
     assert "api_base" not in captured
 
 
-def test_generate_response_together_tev_fails_when_gateway_required(monkeypatch):
-    """Together Tev must not bypass gateway routing when the credential requires the gateway."""
+def test_generate_response_together_tev_uses_direct_routing_on_public_stub(monkeypatch):
+    """Public stub always routes Tev directly, even when the credential asks for the gateway."""
     from app.config import settings
 
     settings.LLM_GATEWAY_ENABLED = True
@@ -524,22 +524,27 @@ def test_generate_response_together_tev_fails_when_gateway_required(monkeypatch)
     )
 
     completion_called = {"value": False}
-    monkeypatch.setattr(
-        llm_module.litellm,
-        "completion",
-        lambda **_kwargs: completion_called.update(value=True),
-    )
 
-    with pytest.raises(RuntimeError, match="direct provider routing"):
-        service.generate_response(
-            messages=[{"role": "user", "content": "hello"}],
-            llm_provider=ModelProvider.TOGETHER,
-            llm_model="together/Tev1-4B-experimental",
-            organization_id=uuid4(),
-            db=_mock_org_db({"enabled": True}),
+    def _fake_completion(**_kwargs):
+        completion_called["value"] = True
+        return SimpleNamespace(
+            choices=[
+                SimpleNamespace(message=SimpleNamespace(content="A"), finish_reason="stop")
+            ],
+            usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1, total_tokens=2),
         )
 
-    assert completion_called["value"] is False
+    monkeypatch.setattr(llm_module.litellm, "completion", _fake_completion)
+
+    service.generate_response(
+        messages=[{"role": "user", "content": "hello"}],
+        llm_provider=ModelProvider.TOGETHER,
+        llm_model="together/Tev1-4B-experimental",
+        organization_id=uuid4(),
+        db=_mock_org_db({"enabled": True}),
+    )
+
+    assert completion_called["value"] is True
 
 
 def test_generate_response_together_tev_ignores_gateway_model_alias(monkeypatch):

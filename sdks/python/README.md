@@ -12,7 +12,7 @@ pip install efficientai-sdk
 pip install "efficientai-sdk[otel]"
 ```
 
-Requires Python 3.9 or newer.
+Requires Python 3.10 or newer.
 
 ## Configure
 

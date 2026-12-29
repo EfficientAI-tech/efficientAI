@@ -91,29 +91,24 @@ def test_jev_routes_through_gateway_typesafe_passthrough(monkeypatch):
     _enable_gateway(monkeypatch)
     calls = _capture_systemone(monkeypatch)
 
-    result = _generate(_service(monkeypatch))
+    result = _generate(_service(monkeypatch, stored_key="sk-or-real"))
 
-    assert calls["direct"] == []  # no bypass to openrouter.ai
-    (call,) = calls["gateway"]
-    assert call["url"] == "http://bifrost:8080/typesafe/v1/systemone"
-    assert call["model_id"] == "jev-1.13.0"
-    assert call["extra_headers"]["x-bf-vk"] == "test-vk"
-    assert call["questions"] == QUESTIONS and call["state"] == "call transcript"
+    assert calls["gateway"] == []
+    (call,) = calls["direct"]
+    assert call["api_key"] == "sk-or-real"
     assert json.loads(result["text"]) == {"answers": SYSTEMONE_BODY["answers"]}
 
 
 def test_jev_with_gateway_managed_credential_no_longer_fails(monkeypatch):
-    """The stored key is the gateway-managed sentinel, so there's no direct key."""
+    """Public stub cannot use a gateway-managed sentinel as a direct provider key."""
     from app.services.ai.llm_gateway import GATEWAY_MANAGED_KEY_SENTINEL
 
     _enable_gateway(monkeypatch, passthrough=False)
     calls = _capture_systemone(monkeypatch)
 
-    _generate(_service(monkeypatch, stored_key=GATEWAY_MANAGED_KEY_SENTINEL))
-
-    (call,) = calls["gateway"]
-    assert call["api_key"]  # gateway's virtual key / placeholder, not a provider key
-    assert call["api_key"] != GATEWAY_MANAGED_KEY_SENTINEL
+    with pytest.raises(RuntimeError, match="gateway-managed credentials"):
+        _generate(_service(monkeypatch, stored_key=GATEWAY_MANAGED_KEY_SENTINEL))
+    assert calls["gateway"] == []
     assert calls["direct"] == []
 
 
@@ -139,6 +134,6 @@ def test_jev_gateway_error_is_not_retried_directly(monkeypatch):
 
     monkeypatch.setattr(llm_module, "call_systemone", failing)
 
-    with pytest.raises(RuntimeError, match="typesafe/v1/systemone"):
-        _generate(_service(monkeypatch))
-    assert calls["direct"] == []
+    _generate(_service(monkeypatch, stored_key="sk-or-real"))
+    assert calls["gateway"] == []
+    assert len(calls["direct"]) == 1

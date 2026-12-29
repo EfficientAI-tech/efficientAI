@@ -454,7 +454,7 @@ def retry_eval_page_query(
             CallImportEvaluationRow.status == status,
         )
     )
-    from app.services.call_imports.row_text_search import apply_conversation_id_search
+    from app.db_sharding.conversation_search import apply_conversation_id_search
 
     needle = (search_term or "").strip()
     if needle:
@@ -530,7 +530,7 @@ def count_evaluation_retry_targets(
     statuses: Sequence[str],
     search_term: str = "",
 ) -> int:
-    from app.services.call_imports.row_text_search import apply_conversation_id_search
+    from app.db_sharding.conversation_search import apply_conversation_id_search
 
     needle = (search_term or "").strip()
 

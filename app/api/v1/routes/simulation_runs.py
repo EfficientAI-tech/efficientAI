@@ -413,9 +413,9 @@ def delete_simulation_run(
     run = _get_run(db, run_ref, organization_id, workspace_id)
     task_id = (run.celery_task_id or "").strip()
     if task_id:
-        from app.services.call_imports.bulk_ops import _batch_revoke_celery_task_ids
+        from app.workers.celery_revoke import revoke_celery_tasks
 
-        _batch_revoke_celery_task_ids([task_id], terminate=True)
+        revoke_celery_tasks([task_id], terminate=True)
     db.delete(run)
     db.commit()
 

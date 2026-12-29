@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.auth import Principal, get_principal
 from app.dependencies import get_api_key, get_db, get_organization_id, get_workspace_id
 from app.models.database import Integration, LangfuseImportJob, LangfuseImportWindow
-from app.services.call_imports.audit import emails_for_user_ids
+from app.core.auth.user_emails import emails_for_user_ids
 from app.services.langfuse.client import LangfuseClientError
 from app.services.langfuse.constants import LANGFUSE_PLATFORM
 from app.services.langfuse.credentials import build_client

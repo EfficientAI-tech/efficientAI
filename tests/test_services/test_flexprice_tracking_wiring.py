@@ -4,13 +4,13 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-VOICE_PLAYGROUND_WIRED = {
-    "blind_test.share_created": "app/api/v1/routes/voice_playground.py",
-    "blind_test.response_submitted": "app/api/v1/routes/public_blind_test.py",
-    "tts.generation_started": "app/api/v1/routes/voice_playground.py",
-    "tts.sample_synthesized": "app/workers/tasks/tts_comparison.py",
-    "tts.report_requested": "app/api/v1/routes/voice_playground.py",
-    "tts.report_completed": "app/workers/tasks/tts_report.py",
+VOICE_PLAYGROUND_HELPERS = {
+    "blind_test.share_created": "record_blind_test_share_created",
+    "blind_test.response_submitted": "record_blind_test_response_submitted",
+    "tts.generation_started": "record_tts_generation_started",
+    "tts.sample_synthesized": "record_tts_sample_synthesized",
+    "tts.report_requested": "record_tts_report_requested",
+    "tts.report_completed": "record_tts_report_completed",
 }
 
 AGENT_PLAYGROUND_WIRED = {
@@ -33,11 +33,6 @@ JUDGE_ALIGNMENT_WIRED = {
 
 METRICS_AI_ASSIST_WIRED = {
     "metrics.ai_assist": "app/api/v1/routes/metrics.py",
-}
-
-METRIC_STUDIO_WIRED = {
-    "metric_studio.item_evaluated": "app/workers/tasks/evaluate_studio_run_item.py",
-    "metric_studio.run_completed": "app/services/metric_studio/run_rollup.py",
 }
 
 SCENARIO_AI_WIRED = {
@@ -73,17 +68,22 @@ def _file_contains(path: str, needle: str) -> bool:
     return needle in text
 
 
-def test_voice_playground_events_are_wired():
-    for event_name, path in VOICE_PLAYGROUND_WIRED.items():
-        record_fn = {
-            "blind_test.share_created": "record_blind_test_share_created",
-            "blind_test.response_submitted": "record_blind_test_response_submitted",
-            "tts.generation_started": "record_tts_generation_started",
-            "tts.sample_synthesized": "record_tts_sample_synthesized",
-            "tts.report_requested": "record_tts_report_requested",
-            "tts.report_completed": "record_tts_report_completed",
-        }[event_name]
-        assert _file_contains(path, record_fn), f"{event_name} missing {record_fn} in {path}"
+def test_voice_playground_helpers_remain_in_public_flexprice_service():
+    for event_name, record_fn in VOICE_PLAYGROUND_HELPERS.items():
+        assert _file_contains("app/services/billing/flexprice_service.py", record_fn), (
+            f"{event_name} missing {record_fn} in flexprice_service.py"
+        )
+
+
+def test_voice_playground_implementation_left_the_public_tree():
+    missing = [
+        "app/api/v1/routes/voice_playground.py",
+        "app/api/v1/routes/public_blind_test.py",
+        "app/workers/tasks/tts_comparison.py",
+        "app/workers/tasks/tts_report.py",
+    ]
+    for path in missing:
+        assert not (REPO_ROOT / path).exists(), f"{path} should live in the private edition"
 
 
 def test_agent_playground_events_are_wired():
@@ -123,15 +123,6 @@ def test_metrics_ai_assist_events_are_wired():
         )
 
 
-def test_metric_studio_events_are_wired():
-    for event_name, path in METRIC_STUDIO_WIRED.items():
-        record_fn = {
-            "metric_studio.item_evaluated": "record_metric_studio_item_evaluated",
-            "metric_studio.run_completed": "record_metric_studio_run_completed",
-        }[event_name]
-        assert _file_contains(path, record_fn), f"{event_name} missing {record_fn} in {path}"
-
-
 def test_scenario_ai_text_events_are_wired():
     for event_name, paths in SCENARIO_AI_WIRED.items():
         for path in paths:
@@ -148,18 +139,13 @@ def test_prompt_partial_ai_events_are_wired():
             )
 
 
-def test_call_import_ai_addon_events_are_wired():
-    record_fns = {
-        "call_import.user_insights_generated": "record_call_import_user_insights_generated",
-        "call_import.prompt_improvements_generated": (
-            "record_call_import_prompt_improvements_generated"
-        ),
-    }
-    for event_name, paths in CALL_IMPORT_AI_ADDONS_WIRED.items():
-        for path in paths:
-            assert _file_contains(path, record_fns[event_name]), (
-                f"{event_name} missing {record_fns[event_name]} in {path}"
-            )
+def test_call_import_ai_addon_implementation_left_the_public_tree():
+    missing = [
+        "app/workers/tasks/generate_evaluation_user_insights.py",
+        "app/workers/tasks/generate_evaluation_prompt_improvements.py",
+    ]
+    for path in missing:
+        assert not (REPO_ROOT / path).exists(), f"{path} should live in the private edition"
 
 
 def test_agent_ai_helper_events_are_wired():

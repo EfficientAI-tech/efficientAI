@@ -243,7 +243,7 @@ def test_cancel_pending_outbound_drops_a_dial_before_the_carrier_answers(monkeyp
     monkeypatch.setattr("app.services.telephony.vobiz_session.delete_call_session", lambda ref: deleted.append(ref))
     monkeypatch.setattr("app.services.telephony.vobiz_outbound_pool.release_pool_slot", lambda org_id: None)
     monkeypatch.setattr(
-        "app.services.call_imports.bulk_ops._batch_revoke_celery_task_ids",
+        "app.workers.celery_revoke.revoke_celery_tasks",
         lambda ids, terminate=False: revoked.append((list(ids), terminate)),
     )
     from app.models.database import CallRecording, CallRecordingSource

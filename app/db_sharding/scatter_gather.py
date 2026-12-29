@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session, defer, load_only, with_expression
 from app.db_sharding.pool_manager import db_pool_manager
 from app.db_sharding.sessions import is_sharding_enabled
 from app.models.database import CallImportEvaluation, CallImportEvaluationRow, CallImportRow
-from app.services.call_imports.evaluation_teardown import EVAL_DELETING_STATUS
+from app.services.evaluation.deleting_status import EVAL_DELETING_STATUS
 
 if TYPE_CHECKING:
     from app.db_sharding.session_cache import ShardSessionCache
@@ -98,7 +98,7 @@ def _apply_call_import_row_filters(
     search_term: str,
     diarised_status_filter: Optional[str],
 ):
-    from app.services.call_imports.row_text_search import apply_conversation_id_search
+    from app.db_sharding.conversation_search import apply_conversation_id_search
 
     query = apply_conversation_id_search(query, search_term)
     if diarised_status_filter:

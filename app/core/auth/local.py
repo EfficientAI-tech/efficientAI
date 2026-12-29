@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from jose import JWTError
+from jwt import PyJWTError as JWTError
 from sqlalchemy.orm import Session
 
 from app.core.auth.org_access import ensure_organization_active
@@ -35,8 +35,8 @@ class LocalPasswordProvider(AuthProvider):
         # Only claim this token if it was minted by us. We peek at the
         # unverified issuer claim; integrity is checked below.
         try:
-            from jose import jwt as jose_jwt
-            unverified = jose_jwt.get_unverified_claims(cred.bearer_token)
+            import jwt as pyjwt
+            unverified = pyjwt.decode(cred.bearer_token, options={"verify_signature": False})
             return unverified.get("iss") == ISSUER
         except Exception:
             return False

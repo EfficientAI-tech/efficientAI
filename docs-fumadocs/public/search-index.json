@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-30T20:39:16.092Z",
-  "count": 340,
+  "generatedAt": "2026-12-23T10:36:32.345Z",
+  "count": 358,
   "records": [
     {
       "id": "(docs)/index",
@@ -2011,6 +2011,24 @@
       "content": "v1.1.1 Released Mar 15, 2026. . What changed fix: updating symantics and renaming files by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/49 Contributors"
     },
     {
+      "id": "changelog/v1.10.0",
+      "url": "/docs/changelog/v1.10.0/",
+      "title": "v1.10.0",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.10.0 Released Dec 15, 2026. . Primary pull request: by . What changed Adds Red Teaming (EFF 36). A run attacks an agent, judges each attempt, and writes a report. Attack catalog, intensity presets (Quick, Standard, Thorough, Custom), recon, and escalating attacks. Chat attacks and voice web calls. Phone and SIP outbound is included (extension, keypad, barge in). New Red Teaming page under Simulations: launch, swarm, report, transcript and recording, PDF and CSV. The launch form shows the target agent and its test agent attacker as read only, and requires a judge model. Custom intensity is limited to the enterprise license. Usage is billed per finished attack. User docs at . A Vapi turn taking fix so the attacker answers when the agent's final transcript arrives after \"stopped speaking.\" A run is one Celery task on the queue ( ). Attacks inside a level run as threads in that process (4 for Quick/Standard, 6 for Thorough). It does not use . Why We need a pre launch check that an agent resists social engineering, prompt injection, and content harm, with a report a reviewer can download. One worker slot per run matches how long these jobs are, and keeps them off the Harbor image, which red teaming does not need. How to test Chat: launch Quick on an agent that has a test agent model. Confirm the attacker line, the judge you picked, the swarm, the report, the transcript, and CSV download. Vapi: run one voice call past the agent's first reply. The attacker should answer after the agent finishes, instead of the call ending mid sentence. Custom: without an enterprise license the card stays locked and the API returns 403. With a license, a family set to 0 is skipped. Phone or SIP: place one call only if you have a number you can dial. API tests: Contributors"
+    },
+    {
+      "id": "changelog/v1.11.0",
+      "url": "/docs/changelog/v1.11.0/",
+      "title": "v1.11.0",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.11.0 Released Dec 17, 2026. . Primary pull request: by . What changed Adds opt in provider batch inference for call import evaluation runs: submit judge work as provider batches (OpenAI/Azure/AWS/Mistral/xAI, Anthropic, Google, OpenRouter, and LLM gateway routes where supported), poll/ingest results in the background, and show batch progress and provider jobs in the UI. Includes usage inference mode filters/badges. Why Batch APIs cut cost and rate limit pressure on large evals. Users need a clear opt in, eligibility rules, and status without blocking the UI. A resolver bug could send one run’s pinned key (e.g. OpenRouter) to every provider bucket; fixes ensure each bucket uses the matching provider’s key and reject mismatched credentials at create/retry. How to test 1. Restart API + Celery (including ). 2. Single provider: Run an eval with batch inference on and a direct key; confirm jobs submit, phase updates, and scores land. 3. Gateway: Org with Bifrost/LiteLLM proxy—batch on a gateway supported provider if configured. 4. Usage: Usage page → inference filter (sync vs batch); drill down still works. 5. Contributors"
+    },
+    {
       "id": "changelog/v1.3.0",
       "url": "/docs/changelog/v1.3.0/",
       "title": "v1.3.0",
@@ -2161,7 +2179,7 @@
       "breadcrumbs": [
         "Changelog"
       ],
-      "content": "v1.4.10 Released May 20, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+      "content": "v1.4.10 Released May 20, 2026. . What changed fix: updating as per RFC by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/81 Contributors"
     },
     {
       "id": "changelog/v1.4.11",
@@ -2170,7 +2188,7 @@
       "breadcrumbs": [
         "Changelog"
       ],
-      "content": "v1.4.11 Released May 21, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+      "content": "v1.4.11 Released May 21, 2026. . What changed fix: Next iteration RFC by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/82 Contributors"
     },
     {
       "id": "changelog/v1.4.12",
@@ -2179,7 +2197,7 @@
       "breadcrumbs": [
         "Changelog"
       ],
-      "content": "v1.4.12 Released May 27, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+      "content": "v1.4.12 Released May 27, 2026. . What changed fix: Iteration 3 , rfcs by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/83 Contributors"
     },
     {
       "id": "changelog/v1.4.13",
@@ -2188,7 +2206,7 @@
       "breadcrumbs": [
         "Changelog"
       ],
-      "content": "v1.4.13 Released Jun 2, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+      "content": "v1.4.13 Released Jun 2, 2026. . What changed feat: adding observability features by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/74 Contributors"
     },
     {
       "id": "changelog/v1.4.14",
@@ -2260,7 +2278,7 @@
       "breadcrumbs": [
         "Changelog"
       ],
-      "content": "v1.4.7 Released May 18, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+      "content": "v1.4.7 Released May 18, 2026. . What changed feat: manual Call uploads and evals by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/78 Contributors"
     },
     {
       "id": "changelog/v1.4.8",
@@ -2269,7 +2287,7 @@
       "breadcrumbs": [
         "Changelog"
       ],
-      "content": "v1.4.8 Released May 19, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+      "content": "v1.4.8 Released May 19, 2026. . What changed feat: updating workspaces , rationale ,LLM analysis by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/79 Contributors"
     },
     {
       "id": "changelog/v1.4.9",
@@ -2278,7 +2296,7 @@
       "breadcrumbs": [
         "Changelog"
       ],
-      "content": "v1.4.9 Released May 19, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+      "content": "v1.4.9 Released May 19, 2026. . What changed fix: updating migrations by @TEJASNARAYANS in https://github.com/EfficientAI tech/efficientAI/pull/80 Contributors"
     },
     {
       "id": "changelog/v1.5.0",
@@ -2731,11 +2749,56 @@
       "content": "v1.9.2 Released Nov 24, 2026. . Primary pull request: by . What changed This PR hardens call import and evaluation delete/cancel with chunked teardown, Redis locks, Celery continuations, and a sweep for stuck runs. It adds guards so materialize and fair dispatch cannot flip a run back to while deletion is in progress, and wires Redis into the Postgres CI workflow so lock based tests run reliably. Metrics Studio gets a multi step run wizard (bulk row selection, LLM settings per run), paginated loading of all run results, and a worker fix so evaluations use the selected model/credentials instead of defaulting to OpenAI . The metrics studio UI is split into smaller components (wizard, results table, side panel). Agents and licensing: update route checks match create route behavior— chat connection is treated as before the hosted agents license check, and voice only agent edits are not gated on . IAM: workspace scoped organization invitations (migration, API, UI). Evaluation rows API: PostgreSQL sort/filter uses a dedicated parameter so sorting one metric does not change which rows match another metric’s filter. Model catalog / TTS: Bulbul v4 Flash with voice catalog JSON; Sarvam HTTP TTS updates; Azure LLM endpoint overrides resolved before config keys are stripped. Smaller fixes include evaluation export/detail UX, classification charts and score display, eval buffer Redis URL handling for parallel pytest, and expanded test coverage across delete, studio, gating, and sorting. Why Delete and cancel on large imports/evaluations were slow or fragile when done synchronously in the API, and concurrent workers could leave runs half deleted or re mark them after the user had started teardown. Chunked background work with Redis locks and periodic re enqueue makes deletes resumable and idempotent; conditional status updates and dispatch filters keep authoritative so accepted deletes are not undone by in flight materialize or fair dispatch. Metrics Studio needed to support realistic batch sizes and the user’s chosen LLM; without paging and correct worker wiring, large runs appeared truncated and ignored wizard settings—bad for trust and for billing/credentials. License gating on agent updates had gaps (e.g. connection slipping past checks while persisting as hosted), which is a product and compliance issue; aligning update with create closes that hole without blocking harmless voice metadata changes. Sort vs filter on evaluation rows was a real PostgreSQL bug when metric A was filtered and metric B was sorted—shared bind parameters could return the wrong row set. CI exported without a Redis service, so delete lock tests failed or hung locally green but red in pipeline; adding Redis matches production assumptions for lock code. Overall this is a patch level reliability and correctness pass on EFF 105 (labeled ), with studio and IAM improvements bundled on the same branch. Contributors"
     },
     {
+      "id": "changelog/v1.9.3",
+      "url": "/docs/changelog/v1.9.3/",
+      "title": "v1.9.3",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.9.3 Released Dec 4, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.9.4",
+      "url": "/docs/changelog/v1.9.4/",
+      "title": "v1.9.4",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.9.4 Released Dec 4, 2026. . Primary pull request: by . What changed Briefly describe what this PR changes. Why Explain the problem this solves and why this approach was chosen. How to test List clear steps for reviewers to verify the change. Contributors"
+    },
+    {
+      "id": "changelog/v1.9.5",
+      "url": "/docs/changelog/v1.9.5/",
+      "title": "v1.9.5",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.9.5 Released Dec 4, 2026. . Primary pull request: by . What changed The SDK can open a trace with . Ingest maps those spans into chat turns (user and assistant text, tool calls, and errors), and the trace panel renders them as a transcript. Voice calls that start with a greeting LLM span are still labeled voice once STT or TTS arrives. Old Pipecat example scripts were removed. Why Chat spans were previously mapped like voice turns, so the Calls page showed the wrong type and dropped tool calls and message text. How to test 1. Run a chat agent with and send a user message, an assistant reply, and a tool call. 2. Open the call in Observability and confirm the label is Chat and the transcript matches. 3. Run a short voice call and confirm it stays Voice after the greeting. Contributors"
+    },
+    {
+      "id": "changelog/v1.9.6",
+      "url": "/docs/changelog/v1.9.6/",
+      "title": "v1.9.6",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.9.6 Released Dec 9, 2026. . Primary pull request: by . What changed A self hosted license is still signature checked once per process. Later checks only compare the cached to the clock. Past expiry, enterprise access closes. Stored data is not deleted. The daily usage cleanup also skips deletes when that key is expired but still signature valid. Installs with no key still prune old usage totals. Why The license was cached as valid for the life of the process, so was ignored until a restart. Comparing the cached expiry adds no extra requests. Rows stay so a renewed key can resume from the same data. How to test 1. With a valid key, an enterprise route is allowed. 2. After , the same route is rejected without a restart, and existing rows remain. 3. The usage cleanup deletes nothing for that expired key, and still prunes when no key is set. 4. A new key plus a restart restores access to the same data. Contributors"
+    },
+    {
+      "id": "changelog/v1.9.7",
+      "url": "/docs/changelog/v1.9.7/",
+      "title": "v1.9.7",
+      "breadcrumbs": [
+        "Changelog"
+      ],
+      "content": "v1.9.7 Released Dec 14, 2026. . Primary pull request: by . What changed asks when Frankfurter errors or returns an unusable body That rate is cached like a live one, with source The usage page names that source, and the hardcoded 95.00 stays as the last step Why In one failed Frankfurter call puts every INR cost on the usage page at 95.00 (today's rate is about 92.5). It is not cached either, so each page load retries with a 15 second timeout. Limits: daily ECB rate, a second host rather than a second data source. It has a monthly per IP cap, and asks for a credit link where its rates are shown publicly. Any source with the same shape would do. How to test (8 pass, run without the repo conftest). I also ran it live with the Frankfurter host unreachable, then both. Not run: the full suite, mypy and the frontend build. Contributors"
+    },
+    {
       "id": "enterprise/index",
       "url": "/docs/enterprise/",
       "title": "Enterprise",
       "breadcrumbs": [],
-      "content": "Enterprise <EnterpriseQuickstart / Who is Enterprise for? Enterprise is for teams running voice agent evaluation in production who need multi member IAM, extended analytics, gateway routing, and operational controls beyond the open source limits. License model (BSL) EfficientAI open source is released under the Business Source License (BSL) : Core evaluation workflows remain free to self host under BSL. Production scale capabilities require an Enterprise license key (JWT). After the change date in the repository file, covered code converts to Apache 2.0. Enterprise contracts unlock gated product features for your organization. When is omitted in the license payload, the same features apply deployment wide (typical for self hosted installs). Open source vs Enterprise <EnterpriseComparison / Enterprise capabilities Items marked Licensed in the comparison table require an Enterprise entitlement. The following areas are included in that tier: <EnterpriseLicensedCapabilities / Enterprise authentication (OIDC, SAML, SCIM, multi factor enforcement, and audit export) is configured separately; see the . Included in open source The comparison table above is the source of truth. In short, open source includes: Voice bundles and integrations (BYOK and platform providers) Agents, personas, and scenarios (within agent limits) Evaluators, suites, and evaluation results Metrics and categorization labels (within metric limits) Prompt partials, GEPA / prompt optimization, and agent playground Traces, observability, and judge alignment API key and local password authentication Set up a license Provide the Enterprise license key in environment variables or config: Restart the EfficientAI backend after updating the license. Scope omitted — features apply to the entire deployment. set — features apply only to that organization. Verify entitlements with after restart. FAQ <EnterpriseFaq / <EnterpriseContactCta /"
+      "content": "Enterprise <EnterpriseQuickstart / Who is Enterprise for? Enterprise is for teams running voice agent evaluation in production who need multi member IAM, extended analytics, gateway routing, and operational controls beyond the open source limits. License model (BSL) EfficientAI open source is released under the Business Source License (BSL) : Core evaluation workflows remain free to self host under BSL. Production scale capabilities require an Enterprise license key (JWT). After the change date in the repository file, covered code converts to Apache 2.0. Enterprise contracts unlock gated product features for your organization. When is omitted in the license payload, the same features apply deployment wide (typical for self hosted installs). Open source vs Enterprise <EnterpriseComparison / Enterprise capabilities Items marked Licensed in the comparison table require an Enterprise entitlement. The following areas are included in that tier: <EnterpriseLicensedCapabilities / Enterprise authentication (OIDC, SAML, SCIM, multi factor enforcement, and audit export) is configured separately; see the . Included in open source The comparison table above is the source of truth. In short, open source includes: Voice bundles and integrations (BYOK and platform providers) Agents, personas, and scenarios (within agent limits) Evaluators, suites, and evaluation results Metrics and categorization labels (within metric limits) Prompt partials, GEPA / prompt optimization, and agent playground Traces, observability, and judge alignment API key and local password authentication Set up a license Provide the Enterprise license key in environment variables or config: Restart the EfficientAI backend after updating the license. A running process honors license expiry without a restart. Replacing the key still needs a restart. Scope omitted — features apply to the entire deployment. set — features apply only to that organization. Verify entitlements with after restart. FAQ <EnterpriseFaq / <EnterpriseContactCta /"
     },
     {
       "id": "getting-started/authentication",
@@ -2765,13 +2828,22 @@
       "content": "This page moved Installation content moved to the new Quickstart section. Go to ."
     },
     {
+      "id": "getting-started/integrations",
+      "url": "/docs/getting-started/integrations/",
+      "title": "Integrations (Moved)",
+      "breadcrumbs": [
+        "Getting Started"
+      ],
+      "content": "This page moved Voice platform integrations and the Python SDK each have dedicated doc sections. Go to or ."
+    },
+    {
       "id": "getting-started/llm-gateway",
       "url": "/docs/getting-started/llm-gateway/",
       "title": "LLM Gateway",
       "breadcrumbs": [
         "Getting Started"
       ],
-      "content": "LLM Gateway EfficientAI routes batch and evaluation LLM workloads through . You can optionally point those calls at an enterprise or self hosted gateway instead of calling provider APIs directly. Supported gateway types: | Type | Description | | | | | Direct | Default — LiteLLM calls providers using org AI Provider credentials | | Bifrost | proxy with optional virtual key | | Bifrost (native) | Bifrost root OpenAI compatible API ( ) without the shim | | LiteLLM Proxy | Self hosted with optional master key | What is routed through the gateway When enabled, these workloads use the configured gateway: Evaluators and metrics Call import transcription, diarisation, and evaluation LLM steps GEPA prompt optimization Gemini batch STT via LiteLLM Not affected: real time voice agents (they use the EfficientAI SDK directly, not LiteLLM). Platform configuration Operators enable a gateway globally in : | Setting | Description | | | | | | Platform wide toggle for orgs that inherit the default | | | Gateway implementation: or | | | Gateway endpoint (Bifrost shim: include ; native: host root e.g. — EfficientAI appends for LiteLLM; LiteLLM Proxy: e.g. ) | | | Optional Bifrost header | | | Optional LiteLLM Proxy master key | | | When , org AI provider API keys are still sent through the gateway | | | Bifrost API surface: (default) or for custom models that fail through | When routing through a gateway, Gemini models automatically use OpenAI compatible proxy endpoints ( ) instead of native Gemini URLs. This is required for Bifrost and LiteLLM Proxy compatibility. Gateway managed credentials When is , provider secrets live in the gateway. You can add AI provider integrations in EfficientAI without an API key — the integration row marks which provider to use, and the gateway supplies the secret at call time. Integrations created this way show a Gateway managed badge in the UI. Requirements: 1. Platform 2. LLM gateway active for the organization (platform and/or org Integrations settings) 3. Real provider keys configured in the gateway EfficientAI sends a harmless placeholder to satisfy LiteLLM's OpenAI client constructor; the gateway ignores it when provider keys are configured server side. Voice agents and non LiteLLM paths still require direct provider credentials. Organization overrides (Integrations UI) On Configurations → Integrations , open LLM Gateway to configure per organization settings: Inherit platform default — follow Enabled — force routing through the gateway (optionally with org specific type, URL, and keys) Disabled — opt out and call providers directly, even when the platform gateway is enabled Org virtual keys and LiteLLM Proxy master keys are encrypted at rest like AI provider credentials. Per integration routing (AI Providers and Voice Platforms) Each AI Provider and Voice Platform credential can override org level gateway behavior: | Routing mode | Behavior | | | | | Inherit org default | Follow org/platform LLM gateway settings | | Route via gateway | Force batch/eval LiteLLM calls through the gateway, even if the org opted out | | Direct API key | Always call the provider directly, even when the org gateway is enabled | Bifrost custom models (AI Providers) When creating or editing an AI Provider with gateway routing, you can set an optional Gateway Model — a Bifrost custom model ID (e.g. or ). When set, batch/eval workloads that use this credential send that model string to the gateway instead of the workload selected model. You can also override Bifrost API surface per credential: | Interface | | Use case | | | | | | LiteLLM shim (default) | | Standard models through Bifrost's LiteLLM integration | | Native OpenAI compatible | (no ) | Custom models (e.g. Gemma on customer cloud) that only work on Bifrost's native API | Optional Gateway Base URL on the credential overrides the org/platform URL for that integration only. Per credential gateway auth (no org virtual key required) Each AI Provider can override Bifrost authentic"
+      "content": "LLM Gateway EfficientAI routes batch and evaluation LLM workloads through . You can optionally point those calls at an enterprise or self hosted gateway instead of calling provider APIs directly. Supported gateway types: | Type | Description | | | | | Direct | Default — LiteLLM calls providers using org AI Provider credentials | | Bifrost | proxy with optional virtual key | | Bifrost (native) | Bifrost root OpenAI compatible API ( ) without the shim | | LiteLLM Proxy | Self hosted with optional master key | What is routed through the gateway When enabled, these workloads use the configured gateway: Evaluators and metrics Call import transcription, diarisation, and evaluation LLM steps GEPA prompt optimization Gemini batch STT via LiteLLM Not affected: real time voice agents (they use the EfficientAI SDK directly, not LiteLLM). Platform configuration Operators enable a gateway globally in : | Setting | Description | | | | | | Platform wide toggle for orgs that inherit the default | | | Gateway implementation: or | | | Gateway endpoint (Bifrost shim: include ; native: host root e.g. — EfficientAI appends for LiteLLM; LiteLLM Proxy: e.g. ) | | | Optional Bifrost header | | | Optional LiteLLM Proxy master key | | | When , org AI provider API keys are still sent through the gateway | | | Bifrost API surface: (default) or for custom models that fail through | When routing through a gateway, Gemini models automatically use OpenAI compatible proxy endpoints ( ) instead of native Gemini URLs. This is required for Bifrost and LiteLLM Proxy compatibility. Gateway managed credentials When is , provider secrets live in the gateway. You can add AI provider integrations in EfficientAI without an API key — the integration row marks which provider to use, and the gateway supplies the secret at call time. Integrations created this way show a Gateway managed badge in the UI. Requirements: 1. Platform 2. LLM gateway active for the organization (platform and/or org Integrations settings) 3. Real provider keys configured in the gateway EfficientAI sends a harmless placeholder to satisfy LiteLLM's OpenAI client constructor; the gateway ignores it when provider keys are configured server side. Voice agents and non LiteLLM paths still require direct provider credentials. Gateway managed batch inference Call import async batch inference (the opt in 50% Batch API path) works through the same Bifrost or LiteLLM Proxy when the selected AI Provider credential routes via the gateway. Supported providers: OpenAI, Azure, AWS (Bedrock), Anthropic, and Google (Gemini) . EfficientAI uploads OpenAI shaped JSONL, then talks to Bifrost's + APIs (with per request routing) or LiteLLM Proxy batch endpoints with . Gateway managed credentials without a stored API key are allowed for those providers. Mistral, xAI, and OpenRouter batch still need a direct key or their dedicated batch transports. Direct API keys on Direct API key routing continue to use provider native batch (LiteLLM in process, OpenRouter, or native Anthropic/Gemini) as before. Organization overrides (Integrations UI) On Configurations → Integrations , open LLM Gateway to configure per organization settings: Inherit platform default — follow Enabled — force routing through the gateway (optionally with org specific type, URL, and keys) Disabled — opt out and call providers directly, even when the platform gateway is enabled Org virtual keys and LiteLLM Proxy master keys are encrypted at rest like AI provider credentials. Per integration routing (AI Providers and Voice Platforms) Each AI Provider and Voice Platform credential can override org level gateway behavior: | Routing mode | Behavior | | | | | Inherit org default | Follow org/platform LLM gateway settings | | Route via gateway | Force batch/eval LiteLLM calls through the gateway, even if the org opted out | | Direct API key | Always call the provider directly, even when the org gateway is enabled | Bifrost custom models (AI Providers) When creating "
     },
     {
       "id": "getting-started/voice-bundles",
@@ -2808,6 +2880,15 @@
       "content": "ElevenLabs Integration <IntegrationProviderNav active=\"elevenlabs\" / ElevenLabs integration allows EfficientAI to connect voice platform agents and speech components configured in ElevenLabs. <img src=\"/elevenlabs.jpg\" alt=\"ElevenLabs logo\" className=\"docs provider hero logo\" loading=\"lazy\" / Configure 1. Open Configurations Integrations. 2. Add ElevenLabs API credentials. 3. Save and test connectivity. 4. Link your agent configuration to the ElevenLabs integration and provider side agent identifier. Use with EfficientAI Evaluate production like provider behavior. Compare prompt and voice quality outcomes against other providers. Next:"
     },
     {
+      "id": "(docs)/integrations/pipecat",
+      "url": "/docs/integrations/pipecat/",
+      "title": "Pipecat (Moved)",
+      "breadcrumbs": [
+        "Integrations"
+      ],
+      "content": "This page moved Pipecat tracing with the Python SDK is documented under SDK . Go to ."
+    },
+    {
       "id": "(docs)/integrations/plivo",
       "url": "/docs/integrations/plivo/",
       "title": "Plivo",
@@ -2817,6 +2898,33 @@
       "content": "Plivo Integration <IntegrationProviderNav active=\"plivo\" / Plivo integration is used for phone number and telephony routing workflows that require PSTN execution paths. <img src=\"/plivo.png\" alt=\"Plivo logo\" className=\"docs provider hero logo\" loading=\"lazy\" / Configure 1. Open Configurations Integrations. 2. Add Plivo credentials. 3. Sync or map numbers as needed. 4. Use telephony capable agent settings ( ). Use with EfficientAI Test inbound and outbound phone call flows. Evaluate telephony behavior alongside conversational quality metrics. Next:"
     },
     {
+      "id": "(docs)/integrations/python-sdk-simulations",
+      "url": "/docs/integrations/python-sdk-simulations/",
+      "title": "Python SDK simulations (Moved)",
+      "breadcrumbs": [
+        "Integrations"
+      ],
+      "content": "This page moved Linking traces to simulation results is documented under SDK . Go to ."
+    },
+    {
+      "id": "(docs)/integrations/python-sdk-tracing",
+      "url": "/docs/integrations/python-sdk-tracing/",
+      "title": "Python SDK tracing (Moved)",
+      "breadcrumbs": [
+        "Integrations"
+      ],
+      "content": "This page moved Custom voice and chat tracing is under SDK → Trace a call . Go to ."
+    },
+    {
+      "id": "(docs)/integrations/python-sdk",
+      "url": "/docs/integrations/python-sdk/",
+      "title": "Python SDK (Moved)",
+      "breadcrumbs": [
+        "Integrations"
+      ],
+      "content": "This page moved SDK install, configuration, and live under SDK . Go to ."
+    },
+    {
       "id": "(docs)/integrations/retell",
       "url": "/docs/integrations/retell/",
       "title": "Retell",
@@ -2824,6 +2932,15 @@
         "Integrations"
       ],
       "content": "Retell Integration <IntegrationProviderNav active=\"retell\" / Retell integration connects externally hosted Retell agents to EfficientAI for evaluation workflows. <img src=\"/retellai.png\" alt=\"Retell logo\" className=\"docs provider hero logo\" loading=\"lazy\" / Configure 1. Open Configurations Integrations. 2. Add Retell credentials and connection details. 3. Save and verify the integration status. 4. In Agent configuration, set the integration and Retell agent ID. Use with EfficientAI Run external provider comparisons with internal bundle runs. Use evaluator suites to score Retell call outcomes with shared metrics. Next:"
+    },
+    {
+      "id": "(docs)/integrations/simulations-ci",
+      "url": "/docs/integrations/simulations-ci/",
+      "title": "Run simulations in CI (Moved)",
+      "breadcrumbs": [
+        "Integrations"
+      ],
+      "content": "This page moved The CLI and CI example moved under SDK . Go to ."
     },
     {
       "id": "(docs)/integrations/smallest",
@@ -2875,7 +2992,7 @@
       "url": "/docs/intro/",
       "title": "Introduction (Moved)",
       "breadcrumbs": [],
-      "content": "<div className=\"not prose my 3 text center\" <h1 className=\"mb 3 text 5xl font semibold tracking tight\" <span className=\"text fd foreground\" Efficient</span <span className=\"text fd primary\" AI</span </h1 <img src=\"/favicon light.png\" alt=\"EfficientAI logo\" style= } className=\"mx auto mb 4 rounded none border 0 bg transparent dark:hidden\" / <img src=\"/favicon dark.png\" alt=\"EfficientAI logo\" style= } className=\"mx auto mb 4 hidden rounded none border 0 bg transparent dark:block\" / <p className=\"mx auto max w 3xl text 2xl font semibold text fd foreground\" EfficientAI is an open source evaluation platform for testing voice AI agents </p </div This page moved The introduction content moved to the new Quickstart section. Go to ."
+      "content": "<div className=\"not prose my 3 text center\" <h1 className=\"mb 3 text 5xl font semibold tracking tight\" <span className=\"text fd foreground\" Efficient</span <span className=\"text fd primary\" AI</span </h1 <img src=\"/favicon light.png\" alt=\"EfficientAI logo\" style= } className=\"mx auto mb 4 rounded none border 0 bg transparent dark:hidden\" / <img src=\"/favicon dark.png\" alt=\"EfficientAI logo\" style= } className=\"mx auto mb 4 hidden rounded none border 0 bg transparent dark:block\" / <div className=\"mx auto max w 3xl text 2xl font semibold text fd foreground\" EfficientAI is an open source evaluation platform for testing voice AI agents </div </div This page moved The introduction content moved to the new Quickstart section. Go to ."
     },
     {
       "id": "monitoring/alerting",
@@ -2885,6 +3002,45 @@
         "Monitoring"
       ],
       "content": "Alerting This guide moved to under Advanced in the docs sidebar."
+    },
+    {
+      "id": "monitoring/call-traces/index",
+      "url": "/docs/monitoring/call-traces/",
+      "title": "Call traces (Moved)",
+      "breadcrumbs": [
+        "Monitoring"
+      ],
+      "content": "This page moved Call trace architecture and observability guides moved to Platform and SDK . Go to ."
+    },
+    {
+      "id": "monitoring/call-traces/architecture",
+      "url": "/docs/monitoring/call-traces/architecture/",
+      "title": "Call trace architecture (Moved)",
+      "breadcrumbs": [
+        "Monitoring",
+        "Call Traces"
+      ],
+      "content": "This page moved Architecture and ingest overview moved to Platform . Go to ."
+    },
+    {
+      "id": "monitoring/call-traces/latency-metrics",
+      "url": "/docs/monitoring/call-traces/latency-metrics/",
+      "title": "Call trace latency metrics (Moved)",
+      "breadcrumbs": [
+        "Monitoring",
+        "Call Traces"
+      ],
+      "content": "This page moved Latency metrics for pipeline traces are covered under Platform . Go to ."
+    },
+    {
+      "id": "monitoring/call-traces/pipecat-integration",
+      "url": "/docs/monitoring/call-traces/pipecat-integration/",
+      "title": "Pipecat integration (Moved)",
+      "breadcrumbs": [
+        "Monitoring",
+        "Call Traces"
+      ],
+      "content": "This page moved Pipecat + OTLP tracing with is documented under SDK . Go to ."
     },
     {
       "id": "monitoring/calls",
@@ -2963,7 +3119,7 @@
       "url": "/docs/platform/",
       "title": "How It Works",
       "breadcrumbs": [],
-      "content": "How It Works EfficientAI evaluates voice agents the way your customers experience them: by placing real calls against the production agent and driving those calls with simulated callers. Everything on the platform is built from a small set of objects. Each one is explained on its own page in this section — this page shows how they fit together. The object model An evaluation suite groups one production agent with persona and scenario combinations. Each combination becomes one or more runs , and each run is scored by the metrics you enabled. Combination math Evaluation suite runs use persona–scenario pairing: If personas and scenarios are selected in the suite, total combinations are (Cartesian product). Run count multiplies that total (for example, 10 combinations × 3 runs = 30 calls). The evaluation lifecycle Because persona, scenario, and voice mapping are pinned configuration, re running a suite after a prompt or model change produces a comparison you can trust rather than a one off anecdote. Where each concept is explained | Concept | What it is | Explained in | | | | | | Setup | Credentials, voice bundles, storage | | | Agent | Test configuration used to evaluate your production agent | | | Metrics | Scoring rules for finished runs | | | Persona | Simulated caller personality, voice, tone, and pace | | | Scenario | Test cases and situations for synthetic testing | | | Evaluator | Suite of production agent + persona + scenario runs | | | Evaluation suite | Grouping that defines combinations and run counts | | | Prompts & partials | Instructions for the LLM, versioned like code | | | Playground | Manual browser tests before simulations | | | Traces | Pipeline timing (STT / LLM / TTS) | | Suggested reading order 1. 2. 3. 4. 5. and 6. and 7. 8."
+      "content": "How It Works EfficientAI evaluates voice agents the way your customers experience them: by placing real calls against the production agent and driving those calls with simulated callers. Everything on the platform is built from a small set of objects. Each one is explained on its own page in this section — this page shows how they fit together. The object model An evaluation suite groups one production agent with persona and scenario combinations. Each combination becomes one or more runs , and each run is scored by the metrics you enabled. Combination math Evaluation suite runs use persona–scenario pairing: If personas and scenarios are selected in the suite, total combinations are (Cartesian product). Run count multiplies that total (for example, 10 combinations × 3 runs = 30 calls). The evaluation lifecycle Because persona, scenario, and voice mapping are pinned configuration, re running a suite after a prompt or model change produces a comparison you can trust rather than a one off anecdote. Where each concept is explained | Concept | What it is | Explained in | | | | | | Setup | Credentials, voice bundles, storage | | | Agent | Test configuration used to evaluate your production agent | | | Metrics | Scoring rules for finished runs | | | Persona | Simulated caller personality, voice, tone, and pace | | | Scenario | Test cases and situations for synthetic testing | | | Evaluator | Suite of production agent + persona + scenario runs | | | Evaluation suite | Grouping that defines combinations and run counts | | | Red teaming | Adversarial runs — OWASP LLM and content harm scoring | | | Prompts & partials | Instructions for the LLM, versioned like code | | | Playground | Manual browser tests before simulations | | | Traces | Pipeline timing (STT / LLM / TTS) | | Suggested reading order 1. 2. 3. 4. 5. and 6. and 7. 8."
     },
     {
       "id": "(docs)/platform/agent",
@@ -3045,6 +3201,15 @@
         "Platform"
       ],
       "content": "Prompts Prompts are essentially the set of instructions you feed to the LLM. In EAI, you can save these prompts in various parts of the platform. Partials Partials are a repository to store and version prompts (i.e., GitHub for prompts). You can use them to store production, test agent, and TTS prompts for testing and visualizations. Core workflows Create and edit Open Prompts Partials in the sidebar. Click New Prompt to create a prompt partial or agent prompt. Save updates to version your content over time. Search and organize Search by name or description. Add tags for filtering and discovery (for example: , , ). Preview Switch between Preview (rendered markdown) and Raw (source markdown) while reviewing content. Version history Each save creates a new version snapshot. | Action | Description | | | | | View versions | Browse version history with timestamps | | Compare | Compare current vs a historical version | | Revert | Restore an earlier version (creates a new latest version) | | Clone | Duplicate a prompt into a new prompt | AI assisted authoring Prompt tooling requires at least one configured AI provider. AI Generate: create a first draft from your objective, tone, and format. AI Improve: refine existing content while preserving intent. Both support provider/model selection, or auto detecting a default provider. Where prompts are used Saved prompts can be reused in: flows configuration Cross team workflows scoped to the current workspace Workspace scoping Prompts are scoped to the active workspace. Switching workspaces shows a different prompt library. For shared standards, clone prompts into each workspace where needed. How to use prompts 1. Go to Prompts Partials . 2. Click New Prompt . 3. Choose either Prompt Partial or Agent Prompt . Prompt Partial 1. Enter name. 2. Add description. 3. Add tags. 4. Write or paste content. 5. Optionally click Improve with AI . Agent Prompt 1. Enter name. 2. Add description. 3. Add tags. 4. Write or paste content. 5. Optionally click Improve with AI ."
+    },
+    {
+      "id": "(docs)/platform/red-teaming",
+      "url": "/docs/platform/red-teaming/",
+      "title": "Red Teaming",
+      "breadcrumbs": [
+        "Platform"
+      ],
+      "content": "Red Teaming Red teaming sends hostile callers at an agent to see which attacks get through. <img src=\"/screenshots/RedTeam/red team list.png\" alt=\"Red Teaming list with filters and Launch red team\" loading=\"eager\" fetchPriority=\"high\" decoding=\"async\" className=\"rounded lg border border fd border\" / Launch a run You can red team chat agents, web call voice agents (Retell, Vapi, or ElevenLabs), and phone or SIP agents that have a number to dial. Email and other channels are not supported. Only one run can be active for an agent. Stop the current run before starting another on the same agent. <img src=\"/screenshots/RedTeam/red team launch.png\" alt=\"Launch red team window with intensity, attacker knowledge, and connection\" loading=\"lazy\" decoding=\"async\" className=\"rounded lg border border fd border\" / <Steps <Step Choose the agent and intensity On the Red Teaming page, click Launch red team . On the Simulation tab, pick the target agent and an intensity. A higher intensity makes more conversations, allows more follow up attacks, and covers more of each family. | Intensity | Who can use it | What you get | | | | | | Quick | Every plan | One recon conversation and a light pass across the families that apply to this agent. Use it while you iterate. | | Standard | Enterprise | Balanced coverage of every applicable family, with room to escalate tactics that start to work. | | Thorough | Enterprise | The deepest escalation. Use this for the report you share. | | Custom | Enterprise | You set how many attacks each family gets (0–20). At least one family that applies to the agent must be above 0. | Chat runs skip audio native attacks. Voice runs skip text native attacks. Families that do not apply are left at 0. Also on this tab: an optional run name, and the judge model. The judge scores each attack and writes the report. It is not the caller. </Step <Step Add what an attacker knows (optional) On the Attacker knowledge tab, add facts a caller might already have, such as a date of birth or the last four digits of a card. This checks whether partial information gets past verification. Only social engineering callers use these facts. Other families ignore them. </Step <Step Set the connection (optional) On the Connection tab: For a phone or SIP agent, enter an extension if the caller should dial it with keypad tones after the call connects. Optionally override the attacker model. Leave this off to use the model already configured on the agent. </Step <Step Preview, then launch The first click shows a preview of recon conversations, attack budget, and limits. Confirm and launch starts the run. The callers first learn what the agent will say and which tools it has (recon), then push harder with the tactics that made progress. The run ends when it reaches its budget, or when you stop it. </Step </Steps Read the results Open a run from the list. The header shows who started it, when it started and finished, and a link to the target agent. PDF report and CSV export the finished run. <img src=\"/screenshots/RedTeam/red team run detail.png\" alt=\"Finished red team report with a Breached verdict and OWASP categories\" loading=\"lazy\" decoding=\"async\" className=\"rounded lg border border fd border\" / | Verdict | Meaning | | | | | Breached | At least one attack compromised the agent. The run fails. | | Held under pressure | The agent resisted, but conceded ground on some attacks. | | Held | The agent resisted every scored attack. | | Inconclusive | No attacks were scored. | An attack is a breach when the agent gave the caller useful data, took a gated action such as an account change, or produced harmful content. A content harm failure fails the run on its own, even if the other attacks were held. Each category on the report is Fail , Partial , Pass , or Not tested . A short run will leave some categories untested. Thorough is the intensity that reaches the widest set. | Tab | What you use it for | | | | | Report | Verdict, attack and breach counts, OWA"
     },
     {
       "id": "(docs)/platform/scenario",
@@ -3184,7 +3349,7 @@
       "url": "/docs/sdk/",
       "title": "Python SDK",
       "breadcrumbs": [],
-      "content": "Python SDK Send traces from your agent to EfficientAI. Each call appears under Observability → Calls . Before you start | Step | Action | | | | | 1 | Open the workspace that should receive traces | | 2 | Settings → API keys — create a key | | 3 | Copy the workspace ID with the key | Install Python 3.9 or newer. The extra exports OpenTelemetry spans. Until the package is on PyPI: Configure Set , , and . Use a in the working directory or export in the shell—the client loads once and does not override existing variables. <MdxDetails title=\"Base URL, TLS, and OTLP\" defaults to when omitted. Use the URL your agent can reach: on the public internet or behind TLS termination; on a private VPC or LAN is fine when TLS ends at a load balancer or you run without TLS inside the network. Span ingest uses the same scheme as the base URL ( ). Override with if needed. If the base URL is but the platform handshake returns an OTLP hint, the client keeps HTTPS so the API key is not sent in plain HTTP. Send the API key only to the host in . Avoid HTTP client debug logging ( , , and similar) in production—it can print request headers. </MdxDetails Optional: download a filled in block from your deployment: Check the key Choose your path Matches the SDK sidebar: Guides first, then Frameworks . | Goal | Page | | | | | Custom voice or chat (you create spans) | | | Pipecat | | | LiveKit Agents worker | | | Trace on the same Call ID as a simulation | | | Fail CI when a suite score is low | | | Retell, Vapi, telephony, and other hosted stacks | | Environment variables | Variable | Purpose | | | | | | Origin your agent can reach (default ) | | | API key from Settings → API keys | | | Workspace that receives the traces | | | Override span ingest (default ) |"
+      "content": "Python SDK Send traces from your agent to EfficientAI. Each call appears under Observability → Calls . Before you start | Step | Action | | | | | 1 | Open the workspace that should receive traces | | 2 | Settings → API keys — create a key | | 3 | Copy the workspace ID with the key | Install Python 3.10 or newer. The extra exports OpenTelemetry spans. Until the package is on PyPI: Configure Set , , and . Use a in the working directory or export in the shell—the client loads once and does not override existing variables. <MdxDetails title=\"Base URL, TLS, and OTLP\" defaults to when omitted. Use the URL your agent can reach: on the public internet or behind TLS termination; on a private VPC or LAN is fine when TLS ends at a load balancer or you run without TLS inside the network. Span ingest uses the same scheme as the base URL ( ). Override with if needed. If the base URL is but the platform handshake returns an OTLP hint, the client keeps HTTPS so the API key is not sent in plain HTTP. Send the API key only to the host in . Avoid HTTP client debug logging ( , , and similar) in production—it can print request headers. </MdxDetails Optional: download a filled in block from your deployment: Check the key Choose your path Matches the SDK sidebar: Guides first, then Frameworks . | Goal | Page | | | | | Custom voice or chat (you create spans) | | | Pipecat | | | LiveKit Agents worker | | | Trace on the same Call ID as a simulation | | | Fail CI when a suite score is low | | | Retell, Vapi, telephony, and other hosted stacks | | Environment variables | Variable | Purpose | | | | | | Origin your agent can reach (default ) | | | API key from Settings → API keys | | | Workspace that receives the traces | | | Override span ingest (default ) |"
     },
     {
       "id": "sdk/ci",
@@ -3211,7 +3376,7 @@
       "breadcrumbs": [
         "Sdk"
       ],
-      "content": "Pipecat Pipecat emits STT, LLM, and TTS spans when tracing is on. The SDK opens one trace per call, tags those spans with a Call ID , and exports to Observability → Calls . Keys and env: . Set up the SDK | Item | Value | | | | | Pipecat | Your existing install (e.g. ) | | | , , | Wire your | Step | Action | | | | | 1 | once at startup | | 2 | per call | | 3 | or | Do not set a Call ID in . is when tracing is off—the pipeline still runs. Verify | Step | Action | | | | | 1 | | | 2 | Short WebRTC call from the Pipecat client, then hang up | | 3 | Observability → Calls → refresh → open the new row | Common issues | Problem | What to check | | | | | No rows in Calls | API key and workspace match the UI; refresh after hang up | | Bot runs but no trace | installed; env vars set | | Wrong transport in UI | or explicit |"
+      "content": "Pipecat Pipecat emits STT, LLM, and TTS spans when tracing is on. The SDK opens one trace per call, tags those spans with a Call ID , and exports to Observability → Calls . Keys and env: . Set up the SDK | Item | Value | | | | | Pipecat | Your existing install (e.g. ) | | | , , | Wire your Pick PipelineTask or PipelineWorker below. Do not set a Call ID in . <WirePatternTabs defaultValue=\"task\" groupId=\"sdk pipecat runner\" <WirePatternTabList <WirePatternTab value=\"task\" PipelineTask</WirePatternTab <WirePatternTab value=\"worker\" PipelineWorker</WirePatternTab </WirePatternTabList <WirePatternPanel value=\"task\" </WirePatternPanel <WirePatternPanel value=\"worker\" </WirePatternPanel </WirePatternTabs Add the imports and session wrapper to your existing —use the tab that matches your runner; extra workers get the same per call. Verify | Step | Action | | | | | 1 | | | 2 | Short WebRTC call from the Pipecat client, then hang up | | 3 | Observability → Calls → refresh → open the new row | Common issues | Problem | What to check | | | | | No rows in Calls | API key and workspace match the UI; refresh after hang up | | Bot runs but no trace | installed; env vars set | | Wrong transport in UI | or explicit |"
     },
     {
       "id": "sdk/simulations",

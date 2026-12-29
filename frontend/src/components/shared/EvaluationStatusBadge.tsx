@@ -3,7 +3,7 @@ import {
   batchRunPhaseLabel,
   batchRunPhaseUsesSpinner,
   type BatchRunPhase,
-} from '../../pages/callImports/batchRunPhase'
+} from '../../lib/batchRunPhase'
 import StatusBadge from './StatusBadge'
 
 interface EvaluationStatusBadgeProps {

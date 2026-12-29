@@ -1,13 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useParams, useLocation } from 'react-router-dom'
 import { useAuthStore } from './store/authStore'
-import { useLicenseStore } from './store/licenseStore'
 import Layout from './components/Layout'
 
 // Auth
 import Login from './pages/auth/Login'
 import InviteAccept from './pages/auth/InviteAccept'
-import LoginCallback from './pages/auth/LoginCallback'
+import LoginCallback from '@enterprise/LoginCallback'
 import SelectOrganization from './pages/auth/SelectOrganization'
 import PlatformLogin from './pages/platform/PlatformLogin'
 import PlatformAdmin from './pages/platform/PlatformAdmin'
@@ -38,8 +37,7 @@ import { ToolsHub } from './pages/toolConnections'
 // Metrics
 import MetricsLayout from './pages/metrics/MetricsLayout'
 import MetricsManagement from './pages/metrics/MetricsManagement'
-import MetricsStudio from './pages/metrics/MetricsStudio'
-import MetricsStudioRunDetail from './pages/metrics/MetricsStudioRunDetail'
+import { MetricsStudio, MetricsStudioRunDetail } from '@enterprise/metric_studio'
 
 // Playground - Agent
 import AgentPlayground from './pages/playground/agent/AgentPlayground'
@@ -47,7 +45,7 @@ import CallRecordingDetail from './pages/playground/agent/CallRecordingDetail'
 import TestAgentResultDetail from './pages/playground/agent/TestAgentResultDetail'
 
 // Playground - Voice
-import VoicePlayground from './pages/playground/voice/VoicePlayground'
+import { VoicePlayground } from '@enterprise/voice_playground'
 
 // Evaluators
 import EvaluateTestAgents from './pages/evaluators/evaluators/EvaluateTestAgents'
@@ -78,9 +76,7 @@ import LangfuseTraceDetail from './pages/langfuse/LangfuseTraceDetail'
 import LangfuseImportDetail from './pages/langfuse/LangfuseImportDetail'
 
 // Alerting
-import Alerts from './pages/alerting/Alerts'
-import AlertDetail from './pages/alerting/AlertDetail'
-import AlertHistory from './pages/alerting/AlertHistory'
+import { AlertDetail, AlertHistory, Alerts } from '@enterprise/alerting'
 
 // Configurations
 import DataSources from './pages/configurations/DataSources'
@@ -104,21 +100,27 @@ import JudgeAlignment from './pages/judgeAlignment/JudgeAlignment'
 import JudgeDatasetDetail from './pages/judgeAlignment/JudgeDatasetDetail'
 
 // Enterprise
-import EnterpriseUpgrade from './pages/enterprise/EnterpriseUpgrade'
+import EnterpriseGate from './pages/enterprise/EnterpriseGate'
 import { WalkthroughProvider } from './context/WalkthroughContext'
 
 // Public (no-auth) blind test form
-import BlindTestForm from './pages/public/BlindTestForm'
+import { BlindTestForm } from '@enterprise/voice_playground'
 
 // Call Imports
-import CallImports from './pages/callImports/CallImports'
-import ChatImports from './pages/callImports/ChatImports'
-import CallImportTagsPage from './pages/callImports/Tags'
-import CallImportSchemasPage from './pages/callImports/Schemas'
+import {
+  CallImports,
+  ChatImports,
+  CallImportTagsPage,
+  CallImportSchemasPage,
+} from '@enterprise/call_imports'
 
-const CallImportDetail = lazy(() => import('./pages/callImports/CallImportDetail'))
-const CallImportEvaluationDetail = lazy(
-  () => import('./pages/callImports/CallImportEvaluationDetail'),
+const CallImportDetail = lazy(() =>
+  import('@enterprise/call_imports').then((mod) => ({ default: mod.CallImportDetail })),
+)
+const CallImportEvaluationDetail = lazy(() =>
+  import('@enterprise/call_imports').then((mod) => ({
+    default: mod.CallImportEvaluationDetail,
+  })),
 )
 
 function RouteSuspenseFallback() {
@@ -164,24 +166,6 @@ function PrivateRoute({ children }: { children: React.ReactNode }) {
 
   if (!apiKey && !user) {
     return <Navigate to="/login" replace />
-  }
-
-  return <>{children}</>
-}
-
-function EnterpriseGate({ feature, children }: { feature: string; children: React.ReactNode }) {
-  const { isFeatureEnabled, isLoaded } = useLicenseStore()
-
-  if (!isLoaded) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900" />
-      </div>
-    )
-  }
-
-  if (!isFeatureEnabled(feature)) {
-    return <EnterpriseUpgrade feature={feature} />
   }
 
   return <>{children}</>
@@ -288,7 +272,10 @@ function App() {
           <Route path="alerts" element={<EnterpriseGate feature="alerts"><Alerts /></EnterpriseGate>} />
           <Route path="alerts/history" element={<EnterpriseGate feature="alerts"><AlertHistory /></EnterpriseGate>} />
           <Route path="alerts/:id" element={<EnterpriseGate feature="alerts"><AlertDetail /></EnterpriseGate>} />
-          <Route path="voice-playground" element={<EnterpriseGate feature="voice_playground"><VoicePlayground /></EnterpriseGate>} />
+          <Route
+            path="voice-playground"
+            element={<EnterpriseGate feature="voice_playground"><VoicePlayground /></EnterpriseGate>}
+          />
           <Route path="cron-jobs" element={<CronJobs />} />
           <Route path="configurations/cron-jobs" element={<Navigate to="/cron-jobs" replace />} />
           <Route path="prompts" element={<PromptsLayout />}>
@@ -309,10 +296,22 @@ function App() {
             path="imported-agents/:id"
             element={<ImportedAgentRedirect />}
           />
-          <Route path="call-imports" element={<EnterpriseGate feature="call_imports"><CallImports /></EnterpriseGate>} />
-          <Route path="chat-imports" element={<EnterpriseGate feature="call_imports"><ChatImports /></EnterpriseGate>} />
-          <Route path="call-imports/tags" element={<EnterpriseGate feature="call_imports"><CallImportTagsPage /></EnterpriseGate>} />
-          <Route path="call-imports/schemas" element={<EnterpriseGate feature="call_imports"><CallImportSchemasPage /></EnterpriseGate>} />
+          <Route
+            path="call-imports"
+            element={<EnterpriseGate feature="call_imports"><CallImports /></EnterpriseGate>}
+          />
+          <Route
+            path="chat-imports"
+            element={<EnterpriseGate feature="call_imports"><ChatImports /></EnterpriseGate>}
+          />
+          <Route
+            path="call-imports/tags"
+            element={<EnterpriseGate feature="call_imports"><CallImportTagsPage /></EnterpriseGate>}
+          />
+          <Route
+            path="call-imports/schemas"
+            element={<EnterpriseGate feature="call_imports"><CallImportSchemasPage /></EnterpriseGate>}
+          />
           <Route
             path="call-imports/:id"
             element={

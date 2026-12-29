@@ -436,7 +436,7 @@ export default function IAM() {
                 onClick={() => {
                   if (isTabDisabled) {
                     showToast(
-                      'Workspace Members and Workspace Roles require an Enterprise license (EFFICIENTAI_LICENSE).',
+                      'Workspace Members and Workspace Roles are served by the private enterprise image.',
                       'error',
                     )
                     return

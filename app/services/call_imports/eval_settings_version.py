@@ -56,11 +56,26 @@ def settings_version_key(evaluation_id: UUID | str) -> str:
     return f"eval:settings_ver:{evaluation_id}"
 
 
-def _client() -> redis.Redis:
-    # Same fail-fast client (and test isolation) as the progress buffer.
-    from app.services.call_imports.eval_progress_buffer import _client as buffer_client
+_redis: redis.Redis | None = None
 
-    return buffer_client()
+
+def _client() -> redis.Redis:
+    """Fail fast Redis client for evaluation settings-version reads and bumps."""
+    global _redis
+    if _redis is None:
+        from redis.backoff import ExponentialBackoff
+        from redis.retry import Retry
+
+        from app.config import settings
+
+        _redis = redis.from_url(
+            settings.REDIS_URL,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+            retry=Retry(ExponentialBackoff(cap=0.2, base=0.05), 1),
+        )
+    return _redis
 
 
 def read_settings_version(evaluation_id: UUID | str) -> Optional[int]:

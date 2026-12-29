@@ -27,9 +27,7 @@ from app.api.v1.routes import (
     evaluators,
     evaluator_suites,
     metrics,
-    scenario_metrics,
     evaluator_results,
-    evaluator_result_metric_clusters,
     chat,
     chat_messaging_webhooks,
     meta_whatsapp_webhooks,
@@ -40,26 +38,15 @@ from app.api.v1.routes import (
     playground,
     settings,
     observability,
-    alerts,
-    alert_settings,
     cron_jobs,
-    voice_playground,
-    public_blind_test,
     prompt_partials,
     prompt_optimization,
     telephony,
     vobiz_telephony,
-    call_imports,
-    platform_call_imports,
-    call_import_schemas,
-    call_import_tags,
-    call_import_evaluations,
     judge_alignment,
-    metric_studio,
     workspaces,
     workspace_iam,
     dashboard,
-    llm_gateway,
     platform_admin,
     org_usage,
     usage_pricing,
@@ -94,13 +81,7 @@ api_router.include_router(conversation_evaluations.router)
 api_router.include_router(voice_agent.router)
 api_router.include_router(evaluators.router)
 api_router.include_router(evaluator_suites.router)
-# Register before metrics.router so `/metrics/generate-from-scenarios` is not
-# captured by `/metrics/{metric_id}` (which yields 405 for POST).
-api_router.include_router(scenario_metrics.router)
 api_router.include_router(metrics.router)
-# Register before evaluator_results so `/evaluator-results/metric-clusters`
-# is not captured by `/evaluator-results/{id}` with id="metric-clusters".
-api_router.include_router(evaluator_result_metric_clusters.router)
 api_router.include_router(evaluator_results.router)
 api_router.include_router(chat.router)
 api_router.include_router(chat_messaging_webhooks.router)
@@ -112,28 +93,16 @@ api_router.include_router(telnyx_voice_webhooks.router)
 api_router.include_router(playground.router)
 api_router.include_router(settings.router)
 api_router.include_router(observability.router)
-api_router.include_router(alerts.router)
-api_router.include_router(alert_settings.settings_router)
-api_router.include_router(alert_settings.webhook_router)
 api_router.include_router(cron_jobs.router)
-api_router.include_router(voice_playground.router)
-api_router.include_router(public_blind_test.router)
 api_router.include_router(prompt_partials.router)
 api_router.include_router(prompt_optimization.router)
 api_router.include_router(telephony.router)
 api_router.include_router(telephony.plivo_webhook_router)
 api_router.include_router(vobiz_telephony.router)
-api_router.include_router(call_imports.router)
-api_router.include_router(platform_call_imports.router)
-api_router.include_router(call_import_schemas.router)
-api_router.include_router(call_import_tags.router)
-api_router.include_router(call_import_evaluations.router)
 api_router.include_router(judge_alignment.router)
-api_router.include_router(metric_studio.router)
 api_router.include_router(workspaces.router)
 api_router.include_router(workspace_iam.router)
 api_router.include_router(dashboard.router)
-api_router.include_router(llm_gateway.router)
 api_router.include_router(platform_admin.router)
 api_router.include_router(org_usage.router)
 api_router.include_router(usage_pricing.router)

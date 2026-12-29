@@ -287,8 +287,9 @@ export function EnterpriseComparison() {
         </div>
       </div>
       <p className="mt-3 text-xs text-fd-muted-foreground leading-relaxed max-w-3xl">
-        Limits apply automatically in open-source deployments. Enterprise unlocks caps and gated
-        routes when <code className="text-[11px] px-1 py-0.5 rounded bg-fd-muted">EFFICIENTAI_LICENSE</code>{' '}
+        Limits apply automatically in open-source deployments. The private enterprise image
+        lifts caps and serves gated routes when{' '}
+        <code className="text-[11px] px-1 py-0.5 rounded bg-fd-muted">EFFICIENTAI_LICENSE</code>{' '}
         is configured for your org.
       </p>
     </div>

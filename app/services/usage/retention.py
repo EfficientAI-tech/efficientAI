@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from loguru import logger
 
-from app.core.license import license_retention_snapshot
+from app.core.edition import get_edition
 from app.core.usage_entitlement import OSS_USAGE_HISTORY_DAYS
 from app.models.database import LLMUsageDaily
 
@@ -20,25 +20,26 @@ def oss_usage_cutoff_date() -> date:
 def prune_oss_usage_history(db: Session) -> dict:
     """
     Delete rollup rows older than OSS window for non-entitled orgs.
-    Deployment-wide license → no deletes. Org-scoped license → skip licensed org.
-    A signature-valid expired key deletes nothing: stored usage stays until a
-    new key is installed. Access is already limited to the open-source window.
+    Deployment-wide entitlement → no deletes. Org-scoped entitlement → skip
+    the licensed org. A signature-valid expired key deletes nothing: stored
+    usage stays until a new key is installed. Access is already limited to
+    the open-source window.
 
-    The license is read once. A clock change later in this function must not
+    The edition is read once. A clock change later in this function must not
     turn a licensed install into an unlicensed delete.
     """
-    snapshot = license_retention_snapshot()
-    if snapshot.signed_expired:
+    snapshot = get_edition().usage_retention_snapshot()
+    if snapshot.preserve_signed_history:
         return {"deleted": 0}
 
-    if snapshot.features and snapshot.org_id is None:
+    if snapshot.deployment_entitled:
         return {"deleted": 0}
 
     cutoff = oss_usage_cutoff_date()
 
     query = db.query(LLMUsageDaily).filter(LLMUsageDaily.usage_date < cutoff)
-    if snapshot.features and snapshot.org_id is not None:
-        query = query.filter(LLMUsageDaily.organization_id != snapshot.org_id)
+    if snapshot.licensed_org_id is not None and snapshot.org_entitled:
+        query = query.filter(LLMUsageDaily.organization_id != snapshot.licensed_org_id)
 
     deleted = query.delete(synchronize_session=False)
     db.commit()

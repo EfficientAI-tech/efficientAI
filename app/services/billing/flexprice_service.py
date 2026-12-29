@@ -791,11 +791,8 @@ def buffer_call_import_recording_minutes_batch(
     if billable_minutes <= 0:
         return False
     from app.services.billing.flexprice_buffer import enqueue_flexprice_event
-    from app.services.call_imports.eval_flexprice_billing import (
-        RECORDING_MINUTES_TARGET_EVENTS,
-    )
 
-    target = RECORDING_MINUTES_TARGET_EVENTS
+    target = 50
     planned = batch_size or 0
     total = evaluation_total_rows or 0
     charge_note = (

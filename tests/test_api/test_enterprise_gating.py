@@ -12,7 +12,7 @@ from app.core import license as license_module
 
 @pytest.fixture
 def unlicensed_client(authenticated_client, monkeypatch):
-    """Authenticated client with real license checks and no enterprise JWT."""
+    """Authenticated client on the public edition, which ignores a license key."""
     import app.dependencies as app_dependencies
     from app.config import settings
 
@@ -33,7 +33,7 @@ def unlicensed_client(authenticated_client, monkeypatch):
     license_module.reset_license_cache()
 
 
-def test_alerts_forbidden_without_license(unlicensed_client):
+def test_alerts_absent_from_public_api(unlicensed_client):
     payload = {
         "name": "OSS Alert",
         "metric_type": "number_of_calls",
@@ -44,25 +44,22 @@ def test_alerts_forbidden_without_license(unlicensed_client):
         "notify_frequency": "immediate",
     }
     response = unlicensed_client.post("/api/v1/alerts", json=payload)
-    assert response.status_code == 403
-    assert response.json()["detail"]["feature"] == "alerts"
+    assert response.status_code == 404
 
 
-def test_metric_studio_forbidden_without_license(unlicensed_client):
+def test_metric_studio_absent_from_public_api(unlicensed_client):
     response = unlicensed_client.get("/api/v1/metric-studio/runs")
-    assert response.status_code == 403
-    assert response.json()["detail"]["feature"] == "metric_studio"
+    assert response.status_code == 404
 
 
-def test_scenario_metrics_forbidden_without_license(unlicensed_client):
+def test_scenario_metrics_absent_from_public_api(unlicensed_client):
     payload = {
         "agent_name": "Agent",
         "production_prompt": "Help users.",
         "scenarios": [{"name": "S1", "description": "Test scenario"}],
     }
     response = unlicensed_client.post("/api/v1/metrics/generate-from-scenarios", json=payload)
-    assert response.status_code == 403
-    assert response.json()["detail"]["feature"] == "scenario_metrics"
+    assert response.status_code == 405
 
 
 def test_prompt_optimization_allowed_without_license(unlicensed_client, make_agent):
@@ -79,8 +76,17 @@ def test_llm_gateway_enable_forbidden_without_license(unlicensed_client):
         "/api/v1/organizations/llm-gateway",
         json={"mode": "enabled", "gateway_type": "inherit", "gateway_interface": "inherit"},
     )
-    assert response.status_code == 403
-    assert response.json()["detail"]["error"] == "enterprise_license_required"
+    assert response.status_code == 404
+
+
+def test_voice_playground_absent_from_public_api(unlicensed_client):
+    response = unlicensed_client.get("/api/v1/voice-playground/comparisons")
+    assert response.status_code == 404
+
+
+def test_public_blind_test_absent_from_public_api(unlicensed_client):
+    response = unlicensed_client.get("/api/v1/public/blind-tests/share-token")
+    assert response.status_code == 404
 
 
 def test_aiprovider_gateway_routing_forbidden_without_license(unlicensed_client):
@@ -121,6 +127,21 @@ def test_aiprovider_direct_routing_allowed_without_license(unlicensed_client):
     )
     assert response.status_code == 201
     assert response.json()["routing_mode"] == "direct"
+
+
+def test_custom_direct_credential_forbidden_without_license(unlicensed_client):
+    response = unlicensed_client.post(
+        "/api/v1/aiproviders",
+        json={
+            "provider": "custom",
+            "name": "OSS custom",
+            "api_key": "sk-custom-direct",
+            "routing_mode": "direct",
+            "endpoint_url": "https://llm.example.com/v1",
+        },
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"]["error"] == "enterprise_license_required"
 
 
 def test_license_info_includes_oss_quotas(unlicensed_client):

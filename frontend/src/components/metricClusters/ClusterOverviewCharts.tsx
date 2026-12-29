@@ -9,7 +9,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { INSIGHTS_PALETTE } from '../../pages/callImports/components/InsightsMetricCard'
+import { INSIGHTS_PALETTE } from './insightsPalette'
 import type { EvaluationMetricClustersState } from './types'
 
 const TOOLTIP_CONTENT_STYLE: React.CSSProperties = {

@@ -2,7 +2,11 @@
 
 All notable changes to `efficientai-sdk` are recorded here. The project follows [semantic versioning](https://semver.org); while in 0.x, minor versions may include breaking changes.
 
-## 0.1.0 (unreleased)
+## 0.2.0 (unreleased)
+
+- Drop Python 3.9 support. The SDK now requires Python 3.10 or newer so patched dependency releases can be installed.
+
+## 0.1.0 (2026-12-04)
 
 - `EfficientAI` and `AsyncEfficientAI` clients, configured from arguments or `EFFICIENTAI_*` environment variables. The base URL defaults to `http://localhost:8000` for self-hosted deployments.
 - `verify()` checks an API key against the server.

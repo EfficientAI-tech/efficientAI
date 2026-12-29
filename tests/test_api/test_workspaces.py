@@ -1,5 +1,5 @@
 """End-to-end tests for the workspace CRUD routes and workspace scoping
-on metrics + call imports.
+on metrics.
 
 The TestClient wires the test ``org_id`` to the fixture-seeded Default
 workspace via ``get_workspace_id`` (see tests/conftest.py). Tests that
@@ -13,8 +13,6 @@ from uuid import uuid4
 
 from app.dependencies import get_workspace_id
 from app.models.database import (
-    CallImport,
-    CallImportStatus,
     Metric,
     Workspace,
 )
@@ -108,75 +106,6 @@ def test_metrics_scope_to_active_workspace(
     names = {m["name"] for m in listing}
     assert "B-only metric" in names
     assert "A-only metric" not in names
-
-
-def test_call_imports_scope_to_active_workspace(
-    authenticated_client, db_session, org_id, default_workspace
-):
-    workspace_b = Workspace(
-        id=uuid4(),
-        organization_id=org_id,
-        name="Workspace B",
-        slug="workspace_b",
-        is_default=False,
-    )
-    db_session.add(workspace_b)
-    # Commit the workspace before adding child rows that reference it.
-    # SQLAlchemy's dependency sort can emit the CallImport insertmany
-    # batch ahead of the Workspace insert in the same flush; Postgres
-    # (CI) enforces the FK immediately and rejects it, whereas SQLite
-    # (local) silently allows the orphan reference.
-    db_session.commit()
-
-    db_session.add(
-        CallImport(
-            id=uuid4(),
-            organization_id=org_id,
-            workspace_id=default_workspace.id,
-            provider="exotel",
-            original_filename="default.csv",
-            column_mapping={"external_call_id": "CallID"},
-            extra_columns=[],
-            custom_column_mapping={},
-            total_rows=0,
-            completed_rows=0,
-            failed_rows=0,
-            status=CallImportStatus.COMPLETED,
-        )
-    )
-    db_session.add(
-        CallImport(
-            id=uuid4(),
-            organization_id=org_id,
-            workspace_id=workspace_b.id,
-            provider="exotel",
-            original_filename="b.csv",
-            column_mapping={"external_call_id": "CallID"},
-            extra_columns=[],
-            custom_column_mapping={},
-            total_rows=0,
-            completed_rows=0,
-            failed_rows=0,
-            status=CallImportStatus.COMPLETED,
-        )
-    )
-    db_session.commit()
-
-    # Default workspace -> only default.csv is visible.
-    body = authenticated_client.get("/api/v1/call-imports").json()
-    files = {item["original_filename"] for item in body["items"]}
-    assert files == {"default.csv"}
-
-    app = authenticated_client.app
-    previous = app.dependency_overrides[get_workspace_id]
-    app.dependency_overrides[get_workspace_id] = lambda: workspace_b.id
-    try:
-        body = authenticated_client.get("/api/v1/call-imports").json()
-    finally:
-        app.dependency_overrides[get_workspace_id] = previous
-
-    files = {item["original_filename"] for item in body["items"]}
-    assert files == {"b.csv"}
 
 
 def test_promote_discovered_child_enables_rationale_capture(

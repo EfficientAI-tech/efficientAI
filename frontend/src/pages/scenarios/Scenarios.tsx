@@ -40,7 +40,7 @@ import ScenariosListPanel from './ScenariosListPanel'
 import ExpectedToolCallsField from './ExpectedToolCallsField'
 import type { Scenario, AgentOption } from './scenarioTypes'
 import ScenarioAgentMediumTabs from './ScenarioAgentMediumTabs'
-import ScenarioMetricsFromScenariosModal from './ScenarioMetricsFromScenariosModal'
+import { ScenarioMetricsFromScenariosModal } from '@enterprise/scenario_metrics'
 import ScenarioMetricCaptureRationaleField from './ScenarioMetricCaptureRationaleField'
 import {
   applyScenarioMetricTypeChange,
@@ -1381,12 +1381,9 @@ export default function Scenarios() {
                       </div>
                       {!scenarioMetricsEnabled && licenseLoaded && (
                         <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                          {getFeatureMeta('scenario_metrics')?.title ?? 'Scenario Metrics'} is an
-                          Enterprise feature. Set{' '}
-                          <code className="font-mono text-[11px] bg-amber-100/80 px-1 rounded">
-                            EFFICIENTAI_LICENSE
-                          </code>{' '}
-                          on your server to generate and push metrics from these scenarios.
+                          {getFeatureMeta('scenario_metrics')?.title ?? 'Scenario Metrics'} is not
+                          included in this build. The private enterprise image generates and
+                          pushes metrics from these scenarios.
                         </p>
                       )}
                       {scenarioMetricsEnabled && (

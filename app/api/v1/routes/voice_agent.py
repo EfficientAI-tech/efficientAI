@@ -1018,7 +1018,7 @@ async def bot_connect(
     # Determine WebSocket URL — prefer dedicated media server when configured.
     from urllib.parse import quote
 
-    from jose import JWTError
+    from jwt import PyJWTError as JWTError
 
     from app.core.auth.tokens import create_access_token, decode_access_token
     from app.services.media_urls import (

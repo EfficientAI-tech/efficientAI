@@ -6,13 +6,11 @@ FastAPI dependency that accepts credentials from any of the enabled providers:
 
     - api_key         (always available, backward compatible)
     - local_password  (email+password, app-signed JWT, OSS default human login)
-    - external_oidc   (license-gated: BYO IdP such as Okta, Azure AD,
-                      Google Workspace, AWS Cognito, Auth0, Ping, etc.)
+    - enterprise providers registered by the installed Edition
+      (external OIDC lives in the private package)
 
 Configured via `auth.providers` in `config.yml`. Providers not listed there are
-disabled - even if a license would otherwise enable them. Providers that ARE
-listed but require a license feature are still rejected if the license is
-missing that feature (see `app.core.license.has_auth_feature`).
+disabled. Enterprise providers are appended by `get_edition().extra_auth_providers()`.
 """
 
 from app.core.auth.principal import AuthMethod, Principal

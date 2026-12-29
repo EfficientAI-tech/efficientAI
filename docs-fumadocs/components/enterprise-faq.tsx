@@ -32,7 +32,8 @@ const FAQ_ITEMS: FaqItem[] = [
     question: 'How do I confirm that my organization is licensed?',
     answer: (
       <>
-        After you configure <code className="text-[11px] px-1 py-0.5 rounded bg-fd-muted">EFFICIENTAI_LICENSE</code>,
+        On the private enterprise image, after you configure{' '}
+        <code className="text-[11px] px-1 py-0.5 rounded bg-fd-muted">EFFICIENTAI_LICENSE</code>,
         call <code className="text-[11px] px-1 py-0.5 rounded bg-fd-muted">GET /api/v1/license-info</code> and
         review the enabled entitlements for your deployment or organization scope.
       </>

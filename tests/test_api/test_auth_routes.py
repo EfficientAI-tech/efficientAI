@@ -163,7 +163,7 @@ def test_auth_config_defaults_to_api_key_only(client, monkeypatch):
     assert providers["api_key"]["enabled"] is True
     assert providers["local_password"]["enabled"] is False
     assert providers["local_password"]["supports_signup"] is False
-    # external_oidc only appears when the license enables it - unlicensed here.
+    # Public build never advertises enterprise SSO.
     assert "external_oidc" not in providers
 
 
@@ -1215,38 +1215,9 @@ def test_accept_invitation_by_token_issues_org_scoped_session(
     assert workspace_membership >= 1
 
 
-def test_oidc_session_rejects_removed_organization_member(
-    client, db_session, org_id
-):
-    from app.core.auth import get_principal
-    from tests.conftest import _SESSION_API_APP
-
-    user = User(
-        id=uuid4(),
-        email="removed-oidc@example.com",
-        is_active=True,
-        auth_provider="oidc",
+def test_oidc_session_is_absent_from_public_app(client):
+    response = client.post(
+        "/api/v1/auth/oidc/session",
+        headers={"Authorization": "Bearer oidc-token"},
     )
-    db_session.add(user)
-    db_session.commit()
-
-    def _removed_member_principal():
-        return Principal(
-            organization_id=org_id,
-            auth_method=AuthMethod.EXTERNAL_OIDC,
-            user_id=user.id,
-            email=user.email,
-            token_sub="oidc-sub-removed",
-        )
-
-    _SESSION_API_APP.dependency_overrides[get_principal] = _removed_member_principal
-    try:
-        response = client.post(
-            "/api/v1/auth/oidc/session",
-            headers={"Authorization": "Bearer oidc-token"},
-        )
-    finally:
-        _SESSION_API_APP.dependency_overrides.pop(get_principal, None)
-
-    assert response.status_code == 403
-    assert "not a member" in response.json()["detail"].lower()
+    assert response.status_code == 404

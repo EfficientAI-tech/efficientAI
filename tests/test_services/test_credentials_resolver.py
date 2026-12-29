@@ -148,34 +148,6 @@ def test_credential_helpers_reject_a_key_from_another_provider(db_session, org):
     )
 
 
-def test_resolve_metric_llm_config_does_not_reuse_run_key_across_providers():
-    from types import SimpleNamespace
-
-    from app.workers.tasks.evaluate_call_import_row_core import resolve_metric_llm_config
-
-    metric = SimpleNamespace(id="metric-1")
-    provider, _model, _cfg, credential_id = resolve_metric_llm_config(
-        metric,
-        overrides={"metric-1": {"provider": "google", "model": "gemini-3-flash"}},
-        run_provider="openrouter",
-        run_model="google/gemini-3.5-flash",
-        run_llm_config=None,
-        run_credential_id="openrouter-key",
-    )
-    assert provider == "google"
-    assert credential_id is None
-
-    _provider, _model, _cfg, same_provider_key = resolve_metric_llm_config(
-        metric,
-        overrides={},
-        run_provider="openrouter",
-        run_model="google/gemini-3.5-flash",
-        run_llm_config=None,
-        run_credential_id="openrouter-key",
-    )
-    assert same_provider_key == "openrouter-key"
-
-
 def test_resolve_ai_provider_explicit_credential_id_wins(db_session, org):
     _default_row = _make_ai_provider(db_session, org, name="Default", is_default=True)
     other = _make_ai_provider(db_session, org, name="Other")
