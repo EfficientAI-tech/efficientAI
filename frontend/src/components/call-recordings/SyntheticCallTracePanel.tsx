@@ -5,8 +5,6 @@ import {
   Activity,
   BarChart3,
   Clock,
-  ChevronDown,
-  ChevronRight,
   ExternalLink,
   Layers,
   Info,
@@ -16,27 +14,36 @@ import {
   X,
 } from 'lucide-react'
 import { apiClient } from '../../lib/api'
+import CallMetadataTab from './CallMetadataTab'
+import CallSpansTab from './CallSpansTab'
 import TraceTurnDetail from './TraceTurnDetail'
 import TraceWaterfall from './TraceWaterfall'
 import CallWaveformPlayer from './CallWaveformPlayer'
 import CallEventTimeline from './CallEventTimeline'
 import {
+  attrStr,
+  metaFromSpan,
+  resolveTurnNumber,
+  spanKind,
+  type ComponentKind,
+  type ComponentMeta,
+} from './callSpanMeta'
+import {
   buildOtelCallTimeline,
   computeTurnMessageOffsets,
   resolveTraceStartNs,
 } from './callTimelineUtils'
-import { buildSpanTranscriptMessages } from './traceUtils'
-import { parseUnixNano, unixNanoOffsetMs } from './traceUtils'
 import { computeResponseLatencySummary, responseLatencySampleLabel, RESPONSE_LATENCY_SAMPLE_HINT } from '../../lib/traceLatencySummary'
 import { TurnSignalBadges } from './TraceTurnBadges'
 import {
   FAILURE_FLAG_LABELS,
+  buildSpanTranscriptMessages,
   formatCallDuration,
   formatMs,
   isTurnIncomplete,
+  parseUnixNano,
   PIPELINE_MODE_LABELS,
   sessionPipelineMode,
-  spanHasError,
   turnToolCalls,
   type TraceToolCall,
 } from './traceUtils'
@@ -53,11 +60,6 @@ interface SyntheticCallTracePanelProps {
   /** When set, parent owns tab navigation (e.g. unified call-details tab bar). */
   activeTab?: SyntheticTraceDetailTab
   hideTabBar?: boolean
-}
-
-interface ComponentMeta {
-  model?: string | null
-  provider?: string | null
 }
 
 interface PipelineModels {
@@ -111,9 +113,8 @@ interface OtelSpan {
   events?: Array<{ name?: string; attributes?: Record<string, unknown> }>
 }
 
-export type SyntheticTraceDetailTab = 'trace' | 'waterfall' | 'transcript' | 'timeline' | 'spans'
+export type SyntheticTraceDetailTab = 'trace' | 'waterfall' | 'transcript' | 'timeline' | 'spans' | 'metadata'
 type DetailTab = SyntheticTraceDetailTab
-type ComponentKind = 'stt' | 'llm' | 'tts' | 's2s'
 
 const TABS: Array<{ id: DetailTab; label: string; icon: typeof Activity }> = [
   { id: 'trace', label: 'Trace', icon: Activity },
@@ -121,6 +122,7 @@ const TABS: Array<{ id: DetailTab; label: string; icon: typeof Activity }> = [
   { id: 'transcript', label: 'Transcript', icon: MessageSquare },
   { id: 'timeline', label: 'Timeline', icon: Clock },
   { id: 'spans', label: 'Spans', icon: Layers },
+  { id: 'metadata', label: 'Metadata', icon: Info },
 ]
 
 function TracePanelSkeleton({
@@ -214,37 +216,6 @@ function formatOffset(ms: number): string {
   return `(+${String(mins).padStart(2, '0')}:${sec.toFixed(2).padStart(5, '0')})`
 }
 
-function shortModel(raw: unknown): string | null {
-  if (raw == null) return null
-  const text = String(raw).trim()
-  if (!text) return null
-  if (text.includes('/models/')) return text.split('/models/')[1]?.split('/')[0] ?? text
-  if (text.includes('/')) return text.split('/').pop() ?? text
-  return text
-}
-
-function attrStr(attrs: Record<string, unknown> | undefined, key: string): string | null {
-  const val = attrs?.[key]
-  if (val == null) return null
-  return String(val)
-}
-
-type SpanStageKind = ComponentKind | 'tool' | 'retrieval' | null
-
-function spanKind(span: OtelSpan): SpanStageKind {
-  const op = attrStr(span.attributes, 'gen_ai.operation.name')?.toLowerCase()
-  const name = span.name.toLowerCase()
-  if (op === 's2s' || name === 's2s') return 's2s'
-  if (op === 'stt' || name === 'stt') return 'stt'
-  if (op === 'tts' || name === 'tts') return 'tts'
-  if (op === 'tool' || name === 'tool' || name.startsWith('execute_tool')) return 'tool'
-  if (op === 'retrieval' || name === 'retrieval') return 'retrieval'
-  if (op === 'chat' || op === 'llm' || op === 'llm_response' || name === 'llm' || name === 'llm_response') {
-    return 'llm'
-  }
-  return null
-}
-
 function sessionModalityFromSpans(spans: OtelSpan[]): 'chat' | 'voice' | null {
   let hasVoice = false
   let hasChat = false
@@ -264,54 +235,8 @@ function sessionModalityFromSpans(spans: OtelSpan[]): 'chat' | 'voice' | null {
   return null
 }
 
-const SPAN_STAGE_LABELS: Record<NonNullable<SpanStageKind>, string> = {
-  stt: 'STT',
-  llm: 'LLM',
-  tts: 'TTS',
-  s2s: 'S2S',
-  tool: 'Tool',
-  retrieval: 'Retrieval',
-}
-
-function metaFromSpan(span: OtelSpan): ComponentMeta {
-  const attrs = span.attributes ?? {}
-  const kind = spanKind(span)
-  const model =
-    shortModel(attrs['gen_ai.request.model']) ??
-    shortModel(attrs['param.model']) ??
-    (kind === 'tts' || kind === 'stt' ? shortModel(attrs['settings.model']) : null)
-  const provider = attrStr(attrs, 'gen_ai.provider.name') ?? attrStr(attrs, 'gen_ai.system')
-  return { model, provider: provider?.toLowerCase() ?? null }
-}
-
 function isS2sTurn(turn: TraceTurn): boolean {
   return turn.extra?.pipeline_mode === 's2s' || turn.s2s_ttfb_ms != null
-}
-
-function resolveTurnNumber(span: OtelSpan, byId: Map<string, OtelSpan>): number | null {
-  const display = span.attributes?.['efficientai.display_turn_number']
-  if (display != null) {
-    const n = Number(display)
-    if (!Number.isNaN(n)) return n
-  }
-  const visited = new Set<string>()
-  let current: OtelSpan | undefined = span
-  while (current) {
-    const raw = current.attributes?.['turn.number']
-    if (raw != null) {
-      const n = Number(raw)
-      if (!Number.isNaN(n)) return n
-    }
-    const spanId = current.span_id
-    if (spanId) {
-      if (visited.has(spanId)) break
-      visited.add(spanId)
-    }
-    const parentId = current.parent_span_id
-    if (!parentId) break
-    current = byId.get(parentId)
-  }
-  return null
 }
 
 function buildSpansByTurn(spans: OtelSpan[]): Map<number, OtelSpan[]> {
@@ -371,18 +296,6 @@ function mergeTurnMeta(
     fill('tts')
   }
   return extra
-}
-
-function isSessionLevelSpan(span: OtelSpan, traceDurationMs: number): boolean {
-  const name = span.name.toLowerCase()
-  if (name !== 'conversation' && name !== 'turn') return false
-  const start = parseUnixNano(span.start_time_unix_nano)
-  const end = parseUnixNano(span.end_time_unix_nano)
-  if (start == null || end == null) {
-    return name === 'conversation'
-  }
-  const durationMs = Number((end - start) / 1_000_000n)
-  return traceDurationMs > 0 && durationMs >= traceDurationMs * 0.85
 }
 
 function formatTraceRoleLabel(raw?: string | null): string | null {
@@ -445,57 +358,6 @@ function MetricTile({
   )
 }
 
-function RawSpanRow({ span }: { span: OtelSpan }) {
-  const [open, setOpen] = useState(false)
-  const kind = spanKind(span)
-  const meta = metaFromSpan(span)
-  const start = parseUnixNano(span.start_time_unix_nano)
-  const end = parseUnixNano(span.end_time_unix_nano)
-  const durationMs = start != null && end != null ? Number((end - start) / 1_000_000n) : null
-  const hasError = spanHasError(span)
-
-  const stageLabel = kind ? SPAN_STAGE_LABELS[kind] : 'Other'
-  const spanLabel = span.name
-  const modelLabel =
-    meta.model && meta.model !== span.name ? meta.model : meta.provider ?? '—'
-
-  return (
-    <div className="border-b border-gray-100 last:border-0">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="w-full text-left hover:bg-gray-50"
-      >
-        <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,1.2fr)_4.5rem] items-center gap-4 px-4 py-3">
-          <span className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
-            {open ? <ChevronDown className="h-3.5 w-3.5 shrink-0" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0" />}
-            <span
-              className={`inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${kind
-                ? 'border-primary-300 bg-primary-50/60 text-primary-800'
-                : 'border-gray-200 bg-gray-50 text-gray-600'
-                }`}
-            >
-              {stageLabel}
-            </span>
-          </span>
-          <span className={`truncate font-mono text-xs ${hasError ? 'text-rose-700' : 'text-gray-800'}`}>
-            {spanLabel}
-          </span>
-          <span className="truncate font-mono text-xs text-gray-500">{modelLabel}</span>
-          <span className="text-right tabular-nums text-xs font-medium text-gray-900">
-            {durationMs != null ? `${durationMs}ms` : '—'}
-          </span>
-        </div>
-      </button>
-      {open && (
-        <pre className="mx-4 mb-3 max-h-48 overflow-x-auto rounded-md border border-gray-100 bg-gray-50 px-3 py-2 text-xs">
-          {JSON.stringify(span.attributes ?? {}, null, 2)}
-        </pre>
-      )}
-    </div>
-  )
-}
-
 export default function SyntheticCallTracePanel({
   evaluatorResultId,
   traceId,
@@ -528,7 +390,7 @@ export default function SyntheticCallTracePanel({
 
   const resolvedTraceId = traceId ?? data?.id
 
-  const tabNeedsSpans = tab === 'spans' || tab === 'waterfall' || tab === 'timeline'
+  const tabNeedsSpans = tab === 'spans' || tab === 'waterfall' || tab === 'timeline' || tab === 'metadata'
   const isOpenTrace = data?.status === 'open'
 
   const {
@@ -566,17 +428,6 @@ export default function SyntheticCallTracePanel({
   })
 
   const traceStartNs = useMemo(() => resolveTraceStartNs(otelSpans), [otelSpans])
-  const traceDurationMs = useMemo(() => {
-    if (!otelSpans.length) return 0
-    const traceEnd = otelSpans.reduce((max, span) => {
-      const end =
-        parseUnixNano(span.end_time_unix_nano) ??
-        parseUnixNano(span.start_time_unix_nano) ??
-        traceStartNs
-      return end > max ? end : max
-    }, traceStartNs)
-    return Math.max(0, unixNanoOffsetMs(traceEnd, traceStartNs))
-  }, [otelSpans, traceStartNs])
 
   const traceTurnRows = useMemo(() => {
     return turns.map((turn) => {
@@ -885,31 +736,27 @@ export default function SyntheticCallTracePanel({
       )}
 
       {tab === 'spans' && (
-        <div className={embedded ? 'overflow-hidden rounded-xl border border-gray-200 bg-white pb-4' : 'bg-white pb-16'}>
-          {otelSpans.length === 0 ? (
-            <p className="py-16 text-center text-sm text-gray-500">No spans</p>
+        <div className={embedded ? 'min-w-0 overflow-x-hidden pb-4' : 'min-w-0 overflow-x-hidden p-5 pb-16'}>
+          {spansErrorMessage ? (
+            <p className="py-12 text-center text-sm text-gray-500">Spans unavailable until spans load.</p>
           ) : (
-            <>
-              <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_minmax(0,1.2fr)_4.5rem] items-center gap-4 border-b border-gray-200 bg-gray-50/80 px-4 py-2.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
-                <span>Stage</span>
-                <span>Span</span>
-                <span>Model</span>
-                <span className="text-right">Duration</span>
-              </div>
-              {otelSpans
-                .filter((span) => !isSessionLevelSpan(span, traceDurationMs))
-                .slice()
-                .sort((a, b) => {
-                  const startA = parseUnixNano(a.start_time_unix_nano) ?? 0n
-                  const startB = parseUnixNano(b.start_time_unix_nano) ?? 0n
-                  if (startA === startB) return 0
-                  return startA < startB ? -1 : 1
-                })
-                .map((span) => (
-                  <RawSpanRow key={`${span.trace_id}-${span.span_id}`} span={span} />
-                ))}
-            </>
+            <CallSpansTab spans={otelSpans} resetKey={resolvedTraceId} />
           )}
+        </div>
+      )}
+
+      {tab === 'metadata' && (
+        <div className={embedded ? 'pb-4' : 'p-5 pb-16'}>
+          <CallMetadataTab
+            trace={{
+              ...trace,
+              otel_trace_ids: spansData?.otel_trace_ids ?? data?.otel_trace_ids ?? [],
+              spans_storage: spansData?.spans_storage ?? trace.spans_storage,
+              span_count: trace.span_count || otelSpans.length,
+            }}
+            spans={otelSpans}
+            agentName={agentLabel}
+          />
         </div>
       )}
     </>
@@ -928,7 +775,7 @@ export default function SyntheticCallTracePanel({
   }
 
   return (
-    <div className={isDrawer ? 'flex h-full min-h-0 flex-col bg-gray-50' : 'bg-gray-50 pb-10'}>
+    <div className={isDrawer ? 'flex h-full min-h-0 min-w-0 flex-col overflow-x-hidden bg-gray-50' : 'min-w-0 overflow-x-hidden bg-gray-50 pb-10'}>
       <div
         className={
           isDrawer
@@ -1091,7 +938,7 @@ export default function SyntheticCallTracePanel({
         {!isDrawer ? <TraceTabBar tabs={visibleTabs} activeTab={tab} onSelect={setInternalTab} /> : null}
       </div>
 
-      <div className={isDrawer ? 'min-h-0 flex-1 overflow-y-auto overscroll-contain' : undefined}>
+      <div className={isDrawer ? 'min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain' : undefined}>
         {tabBody}
       </div>
     </div>

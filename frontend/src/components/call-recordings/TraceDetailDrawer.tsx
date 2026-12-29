@@ -97,7 +97,7 @@ export default function TraceDetailDrawer({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 32, stiffness: 320 }}
-            className="fixed top-0 right-0 bottom-0 z-[101] flex h-[100dvh] w-full max-w-4xl flex-col overflow-hidden overscroll-contain border-l border-gray-200 bg-white shadow-2xl"
+            className="fixed top-0 right-0 bottom-0 z-[101] flex h-[100dvh] w-full flex-col overflow-hidden overscroll-contain border-l border-gray-200 bg-white shadow-2xl md:w-[60vw]"
           >
             {callShortId ? (
               <ProviderCallTracePanel callShortId={callShortId} onClose={onClose} />

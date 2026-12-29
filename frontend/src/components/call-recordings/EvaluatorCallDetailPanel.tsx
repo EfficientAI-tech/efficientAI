@@ -12,6 +12,7 @@ import {
   BarChart3,
   Layers,
   LayoutList,
+  Info,
 } from 'lucide-react'
 import PerCallMetricsPanel from './PerCallMetricsPanel'
 import { buildEvaluatorPerCallMetricsView } from './evaluatorPerCallMetrics'
@@ -62,7 +63,7 @@ type DrawerTab =
   | 'logs'
   | SyntheticTraceDetailTab
 
-const PIPELINE_TAB_IDS: SyntheticTraceDetailTab[] = ['trace', 'waterfall', 'timeline', 'spans']
+const PIPELINE_TAB_IDS: SyntheticTraceDetailTab[] = ['trace', 'waterfall', 'timeline', 'spans', 'metadata']
 
 const BASE_TABS: Array<{ id: DrawerTab; label: string; icon: typeof MessageSquare }> = [
   { id: 'transcript', label: 'Transcript', icon: MessageSquare },
@@ -80,6 +81,7 @@ const PIPELINE_SUB_TABS: Array<{ id: SyntheticTraceDetailTab; label: string; ico
   { id: 'waterfall', label: 'Waterfall', icon: BarChart3 },
   { id: 'timeline', label: 'Timeline', icon: Clock },
   { id: 'spans', label: 'Spans', icon: Layers },
+  { id: 'metadata', label: 'Metadata', icon: Info },
 ]
 
 const IN_PROGRESS_STATUSES = new Set([
@@ -557,7 +559,7 @@ export default function EvaluatorCallDetailPanel({
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-3">
+        <div className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-3">
           {tab !== 'cost' && tab !== 'latency' && tab !== 'logs' ? (
             <CallDetailScopeTags tags={tabScope.tags} hint={tabScope.hint} />
           ) : null}

@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from uuid import UUID, uuid5
 
+from app.services.langfuse.aggregates import aggregate_trace_detail
 from app.services.langfuse.constants import (
     IO_INLINE_LIMIT_BYTES,
     LANGFUSE_SOURCE,
@@ -180,7 +181,7 @@ def _trace_summary(root: Dict[str, Any], spans: List[Dict[str, Any]]) -> Dict[st
         model = span_attrs.get("gen_ai.request.model")
         if model and model not in models:
             models.append(model)
-    return {
+    summary = {
         "trace_name": name,
         "user_id": attrs.get("langfuse.user_id") or metadata.get("attributes.langfuse.user.id"),
         "session_id": attrs.get("langfuse.session_id") or metadata.get("attributes.langfuse.session.id"),
@@ -189,6 +190,8 @@ def _trace_summary(root: Dict[str, Any], spans: List[Dict[str, Any]]) -> Dict[st
         "root_input": attrs.get("input"),
         "root_output": attrs.get("output"),
     }
+    summary.update(aggregate_trace_detail(spans))
+    return summary
 
 
 def group_mapped_observations(

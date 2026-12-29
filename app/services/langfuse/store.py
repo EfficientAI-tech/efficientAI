@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from app.services.clickhouse.client import clickhouse_enabled, get_client
+from app.services.langfuse.aggregates import aggregate_trace_detail, cost_payload
 from app.services.langfuse.constants import CLICKHOUSE_FLUSH_ROWS, LANGFUSE_SOURCE
 from app.services.langfuse.errors import ClickHouseMemoryLimitError, is_clickhouse_memory_limit
 from app.services.synthetic_traces.clickhouse_store import (
@@ -229,6 +230,25 @@ def summarize_imported_trace(
         "models": aggregates.get("models") or [],
         "input_preview": aggregates.get("root_input") or root_attrs.get("input"),
         "output_preview": aggregates.get("root_output") or root_attrs.get("output"),
+        "total_cost": aggregates.get("total_cost"),
+    }
+
+
+def _detail_cost_and_transcript(
+    trace: TraceRecord,
+    spans: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    if spans:
+        return aggregate_trace_detail(spans)
+    aggregates = _as_dict(trace.component_aggregates)
+    return {
+        "total_cost": aggregates.get("total_cost"),
+        "input_tokens": aggregates.get("input_tokens") or 0,
+        "output_tokens": aggregates.get("output_tokens") or 0,
+        "cost_by_model": aggregates.get("cost_by_model") or {},
+        "cost_by_type": aggregates.get("cost_by_type") or {},
+        "cost_observations": aggregates.get("cost_observations") or [],
+        "transcript": aggregates.get("transcript") or [],
     }
 
 
@@ -651,6 +671,14 @@ def get_imported_trace(
         return None
     spans = _get_imported_observations(workspace_id=workspace_id, trace_id=trace.id)
     summary = summarize_imported_trace(trace, spans)
+    detail = _detail_cost_and_transcript(trace, spans)
+    summary["cost"] = cost_payload(detail)
+    summary["usage"] = {
+        "input_tokens": detail.get("input_tokens") or 0,
+        "output_tokens": detail.get("output_tokens") or 0,
+    }
+    summary["transcript"] = detail.get("transcript") or []
+    summary["total_cost"] = detail.get("total_cost")
     summary["spans"] = [_span_without_io(span) for span in spans]
     return summary
 

@@ -137,3 +137,30 @@ def test_langfuse_import_records_created_by_email(authenticated_client, monkeypa
     assert "windows_total" in payload
     assert "windows_completed" in payload
     assert "current_window_status" in payload
+
+
+def test_langfuse_trace_detail_includes_cost_and_transcript(authenticated_client, monkeypatch):
+    langfuse_routes = sys.modules["app.api.v1.routes.langfuse"]
+    monkeypatch.setattr(
+        langfuse_routes,
+        "get_imported_trace",
+        lambda **_kwargs: {
+            "id": "11111111-1111-1111-1111-111111111111",
+            "name": "Demo",
+            "cost": {"total": 0.004, "by_model": {"gpt-4o": 0.004}},
+            "usage": {"input_tokens": 20, "output_tokens": 8},
+            "transcript": [
+                {"role": "user", "text": "Hi", "offset_ms": 0, "span_id": "obs-1"},
+                {"role": "agent", "text": "Hello", "offset_ms": 12, "span_id": "obs-1"},
+            ],
+            "spans": [{"span_id": "obs-1", "attributes": {"langfuse.observation_type": "GENERATION"}}],
+        },
+    )
+    response = authenticated_client.get(
+        "/api/v1/langfuse/traces/11111111-1111-1111-1111-111111111111"
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["cost"]["total"] == 0.004
+    assert body["transcript"][1]["text"] == "Hello"
+    assert "input" not in (body["spans"][0].get("attributes") or {})

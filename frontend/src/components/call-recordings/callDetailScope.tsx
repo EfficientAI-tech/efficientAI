@@ -55,7 +55,8 @@ export function evaluatorDrawerScopeTags(
     | 'trace'
     | 'waterfall'
     | 'timeline'
-    | 'spans',
+    | 'spans'
+    | 'metadata',
   scope: EvaluatorCallScope,
 ): { tags: string[]; hint?: string } {
   const plat = platformLabel(scope.platform)
@@ -102,6 +103,7 @@ export function evaluatorDrawerScopeTags(
     case 'waterfall':
     case 'timeline':
     case 'spans':
+    case 'metadata':
       return {
         tags: ['Persona pipeline', caller ? caller : 'Simulated caller'],
       }

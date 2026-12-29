@@ -9,6 +9,36 @@ export type LangfuseSpan = {
   status?: { code?: string; message?: string | null }
 }
 
+export type LangfuseTranscriptTurn = {
+  role: 'user' | 'agent' | 'tool' | string
+  text: string
+  offset_ms?: number | null
+  span_id?: string | null
+  tool_name?: string | null
+}
+
+export type LangfuseCostObservation = {
+  span_id: string
+  name?: string | null
+  type?: string | null
+  model?: string | null
+  cost?: number | null
+}
+
+export type LangfuseTraceCost = {
+  total?: number | null
+  input_tokens?: number | null
+  output_tokens?: number | null
+  by_model?: Record<string, number>
+  by_type?: Record<string, number>
+  observations?: LangfuseCostObservation[]
+}
+
+export type LangfuseTraceUsage = {
+  input_tokens?: number | null
+  output_tokens?: number | null
+}
+
 export type LangfuseTraceDetail = {
   id: string
   external_trace_id?: string | null
@@ -24,6 +54,10 @@ export type LangfuseTraceDetail = {
   session_id?: string | null
   tags?: string[]
   models?: string[]
+  total_cost?: number | null
+  cost?: LangfuseTraceCost | null
+  usage?: LangfuseTraceUsage | null
+  transcript?: LangfuseTranscriptTurn[]
   spans?: LangfuseSpan[]
 }
 
@@ -128,7 +162,7 @@ export function observationUsage(span: LangfuseSpan): Record<string, unknown> | 
   return { input, output }
 }
 
-export function observationCost(span: LangfuseSpan): string | null {
+export function observationCostAmount(span: LangfuseSpan): number | null {
   const attrs = span.attributes || {}
   const metadata = asRecord(attrs['langfuse.metadata'])
   const cost =
@@ -138,8 +172,93 @@ export function observationCost(span: LangfuseSpan): string | null {
   const total = cost?.total ?? attrs['langfuse.total_cost']
   if (total == null || total === '') return null
   const amount = Number(total)
-  if (Number.isNaN(amount)) return String(total)
+  return Number.isNaN(amount) ? null : amount
+}
+
+export function formatLangfuseCost(amount: number | null | undefined): string {
+  if (amount == null || Number.isNaN(amount)) return '—'
   return `$${amount.toFixed(amount < 0.01 ? 5 : 4)}`
+}
+
+export function observationCost(span: LangfuseSpan): string | null {
+  const amount = observationCostAmount(span)
+  if (amount == null) return null
+  return formatLangfuseCost(amount)
+}
+
+function descendantIds(spanId: string, children: Map<string, string[]>): Set<string> {
+  const found = new Set<string>()
+  const stack = [...(children.get(spanId) || [])]
+  while (stack.length) {
+    const current = stack.pop() as string
+    if (found.has(current)) continue
+    found.add(current)
+    stack.push(...(children.get(current) || []))
+  }
+  return found
+}
+
+export function aggregateTraceCost(spans: LangfuseSpan[]): LangfuseTraceCost {
+  const byId = new Map(spans.map((span) => [span.span_id, span]))
+  const children = new Map<string, string[]>()
+  for (const span of spans) {
+    if (!span.parent_span_id || !byId.has(span.parent_span_id)) continue
+    const list = children.get(span.parent_span_id) || []
+    list.push(span.span_id)
+    children.set(span.parent_span_id, list)
+  }
+  const valued = spans.filter((span) => observationCostAmount(span) != null)
+  const counted = valued.filter((span) => {
+    const descendants = descendantIds(span.span_id, children)
+    return !valued.some((other) => descendants.has(other.span_id))
+  })
+  const byModel: Record<string, number> = {}
+  const byType: Record<string, number> = {}
+  const observations: LangfuseCostObservation[] = []
+  let total = 0
+  let inputTokens = 0
+  let outputTokens = 0
+  for (const span of counted) {
+    const amount = observationCostAmount(span) || 0
+    total += amount
+    const model = observationModel(span) || 'Unknown'
+    const type = observationType(span)
+    byModel[model] = (byModel[model] || 0) + amount
+    byType[type] = (byType[type] || 0) + amount
+    observations.push({
+      span_id: span.span_id,
+      name: span.name,
+      type,
+      model: observationModel(span),
+      cost: amount,
+    })
+  }
+  observations.sort((a, b) => (b.cost || 0) - (a.cost || 0))
+  for (const span of spans) {
+    const usage = observationUsage(span)
+    if (!usage) continue
+    inputTokens += Number(usage.input ?? usage.input_tokens ?? 0) || 0
+    outputTokens += Number(usage.output ?? usage.output_tokens ?? 0) || 0
+  }
+  return {
+    total: counted.length ? total : null,
+    input_tokens: inputTokens,
+    output_tokens: outputTokens,
+    by_model: byModel,
+    by_type: byType,
+    observations,
+  }
+}
+
+export function resolveTraceCost(trace: LangfuseTraceDetail | undefined): LangfuseTraceCost {
+  if (trace?.cost && (trace.cost.total != null || (trace.cost.observations || []).length > 0)) {
+    return {
+      ...trace.cost,
+      input_tokens: trace.cost.input_tokens ?? trace.usage?.input_tokens ?? 0,
+      output_tokens: trace.cost.output_tokens ?? trace.usage?.output_tokens ?? 0,
+    }
+  }
+  return aggregateTraceCost(trace?.spans || [])
 }
 
 export function spanDurationMs(span: LangfuseSpan): number | null {
@@ -184,11 +303,14 @@ export function previewText(value: unknown, max = 88): string {
 
 export function extractChatMessages(value: unknown): ChatMessage[] | null {
   const parsed = parseMaybeJson(value)
+  const record = asRecord(parsed)
   const list = Array.isArray(parsed)
     ? parsed
-    : asRecord(parsed)?.messages && Array.isArray(asRecord(parsed)?.messages)
-      ? (asRecord(parsed)?.messages as unknown[])
-      : null
+    : record?.messages && Array.isArray(record.messages)
+      ? (record.messages as unknown[])
+      : record && (record.role != null || record.speaker != null) && (record.content != null || record.text != null || record.message != null)
+        ? [record]
+        : null
   if (!list || list.length === 0) return null
   const messages: ChatMessage[] = []
   for (const item of list) {

@@ -157,6 +157,69 @@ def test_imported_detail_and_observation_reads_avoid_final(monkeypatch):
     assert all("events" not in query for query in tree_queries)
 
 
+def test_imported_detail_recomputes_cost_and_transcript_and_strips_io(monkeypatch):
+    observation_attrs = {
+        "langfuse.observation_type": "GENERATION",
+        "gen_ai.request.model": "gpt-4o",
+        "gen_ai.usage": {"input": 11, "output": 7},
+        "langfuse.cost": {"total": 0.002},
+        "input": "hello",
+        "output": "world",
+    }
+
+    class _DetailClient(_FakeClient):
+        def query(self, query, parameters=None, settings=None):
+            sql = " ".join(query.split())
+            if "FROM langfuse_observations" in sql and "LIMIT 1 BY span_id" in sql:
+                self.queries.append(query)
+                return _FakeResult(
+                    [
+                        (
+                            "span-1",
+                            None,
+                            "chat",
+                            "GENERATION",
+                            1_000_000,
+                            2_000_000,
+                            observation_attrs,
+                            None,
+                            None,
+                        )
+                    ],
+                    [
+                        "span_id",
+                        "parent_span_id",
+                        "name",
+                        "kind",
+                        "start_time_unix_nano",
+                        "end_time_unix_nano",
+                        "attributes",
+                        "status_code",
+                        "status_message",
+                    ],
+                )
+            return super().query(query, parameters=parameters, settings=settings)
+
+    client = _DetailClient()
+    monkeypatch.setattr(store, "get_client", lambda: client)
+    monkeypatch.setattr(store, "clickhouse_enabled", lambda: True)
+
+    detail = store.get_imported_trace(
+        organization_id=ORG_ID,
+        workspace_id=WS_ID,
+        trace_id=TRACE_ID,
+    )
+    assert detail is not None
+    assert detail["cost"]["total"] == 0.002
+    assert detail["usage"]["input_tokens"] == 11
+    assert detail["usage"]["output_tokens"] == 7
+    assert [turn["role"] for turn in detail["transcript"]] == ["user", "agent"]
+    assert detail["transcript"][0]["text"] == "hello"
+    assert detail["spans"]
+    assert "input" not in (detail["spans"][0].get("attributes") or {})
+    assert "output" not in (detail["spans"][0].get("attributes") or {})
+
+
 def test_delete_imported_traces_for_job_uses_import_job_id(monkeypatch):
     client = _FakeClient()
     monkeypatch.setattr(store, "get_client", lambda: client)

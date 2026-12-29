@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
+import { transcriptBubbleClass, transcriptMetaClass } from '../../components/call-recordings/transcriptBubbleStyles'
 import {
   extractChatMessages,
   parseMaybeJson,
@@ -28,12 +29,20 @@ function CopyButton({ value }: { value: string }) {
   )
 }
 
+function isUserRole(role: string): boolean {
+  return ['user', 'human', 'caller', 'customer'].includes(role.trim().toLowerCase())
+}
+
 function MessageBubble({ role, content }: { role: string; content: string }) {
-  const assistant = role.toLowerCase() === 'assistant' || role.toLowerCase() === 'agent'
+  const isUser = isUserRole(role)
   return (
-    <div className={`rounded-xl border px-3 py-2 ${assistant ? 'border-violet-100 bg-violet-50' : 'border-gray-200 bg-white'}`}>
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-500">{role}</div>
-      <div className="mt-1 whitespace-pre-wrap text-sm text-gray-900">{content}</div>
+    <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+      <div className={transcriptBubbleClass(isUser)}>
+        <div className={transcriptMetaClass(isUser)}>
+          <span>{isUser ? 'User' : role}</span>
+        </div>
+        <p className="text-sm leading-relaxed whitespace-pre-wrap">{content}</p>
+      </div>
     </div>
   )
 }
@@ -123,13 +132,13 @@ export default function ObservationPayload({
           This payload was truncated during import.
         </p>
       )}
-      <div className="mt-3 max-h-[28rem] overflow-auto">
+      <div className="mt-3 max-h-[28rem] min-w-0 overflow-auto">
         {missing ? (
           <p className="rounded-md border border-dashed border-gray-200 bg-gray-50 px-3 py-6 text-center text-sm text-gray-500">
             No {title.toLowerCase()} payload was stored for this observation.
           </p>
         ) : showRaw ? (
-          <pre className="rounded bg-gray-50 p-3 text-xs text-gray-800">{raw}</pre>
+          <pre className="max-w-full min-w-0 overflow-auto whitespace-pre-wrap break-all rounded bg-gray-50 p-3 text-xs text-gray-800">{raw}</pre>
         ) : messages ? (
           <div className="space-y-2">
             {messages.map((message, index) => (

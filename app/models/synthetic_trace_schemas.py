@@ -43,8 +43,12 @@ class SyntheticCallTraceSummary(BaseModel):
     id: UUID
     evaluator_result_id: Optional[UUID] = None
     agent_id: Optional[UUID] = None
+    persona_id: Optional[UUID] = None
+    scenario_id: Optional[UUID] = None
+    evaluator_id: Optional[UUID] = None
     call_short_id: Optional[str] = None
     environment: str
+    provider_platform: Optional[str] = None
     transport: str
     tier: str
     status: str

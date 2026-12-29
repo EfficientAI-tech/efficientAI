@@ -83,6 +83,80 @@ def test_group_observations_builds_closed_langfuse_header():
     assert header.span_count == 2
     assert header.component_aggregates["trace_name"] == "trace-abc"
     assert header.component_aggregates["user_id"] is None
+    assert header.component_aggregates["total_cost"] == 0.002
+    assert header.component_aggregates["input_tokens"] == 11
+    assert header.component_aggregates["output_tokens"] == 7
+    assert header.component_aggregates["cost_by_model"]["gpt-4o"] == 0.002
+    transcript = header.component_aggregates["transcript"]
+    assert [turn["role"] for turn in transcript] == ["user", "agent"]
+    assert transcript[0]["text"] == "hello"
+    assert transcript[1]["text"] == "world"
+
+
+def test_parent_cost_is_skipped_when_child_has_cost():
+    from app.services.langfuse.aggregates import aggregate_cost_and_usage
+    from app.services.langfuse.mapper import map_observation_to_span
+
+    root = map_observation_to_span(
+        {
+            **V2_ROOT,
+            "costDetails": {"total": 0.05},
+            "totalCost": 0.05,
+        }
+    )
+    child = map_observation_to_span(V2_GENERATION)
+    assert root is not None and child is not None
+    rolled = aggregate_cost_and_usage([root, child])
+    assert rolled["total_cost"] == 0.002
+    assert [row["span_id"] for row in rolled["observations"]] == ["obs-1"]
+
+
+def test_transcript_reconstructs_chat_messages_and_tools():
+    from app.services.langfuse.aggregates import reconstruct_transcript
+    from app.services.langfuse.mapper import map_observation_to_span
+
+    generation = map_observation_to_span(
+        {
+            **V2_GENERATION,
+            "input": [
+                {"role": "system", "content": "You are helpful."},
+                {"role": "user", "content": "Book a table"},
+            ],
+            "output": {"role": "assistant", "content": "Checking availability"},
+        }
+    )
+    tool = map_observation_to_span(
+        {
+            "id": "tool-1",
+            "traceId": "trace-abc",
+            "parentObservationId": "obs-1",
+            "type": "TOOL",
+            "name": "lookup_tables",
+            "startTime": "2026-12-01T10:00:01Z",
+            "endTime": "2026-12-01T10:00:01.200Z",
+            "output": "2 seats left",
+        }
+    )
+    followup = map_observation_to_span(
+        {
+            **V2_GENERATION,
+            "id": "obs-2",
+            "startTime": "2026-12-01T10:00:01.300Z",
+            "endTime": "2026-12-01T10:00:02Z",
+            "input": [
+                {"role": "system", "content": "You are helpful."},
+                {"role": "user", "content": "Book a table"},
+                {"role": "assistant", "content": "Checking availability"},
+            ],
+            "output": "Booked for 7pm",
+        }
+    )
+    assert generation and tool and followup
+    turns = reconstruct_transcript([generation, tool, followup])
+    assert [turn["role"] for turn in turns] == ["agent", "user", "agent", "tool", "agent"]
+    assert turns[1]["text"] == "Book a table"
+    assert turns[3]["tool_name"] == "lookup_tables"
+    assert turns[4]["text"] == "Booked for 7pm"
 
 
 def test_slice_windows_newest_first_and_hourly_when_dense():
