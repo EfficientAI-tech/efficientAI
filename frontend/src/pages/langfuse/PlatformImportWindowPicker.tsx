@@ -146,8 +146,7 @@ export default function PlatformImportWindowPicker({
   }, [])
 
   const pillClass = (active: boolean) =>
-    `cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors border ${
-      active ? usageTheme.pillActive : usageTheme.pillInactive
+    `cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors border ${active ? usageTheme.pillActive : usageTheme.pillInactive
     }`
 
   const draftStart = joinDatetimeLocal(dateRange.start, '00:00')
@@ -218,99 +217,97 @@ export default function PlatformImportWindowPicker({
 
       {open && typeof document !== 'undefined'
         ? createPortal(
-        <div
-          ref={popoverRef}
-          id="platform-import-window-popover"
-          style={{
-            top: popoverPos.top,
-            left: popoverPos.left,
-            width: popoverPos.width,
-          }}
-          className="fixed z-[10060] rounded-xl border border-[#fde047]/60 bg-white p-3 shadow-xl ring-1 ring-[#fef9c3]"
-        >
-          <div className="flex gap-1.5 mb-2">
-            <button
-              type="button"
-              onClick={() => setMode('absolute')}
-              className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium border ${
-                mode === 'absolute' ? usageTheme.pillActive : usageTheme.pillMuted
-              }`}
-            >
-              Absolute
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('relative')}
-              className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium border ${
-                mode === 'relative' ? usageTheme.pillActive : usageTheme.pillMuted
-              }`}
-            >
-              Relative
-            </button>
-          </div>
+          <div
+            ref={popoverRef}
+            id="platform-import-window-popover"
+            style={{
+              top: popoverPos.top,
+              left: popoverPos.left,
+              width: popoverPos.width,
+            }}
+            className="fixed z-[10060] rounded-xl border border-[#fde047]/60 bg-white p-3 shadow-xl ring-1 ring-[#fef9c3]"
+          >
+            <div className="flex gap-1.5 mb-2">
+              <button
+                type="button"
+                onClick={() => setMode('absolute')}
+                className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium border ${mode === 'absolute' ? usageTheme.pillActive : usageTheme.pillMuted
+                  }`}
+              >
+                Absolute
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('relative')}
+                className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium border ${mode === 'relative' ? usageTheme.pillActive : usageTheme.pillMuted
+                  }`}
+              >
+                Relative
+              </button>
+            </div>
 
-          {mode === 'relative' ? (
-            <div className="space-y-2">
-              <div className="flex flex-wrap gap-1.5">
-                {RELATIVE_DAY_OPTIONS.map((days) => (
-                  <button
-                    key={days}
-                    type="button"
-                    onClick={() => applyRelativeDays(days)}
-                    className="cursor-pointer rounded-md border border-gray-200 px-2.5 py-1.5 text-xs font-medium hover:border-[#facc15] hover:bg-[#fefce8]"
-                  >
-                    Last {days}d
-                  </button>
-                ))}
-                {RELATIVE_MONTH_OPTIONS.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => applyRelativeMonths(option.months)}
-                    className="cursor-pointer rounded-md border border-gray-200 px-2.5 py-1.5 text-xs font-medium hover:border-[#facc15] hover:bg-[#fefce8]"
-                  >
-                    {option.label}
-                  </button>
-                ))}
+            {mode === 'relative' ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {RELATIVE_DAY_OPTIONS.map((days) => (
+                    <button
+                      key={days}
+                      type="button"
+                      onClick={() => applyRelativeDays(days)}
+                      className="cursor-pointer rounded-md border border-gray-200 px-2.5 py-1.5 text-xs font-medium hover:border-[#facc15] hover:bg-[#fefce8]"
+                    >
+                      Last {days}d
+                    </button>
+                  ))}
+                  {RELATIVE_MONTH_OPTIONS.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => applyRelativeMonths(option.months)}
+                      className="cursor-pointer rounded-md border border-gray-200 px-2.5 py-1.5 text-xs font-medium hover:border-[#facc15] hover:bg-[#fefce8]"
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              <InlineMonthCalendar
-                month={calendarMonth}
-                onMonthChange={setCalendarMonth}
-                range={dateRange}
-                onRangeChange={setDateRange}
-                maxDate={maxEndDate}
-              />
-              <p className="text-[11px] text-gray-500">
-                Each selected day runs midnight–end of day ({formatUsageTimezoneLabel(getUsageTimezone())}).
-              </p>
-              {!canApply && dateRange.start && dateRange.end ? (
-                <p className="text-[11px] text-amber-700">End date must be on or after start date.</p>
-              ) : null}
-              <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="cursor-pointer px-3 py-1.5 text-sm font-medium text-gray-600"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={!canApply}
-                  onClick={applyAbsolute}
-                  className={`${usageTheme.applyBtn} cursor-pointer disabled:cursor-not-allowed`}
-                >
-                  Apply
-                </button>
+            ) : (
+              <div className="space-y-2.5">
+                <InlineMonthCalendar
+                  month={calendarMonth}
+                  onMonthChange={setCalendarMonth}
+                  range={dateRange}
+                  onRangeChange={setDateRange}
+                  maxDate={maxEndDate}
+                />
+                <p className="text-[11px] text-gray-500">
+                  Each selected day runs midnight–end of day ({formatUsageTimezoneLabel(getUsageTimezone())}).
+                </p>
+                {!canApply && dateRange.start && dateRange.end ? (
+                  <p className="text-[11px] text-amber-700">End date must be on or after start date.</p>
+                ) : null}
+                <div className="flex justify-end gap-2 pt-2 border-t border-gray-100">
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className="cursor-pointer px-3 py-1.5 text-sm font-medium text-gray-600"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canApply}
+                    onClick={applyAbsolute}
+                    className={`${usageTheme.applyBtn} cursor-pointer disabled:cursor-not-allowed`}
+                  >
+                    Apply
+                  </button>
+                </div>
               </div>
-            </div>
-          )}
-        </div>,
-        document.body,
-      )
+            )}
+          </div>,
+          document.body,
+        )
         : null}
     </div>
   )
