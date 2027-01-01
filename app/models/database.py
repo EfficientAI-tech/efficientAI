@@ -4052,6 +4052,12 @@ class LangfuseImportJob(Base):
     observations_written = Column(BigInteger, nullable=False, default=0, server_default="0")
     traces_written = Column(BigInteger, nullable=False, default=0, server_default="0")
     last_error = Column(Text, nullable=True)
+    eval_config = Column(JSONB, nullable=True)
+    latest_evaluation_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("trace_evaluation_runs.id", ondelete="SET NULL", use_alter=True, name="fk_langfuse_import_jobs_latest_evaluation_id"),
+        nullable=True,
+    )
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -4078,6 +4084,263 @@ class LangfuseImportWindow(Base):
     status = Column(String(24), nullable=False, default="pending", server_default="pending")
     rows_written = Column(BigInteger, nullable=False, default=0, server_default="0")
     last_error = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class TraceAutoEvalConfig(Base):
+    """Workspace singleton for continuous live trace auto-evaluation."""
+
+    __tablename__ = "trace_auto_eval_configs"
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id",
+            "workspace_id",
+            name="uq_trace_auto_eval_config_workspace",
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    workspace_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("workspaces.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    enabled = Column(Boolean, nullable=False, default=False, server_default="false")
+    modality_filter = Column(String(16), nullable=False, default="all", server_default="all")
+    include_webhook_calls = Column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    sampling_rate = Column(Float, nullable=False, default=1.0, server_default="1.0")
+    selected_metric_ids = Column(JSONB, nullable=False, default=list, server_default="[]")
+    selected_metric_groups = Column(JSONB, nullable=True)
+    llm_provider = Column(String(50), nullable=True)
+    llm_model = Column(String(100), nullable=True)
+    llm_credential_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("aiproviders.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    llm_config = Column(JSONB, nullable=True)
+    metric_llm_overrides = Column(JSONB, nullable=True)
+    discover_new_metrics = Column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    updated_by_user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class TraceEvaluationRun(Base):
+    """One batch or daily live-auto evaluation over observability traces."""
+
+    __tablename__ = "trace_evaluation_runs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    workspace_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("workspaces.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    created_by_user_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    name = Column(String(255), nullable=True)
+    dataset = Column(String(255), nullable=True)
+    source_type = Column(String(32), nullable=False)
+    langfuse_import_job_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("langfuse_import_jobs.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    auto_eval_config_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("trace_auto_eval_configs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    window_start = Column(DateTime(timezone=True), nullable=True)
+    window_end = Column(DateTime(timezone=True), nullable=True)
+    source_filters = Column(JSONB, nullable=False, default=dict, server_default="{}")
+    selected_metric_ids = Column(JSONB, nullable=False, default=list, server_default="[]")
+    selected_metric_groups = Column(JSONB, nullable=True)
+    discovered_label_aliases = Column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
+    discover_new_metrics = Column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    discovered_metric_aliases = Column(
+        JSONB, nullable=False, default=dict, server_default="{}"
+    )
+    llm_provider = Column(String(50), nullable=True)
+    llm_model = Column(String(100), nullable=True)
+    llm_credential_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("aiproviders.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    llm_config = Column(JSONB, nullable=True)
+    metric_llm_overrides = Column(JSONB, nullable=True)
+    inference_mode = Column(String(16), nullable=False, default="sync", server_default="sync")
+    batch_collecting = Column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    status = Column(String(24), nullable=False, default="pending", server_default="pending")
+    materialization_cursor = Column(JSONB, nullable=True)
+    total_rows = Column(Integer, nullable=False, default=0, server_default="0")
+    completed_rows = Column(Integer, nullable=False, default=0, server_default="0")
+    failed_rows = Column(Integer, nullable=False, default=0, server_default="0")
+    skipped_rows = Column(Integer, nullable=False, default=0, server_default="0")
+    billed_completed_rows = Column(Integer, nullable=False, default=0, server_default="0")
+    progress_counter_gen = Column(Integer, nullable=False, default=0, server_default="0")
+    progress_flush_seq = Column(Integer, nullable=False, default=0, server_default="0")
+    error_message = Column(Text, nullable=True)
+    aggregate_cache = Column(JSONB, nullable=True)
+    tldr_summary = Column(JSONB, nullable=True)
+    user_insights = Column(JSONB, nullable=True)
+    metric_clusters = Column(JSONB, nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class TraceEvaluationRow(Base):
+    """Per-trace scoring output for a TraceEvaluationRun."""
+
+    __tablename__ = "trace_evaluation_rows"
+    __table_args__ = (
+        UniqueConstraint("run_id", "trace_id", name="uq_trace_eval_run_trace"),
+        Index(
+            "ix_trace_evaluation_rows_dispatch",
+            "workspace_id",
+            "status",
+            "created_at",
+        ),
+        Index("ix_trace_evaluation_rows_run_status", "run_id", "status"),
+        Index(
+            "ix_trace_evaluation_rows_trace_lookup",
+            "workspace_id",
+            "trace_source",
+            "trace_id",
+            "created_at",
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    run_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("trace_evaluation_runs.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    auto_eval_config_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("trace_auto_eval_configs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    organization_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    workspace_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("workspaces.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    trace_source = Column(String(24), nullable=False)
+    trace_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    external_ref = Column(String(255), nullable=True)
+    trace_started_at = Column(DateTime(timezone=True), nullable=True)
+    modality = Column(String(16), nullable=True)
+    status = Column(String(20), nullable=False, default="pending", server_default="pending")
+    metric_scores = Column(JSONB, nullable=False, default=dict, server_default="{}")
+    error_message = Column(Text, nullable=True)
+    celery_task_id = Column(String(255), nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    finished_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class TraceEvalBatchJob(Base):
+    """One provider Batch API chunk for a trace evaluation run."""
+
+    __tablename__ = "trace_eval_batch_jobs"
+    __table_args__ = (
+        UniqueConstraint(
+            "run_id",
+            "llm_bucket_key",
+            "chunk_index",
+            "attempt",
+            name="uq_trace_eval_batch_job_chunk",
+        ),
+        Index("ix_trace_eval_batch_jobs_status_poll", "status", "next_poll_at"),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    run_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("trace_evaluation_runs.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    chunk_index = Column(Integer, nullable=False, default=0)
+    attempt = Column(Integer, nullable=False, default=1, server_default="1")
+    provider = Column(String(50), nullable=False)
+    model = Column(String(100), nullable=False)
+    credential_id = Column(UUID(as_uuid=True), nullable=True)
+    llm_bucket_key = Column(String(512), nullable=False, default="")
+    provider_batch_id = Column(String(255), nullable=True)
+    input_file_id = Column(String(255), nullable=True)
+    output_file_id = Column(String(255), nullable=True)
+    error_file_id = Column(String(255), nullable=True)
+    status = Column(
+        String(32), nullable=False, default="pending_submission", server_default="pending_submission"
+    )
+    system_prompt_snapshot = Column(Text, nullable=True)
+    response_schema_snapshot = Column(JSONB, nullable=True)
+    metric_ids = Column(JSONB, nullable=False, default=list, server_default="[]")
+    row_ids = Column(JSONB, nullable=False, default=list, server_default="[]")
+    total_rows = Column(Integer, nullable=False, default=0, server_default="0")
+    succeeded_rows = Column(Integer, nullable=False, default=0, server_default="0")
+    failed_rows = Column(Integer, nullable=False, default=0, server_default="0")
+    error_message = Column(Text, nullable=True)
+    submitted_at = Column(DateTime(timezone=True), nullable=True)
+    next_poll_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

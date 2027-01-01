@@ -20,6 +20,7 @@ export default function TraceDetailDrawer({
   observabilityCallShortId = null,
   chartDrilldown = false,
   fullDetailHref,
+  hideEvaluation = false,
 }: {
   open: boolean
   onClose: () => void
@@ -28,6 +29,7 @@ export default function TraceDetailDrawer({
   callShortId?: string | null
   observabilityCallShortId?: string | null
   chartDrilldown?: boolean
+  hideEvaluation?: boolean
   /** When set (e.g. Results hub), show a link to the full evaluation result page. */
   fullDetailHref?: string
 }) {
@@ -118,6 +120,7 @@ export default function TraceDetailDrawer({
                 traceId={traceId ?? undefined}
                 onClose={onClose}
                 hideRecording
+                hideEvaluation={hideEvaluation}
               />
             )}
           </motion.aside>

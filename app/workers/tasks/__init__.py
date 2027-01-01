@@ -19,6 +19,7 @@ from . import refresh_fx_rates
 from . import run_cron_evaluator_job
 from . import trace_tasks
 from . import langfuse_tasks
+from . import trace_eval_tasks
 from . import ingest_knowledge_document
 from . import run_harbor_simulation
 from . import analyze_simulation_run_failures

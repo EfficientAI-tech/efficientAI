@@ -105,6 +105,8 @@ export interface ProviderModelPickerProps {
   incompatibleHint?: string
   /** When false, hide the LLM advanced options panel (LLM kind only). */
   showAdvancedOptions?: boolean
+  /** When false, leave the model empty until the user picks one. */
+  autoSelectFirstModel?: boolean
 }
 
 const AUDIO_LLM_PROVIDERS = new Set(['openai', 'google', 'openrouter', 'custom'])
@@ -138,6 +140,7 @@ export default function ProviderModelPicker({
   modelFilter,
   audioCapableOnly = false,
   incompatibleHint = 'No compatible models for this provider.',
+  autoSelectFirstModel = true,
 }: ProviderModelPickerProps) {
   const { data: aiProviders = [] } = useQuery<AIProvider[]>({
     queryKey: ['ai-providers'],
@@ -311,6 +314,18 @@ export default function ProviderModelPicker({
     }
     if (!models.length) return
     if (value.model && models.includes(value.model)) return
+    // A provider with one enabled model has no other choice. Select it so the
+    // dropdown and the saved value stay in sync. Several models still require
+    // an explicit pick when auto-select is off.
+    if (!autoSelectFirstModel && models.length !== 1) {
+      if (value.model) {
+        onChange({
+          ...value,
+          model: null,
+        })
+      }
+      return
+    }
     onChange({
       ...value,
       model: models[0],
@@ -321,7 +336,7 @@ export default function ProviderModelPicker({
       ),
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value.provider, models, resolvedGatewayDirectModel])
+  }, [value.provider, models, resolvedGatewayDirectModel, autoSelectFirstModel])
 
   const selectedProviderKey = value.provider?.toLowerCase() ?? ''
 
@@ -440,11 +455,16 @@ export default function ProviderModelPicker({
                 ) : models.length === 0 ? (
                   <option value="">Loading models...</option>
                 ) : (
-                  models.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))
+                  <>
+                    {!value.model || !models.includes(value.model) ? (
+                      <option value="">Select a model</option>
+                    ) : null}
+                    {models.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </>
                 )}
               </select>
             </>

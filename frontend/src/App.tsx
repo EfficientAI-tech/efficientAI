@@ -74,6 +74,7 @@ import CallTraceDetail from './pages/test-insights/CallTraceDetail'
 import LangfuseTraces from './pages/langfuse/LangfuseTraces'
 import LangfuseTraceDetail from './pages/langfuse/LangfuseTraceDetail'
 import LangfuseImportDetail from './pages/langfuse/LangfuseImportDetail'
+import TraceEvaluationDetail from './pages/traceEvaluations/TraceEvaluationDetail'
 
 // Alerting
 import { AlertDetail, AlertHistory, Alerts } from '@enterprise/alerting'
@@ -245,6 +246,8 @@ function App() {
           <Route path="observability" element={<Observability />} />
           <Route path="observability/calls" element={<TestInsights />} />
           <Route path="observability/calls/langfuse/imports/:jobId" element={<LangfuseImportDetail />} />
+          <Route path="observability/calls/langfuse/imports/:jobId/evaluations/:evalId" element={<TraceEvaluationDetail />} />
+          <Route path="observability/calls/evaluations/:evalId" element={<TraceEvaluationDetail />} />
           <Route path="observability/calls/langfuse/:traceId" element={<LangfuseTraceDetail />} />
           <Route path="observability/calls/:callShortId" element={<ObservabilityCallDetail />} />
           <Route path="observability/langfuse" element={<LangfuseTraces />} />

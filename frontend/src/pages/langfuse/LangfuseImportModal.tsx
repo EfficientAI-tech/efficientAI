@@ -6,14 +6,15 @@ import { ArrowRight, Calendar, CheckCircle2, Sparkles, X } from 'lucide-react'
 import { apiClient } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/apiErrors'
 import Button from '../../components/Button'
-import { InfoTooltip } from '../../components/shared'
 import type { Integration } from '../../types/api'
 import PlatformImportWindowPicker, {
   toDatetimeLocalValue,
 } from './PlatformImportWindowPicker'
 import { formatWhen } from './langfuseUi'
+import TraceEvaluationConfigForm from '../traceEvaluations/TraceEvaluationConfigForm'
+import { emptyEvalConfig, isEvalJudgeComplete, type TraceEvalConfig } from '../traceEvaluations/traceEvalUi'
 
-type Step = 'setup' | 'review' | 'started'
+type Step = 'setup' | 'evaluation' | 'review' | 'started'
 
 type Discovery = {
   project?: { id?: string; name?: string }
@@ -73,7 +74,8 @@ export default function LangfuseImportModal({
   const [windowEnd, setWindowEnd] = useState('')
   const [preset, setPreset] = useState('30d')
   const [mode, setMode] = useState<'api' | 'blob'>('api')
-  const [includeIo, setIncludeIo] = useState(true)
+  const [evalEnabled, setEvalEnabled] = useState(true)
+  const [evalConfig, setEvalConfig] = useState<TraceEvalConfig>(emptyEvalConfig())
   const [blobPrefix, setBlobPrefix] = useState('')
   const [blobBucket, setBlobBucket] = useState('')
   const [blobRegion, setBlobRegion] = useState('')
@@ -100,7 +102,8 @@ export default function LangfuseImportModal({
     setNameTouched(false)
     setDataset('')
     setMode('api')
-    setIncludeIo(true)
+    setEvalEnabled(false)
+    setEvalConfig({ ...emptyEvalConfig(), enabled: false })
     setBlobPrefix('')
     setBlobBucket('')
     setBlobRegion('')
@@ -142,7 +145,7 @@ export default function LangfuseImportModal({
       }),
     onSuccess: (data: Discovery) => {
       setDiscovery(data)
-      setStep('review')
+      setStep('evaluation')
     },
   })
   const importMutation = useMutation({
@@ -150,7 +153,7 @@ export default function LangfuseImportModal({
       apiClient.startLangfuseImport({
         integration_id: integrationId,
         mode,
-        include_io: includeIo,
+        include_io: true,
         range_start: rangeStartIso,
         range_end: rangeEndIso,
         blob_prefix: mode === 'blob' ? blobPrefix.trim() : undefined,
@@ -167,6 +170,9 @@ export default function LangfuseImportModal({
             : undefined,
         name: importName.trim(),
         dataset: dataset.trim() || undefined,
+        eval_config: evalEnabled
+          ? { ...evalConfig, enabled: true, name: evalConfig.name || `${importName} evaluation` }
+          : { enabled: false },
       }),
     onSuccess: (job: { id: string }) => {
       setStartedJobId(job.id)
@@ -187,7 +193,8 @@ export default function LangfuseImportModal({
   return renderModal(
     <div className="fixed inset-0 z-[200] flex items-start justify-center overflow-y-auto bg-black/50 p-4 py-6 sm:py-10">
       <div
-        className="relative my-auto flex w-[min(92vw,48rem)] flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
+        className={`relative my-auto flex flex-col overflow-hidden rounded-xl bg-white shadow-2xl ${step === 'evaluation' && evalEnabled ? 'h-[90vh] w-full max-w-5xl' : 'w-[min(92vw,48rem)]'
+          }`}
         role="dialog"
         aria-labelledby="langfuse-import-title"
       >
@@ -206,12 +213,18 @@ export default function LangfuseImportModal({
         </div>
 
         <div className="flex gap-2 border-b border-gray-100 bg-gray-50 px-6 py-3 text-xs font-medium">
-          {(['setup', 'review', 'started'] as const).map((item, index) => {
-            const labels = ['Setup', 'Review', 'Started']
+          {(evalEnabled || step === 'evaluation'
+            ? (['setup', 'evaluation', 'review', 'started'] as Step[])
+            : (['setup', 'review', 'started'] as Step[])
+          ).map((item, index, steps) => {
+            const labels: Record<string, string> = {
+              setup: 'Setup',
+              evaluation: 'Evaluation',
+              review: 'Review',
+              started: 'Started',
+            }
             const active = step === item
-            const done =
-              (item === 'setup' && step !== 'setup') ||
-              (item === 'review' && step === 'started')
+            const done = steps.indexOf(step) > index
             return (
               <div key={item} className="flex min-w-0 flex-1 items-center gap-2">
                 <span
@@ -224,8 +237,8 @@ export default function LangfuseImportModal({
                 >
                   {done ? <CheckCircle2 className="h-3.5 w-3.5" /> : index + 1}
                 </span>
-                <span className={active || done ? 'text-gray-900' : 'text-gray-400'}>{labels[index]}</span>
-                {index < 2 && <ArrowRight className="ml-auto hidden h-3 w-3 text-gray-300 sm:block" />}
+                <span className={active || done ? 'text-gray-900' : 'text-gray-400'}>{labels[item]}</span>
+                {index < steps.length - 1 && <ArrowRight className="ml-auto hidden h-3 w-3 text-gray-300 sm:block" />}
               </div>
             )
           })}
@@ -394,31 +407,54 @@ export default function LangfuseImportModal({
                   </p>
                 </div>
               )}
-              {mode === 'api' && (
-                <div className="flex items-start gap-2">
-                  <label className="flex cursor-pointer items-center gap-2">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-                      checked={includeIo}
-                      onChange={(e) => setIncludeIo(e.target.checked)}
-                    />
-                    <span className="text-sm font-medium text-gray-900">Include input and output bodies</span>
-                  </label>
-                  <InfoTooltip
-                    title="Input & output bodies"
-                    placement="top"
-                    align="start"
-                    widthClassName="w-56"
-                  >
-                    On: copy prompts and completions into trace detail. Off: metadata only, faster import.
-                  </InfoTooltip>
-                </div>
-              )}
               {discoverMutation.isError && (
                 <p className="text-sm text-red-600">
                   {getApiErrorMessage(discoverMutation.error, 'Discovery failed. Check the credential and time range.')}
                 </p>
+              )}
+            </div>
+          )}
+
+          {step === 'evaluation' && (
+            <div className="space-y-4">
+              <div>
+                <p className="text-sm font-medium text-gray-900">Do you want to auto-evaluate these traces?</p>
+                <p className="mt-1 text-sm text-gray-600">
+                  Auto-evaluate starts a scoring run as soon as the import finishes. You can also run evaluation later.
+                </p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEvalEnabled(true)
+                    setEvalConfig((current) => ({ ...current, enabled: true }))
+                  }}
+                  className={`rounded-lg border px-4 py-3 text-left ${evalEnabled ? 'border-primary-500 bg-primary-50' : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                >
+                  <div className="text-sm font-semibold text-gray-900">Auto-evaluate</div>
+                  <p className="mt-1 text-xs text-gray-600">Choose metrics and models, then score traces after import.</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEvalEnabled(false)
+                    setEvalConfig((current) => ({ ...current, enabled: false }))
+                  }}
+                  className={`rounded-lg border px-4 py-3 text-left ${!evalEnabled ? 'border-primary-500 bg-primary-50' : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                >
+                  <div className="text-sm font-semibold text-gray-900">Don&apos;t evaluate</div>
+                  <p className="mt-1 text-xs text-gray-600">Import traces only. You can run evaluation later from the import.</p>
+                </button>
+              </div>
+              {evalEnabled && (
+                <TraceEvaluationConfigForm
+                  value={evalConfig}
+                  onChange={setEvalConfig}
+                  suggestedName={`${importName} evaluation`}
+                />
               )}
             </div>
           )}
@@ -465,6 +501,14 @@ export default function LangfuseImportModal({
                     <dt className="text-xs uppercase tracking-wide text-gray-500">Range</dt>
                     <dd className="mt-1 text-sm font-medium text-gray-900">
                       {formatWhen(rangeStartIso)} → {formatWhen(rangeEndIso)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-gray-500">Evaluation</dt>
+                    <dd className="mt-1 text-sm font-medium text-gray-900">
+                      {evalEnabled
+                        ? `${(evalConfig.selected_metric_ids || []).length} metrics · ${evalConfig.llm_model || 'model required'}`
+                        : 'Not enabled'}
                     </dd>
                   </div>
                   <div>
@@ -524,12 +568,25 @@ export default function LangfuseImportModal({
             <Button
               variant="ghost"
               onClick={() => {
-                if (step === 'review') setStep('setup')
+                if (step === 'review') setStep(evalEnabled ? 'evaluation' : 'setup')
+                else if (step === 'evaluation') setStep('setup')
                 else onClose()
               }}
             >
               {step === 'setup' ? 'Cancel' : 'Back'}
             </Button>
+            {step === 'evaluation' && (
+              <Button
+                variant="primary"
+                disabled={
+                  evalEnabled &&
+                  (!(evalConfig.selected_metric_ids || []).length || !isEvalJudgeComplete(evalConfig))
+                }
+                onClick={() => setStep('review')}
+              >
+                Continue
+              </Button>
+            )}
             {step === 'setup' && (
               <Button
                 variant="primary"
@@ -543,7 +600,11 @@ export default function LangfuseImportModal({
             {step === 'review' && (
               <Button
                 variant="primary"
-                disabled={importMutation.isPending}
+                disabled={
+                  importMutation.isPending ||
+                  (evalEnabled &&
+                    (!(evalConfig.selected_metric_ids || []).length || !isEvalJudgeComplete(evalConfig)))
+                }
                 isLoading={importMutation.isPending}
                 onClick={() => importMutation.mutate()}
               >

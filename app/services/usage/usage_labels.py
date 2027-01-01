@@ -23,6 +23,7 @@ from app.models.database import (
     Persona,
     RedTeamRun,
     Scenario,
+    TraceEvaluationRun,
     TTSComparison,
 )
 
@@ -35,6 +36,7 @@ RESOURCE_TYPE_LABELS = {
     "agent": "Agent",
     "metric": "Metric",
     "red_team_run": "Run",
+    "trace_evaluation_run": "Trace evaluation",
 }
 
 _USAGE_KIND_LABELS = {
@@ -95,6 +97,7 @@ class UsageNameResolver:
         self._evaluators: Dict[UUID, str] = {}
         self._evaluator_results: Dict[UUID, str] = {}
         self._red_team_runs: Dict[UUID, str] = {}
+        self._trace_evaluation_runs: Dict[UUID, str] = {}
 
     def preload(self, contexts: list[Dict[str, Any]]) -> None:
         eval_ids: Set[UUID] = set()
@@ -105,6 +108,7 @@ class UsageNameResolver:
         evaluator_ids: Set[UUID] = set()
         evaluator_result_ids: Set[UUID] = set()
         red_team_run_ids: Set[UUID] = set()
+        trace_evaluation_run_ids: Set[UUID] = set()
 
         for ctx in contexts:
             if not ctx:
@@ -129,9 +133,16 @@ class UsageNameResolver:
                         evaluator_ids.add(uid)
                     elif rtype == "red_team_run":
                         red_team_run_ids.add(uid)
+                    elif rtype == "trace_evaluation_run":
+                        trace_evaluation_run_ids.add(uid)
                     else:
                         eval_ids.add(uid)
                         import_ids.add(uid)
+            raw_trace_run = norm.get("trace_evaluation_run_id")
+            if raw_trace_run:
+                uid = parse_uuid(raw_trace_run)
+                if uid:
+                    trace_evaluation_run_ids.add(uid)
             for key, bucket in (
                 ("evaluation_id", eval_ids),
                 ("call_import_id", import_ids),
@@ -213,6 +224,19 @@ class UsageNameResolver:
                 .all()
             ):
                 self._red_team_runs[row.id] = _red_team_run_display_name(row)
+
+        if trace_evaluation_run_ids:
+            for row in (
+                self._db.query(TraceEvaluationRun)
+                .filter(
+                    TraceEvaluationRun.organization_id == self._organization_id,
+                    TraceEvaluationRun.id.in_(trace_evaluation_run_ids),
+                )
+                .all()
+            ):
+                self._trace_evaluation_runs[row.id] = format_entity_label(
+                    row.name, row.id, "Trace evaluation"
+                )
 
         call_meta_by_result: Dict[UUID, _CallRecordingMeta] = {}
         pending_results: list[EvaluatorResult] = []
@@ -385,6 +409,14 @@ class UsageNameResolver:
             return format_entity_label(None, uid, "Agent")
         return "Agent"
 
+    def trace_evaluation_run_name(self, raw_id: str) -> str:
+        uid = parse_uuid(raw_id)
+        if uid and uid in self._trace_evaluation_runs:
+            return self._trace_evaluation_runs[uid]
+        if uid:
+            return format_entity_label(None, uid, "Trace evaluation")
+        return "Trace evaluation"
+
     def red_team_run_name(self, raw_id: str) -> str:
         uid = parse_uuid(raw_id)
         if uid and uid in self._red_team_runs:
@@ -424,6 +456,8 @@ class UsageNameResolver:
             return self.agent_name(raw_id)
         if resource_type == "red_team_run":
             return self.red_team_run_name(raw_id)
+        if resource_type == "trace_evaluation_run":
+            return self.trace_evaluation_run_name(raw_id)
         uid = parse_uuid(raw_id)
         if uid:
             prefix = RESOURCE_TYPE_LABELS.get(resource_type or "", "Resource")
@@ -687,6 +721,13 @@ def build_usage_resource_label(
         parts.append(resolver.agent_name(resource_id))
     elif resource_type == "red_team_run" and resource_id:
         parts.append(resolver.red_team_run_name(resource_id))
+    elif resource_type == "trace_evaluation_run" and resource_id:
+        group = ctx.get("trace_eval_group")
+        if group == "langfuse":
+            parts.append("Langfuse traces")
+        elif group == "live":
+            parts.append("Live traces")
+        parts.append(resolver.trace_evaluation_run_name(resource_id))
     elif agent_id:
         parts.append(resolver.agent_name(agent_id))
     elif resource_type and resource_id:

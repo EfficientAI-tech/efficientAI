@@ -101,6 +101,11 @@ class Settings(BaseSettings):
     EVAL_GLOBAL_INFLIGHT_LIMIT: int = 128
     EVAL_JOB_INFLIGHT_LIMIT: int = 75
     EVAL_FAIR_DISPATCH_BATCH_SIZE: int = 75
+    TRACE_EVAL_WORKSPACE_INFLIGHT_LIMIT: int = 100
+    TRACE_EVAL_ORG_INFLIGHT_LIMIT: int = 128
+    TRACE_EVAL_GLOBAL_INFLIGHT_LIMIT: int = 128
+    TRACE_EVAL_JOB_INFLIGHT_LIMIT: int = 75
+    TRACE_EVAL_FAIR_DISPATCH_BATCH_SIZE: int = 75
     # Redis-buffered evaluation progress counters. Eval workers add
     # completed/failed deltas to Redis instead of updating the catalog parent
     # row per scored row; a beat task flushes them every

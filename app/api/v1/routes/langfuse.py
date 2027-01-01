@@ -55,6 +55,7 @@ class ImportCreateRequest(BaseModel):
     plan: str = "pro"
     name: Optional[str] = None
     dataset: Optional[str] = None
+    eval_config: Optional[Dict[str, Any]] = None
 
 
 class ImportJobResponse(BaseModel):
@@ -80,6 +81,9 @@ class ImportJobResponse(BaseModel):
     windows_total: int = 0
     windows_completed: int = 0
     current_window_status: Optional[str] = None
+    eval_config: Optional[Dict[str, Any]] = None
+    latest_evaluation: Optional[Dict[str, Any]] = None
+    latest_evaluation_id: Optional[UUID] = None
 
 
 class ImportJobListResponse(BaseModel):
@@ -128,6 +132,23 @@ def _window_progress(db: Session, job: LangfuseImportJob) -> Dict[str, Any]:
     }
 
 
+def _latest_evaluation_payload(db: Session, job: LangfuseImportJob) -> Optional[Dict[str, Any]]:
+    from app.models.database import TraceEvaluationRun
+    from app.services.trace_evaluations.summaries import latest_evaluation_summary
+
+    run = None
+    if job.latest_evaluation_id:
+        run = db.query(TraceEvaluationRun).filter(TraceEvaluationRun.id == job.latest_evaluation_id).first()
+    if run is None:
+        run = (
+            db.query(TraceEvaluationRun)
+            .filter(TraceEvaluationRun.langfuse_import_job_id == job.id)
+            .order_by(TraceEvaluationRun.created_at.desc())
+            .first()
+        )
+    return latest_evaluation_summary(run)
+
+
 def _job_response(
     job: LangfuseImportJob,
     *,
@@ -135,6 +156,7 @@ def _job_response(
     windows_total: int = 0,
     windows_completed: int = 0,
     current_window_status: Optional[str] = None,
+    latest_evaluation: Optional[Dict[str, Any]] = None,
 ) -> ImportJobResponse:
     return ImportJobResponse(
         id=job.id,
@@ -159,6 +181,9 @@ def _job_response(
         windows_total=windows_total,
         windows_completed=windows_completed,
         current_window_status=current_window_status,
+        eval_config=job.eval_config if isinstance(job.eval_config, dict) else None,
+        latest_evaluation=latest_evaluation,
+        latest_evaluation_id=job.latest_evaluation_id,
     )
 
 
@@ -171,7 +196,12 @@ def _job_response_with_creator(db: Session, job: LangfuseImportJob) -> ImportJob
     emails = _created_by_emails(db, [job])
     email = emails.get(job.created_by_user_id) if job.created_by_user_id else None
     progress = _window_progress(db, job)
-    return _job_response(job, created_by_email=email, **progress)
+    return _job_response(
+        job,
+        created_by_email=email,
+        latest_evaluation=_latest_evaluation_payload(db, job),
+        **progress,
+    )
 
 
 def _get_langfuse_integration(
@@ -243,6 +273,20 @@ def start_langfuse_import(
 ):
     _ = api_key
     integration = _get_langfuse_integration(db, organization_id, body.integration_id)
+    eval_config = body.eval_config if isinstance(body.eval_config, dict) else None
+    include_io = True
+    if eval_config and eval_config.get("enabled"):
+        from app.services.trace_evaluations.validation import (
+            TraceEvalValidationError,
+            resolve_eval_judge,
+            validate_eval_config,
+        )
+
+        try:
+            eval_config = validate_eval_config(eval_config)
+            eval_config = resolve_eval_judge(db, organization_id=organization_id, payload=eval_config)
+        except TraceEvalValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     try:
         job = create_import_job(
             db,
@@ -250,7 +294,7 @@ def start_langfuse_import(
             workspace_id=workspace_id,
             integration=integration,
             mode=body.mode,
-            include_io=body.include_io,
+            include_io=include_io,
             range_start=body.range_start,
             range_end=body.range_end,
             blob_prefix=body.blob_prefix,
@@ -259,6 +303,7 @@ def start_langfuse_import(
             name=body.name,
             dataset=body.dataset,
             created_by_user_id=principal.user_id,
+            eval_config=eval_config,
         )
     except (LangfuseClientError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -303,12 +348,20 @@ def list_langfuse_imports(
         .limit(limit)
         .all()
     )
+    from app.services.trace_evaluations.run_create import recover_langfuse_evaluation_if_needed
+
+    for job in jobs:
+        try:
+            recover_langfuse_evaluation_if_needed(db, job)
+        except Exception:
+            db.rollback()
     emails = _created_by_emails(db, jobs)
     return ImportJobListResponse(
         items=[
             _job_response(
                 job,
                 created_by_email=emails.get(job.created_by_user_id) if job.created_by_user_id else None,
+                latest_evaluation=_latest_evaluation_payload(db, job),
             )
             for job in jobs
         ],
@@ -324,7 +377,16 @@ def get_langfuse_import(
     api_key: str = Depends(get_api_key),
 ):
     _ = api_key
-    return _job_response_with_creator(db, _get_job(db, organization_id, job_id))
+    job = _get_job(db, organization_id, job_id)
+    from app.services.trace_evaluations.run_create import recover_langfuse_evaluation_if_needed
+
+    try:
+        recover_langfuse_evaluation_if_needed(db, job)
+        db.refresh(job)
+    except Exception:
+        db.rollback()
+        job = _get_job(db, organization_id, job_id)
+    return _job_response_with_creator(db, job)
 
 
 @router.post("/imports/{job_id}/pause", response_model=ImportJobResponse)
@@ -364,6 +426,26 @@ def delete_langfuse_import(
     return delete_import_job(db, job)
 
 
+@router.get("/imports/{job_id}/insights")
+def get_langfuse_import_insights(
+    job_id: UUID,
+    organization_id: UUID = Depends(get_organization_id),
+    workspace_id: UUID = Depends(get_workspace_id),
+    db: Session = Depends(get_db),
+    api_key: str = Depends(get_api_key),
+):
+    _ = api_key
+    _get_job(db, organization_id, job_id)
+    from app.services.trace_evaluations.insights import build_source_insights
+
+    return build_source_insights(
+        db,
+        organization_id=organization_id,
+        workspace_id=workspace_id,
+        langfuse_import_job_id=job_id,
+    )
+
+
 @router.get("/imports/{job_id}/traces")
 def list_langfuse_import_traces(
     job_id: UUID,
@@ -391,8 +473,18 @@ def list_langfuse_import_traces(
         environment=environment,
         min_span_count=min_observations,
     )
+    items = enrich_imported_traces(rows, workspace_id=workspace_id)
+    from app.services.trace_evaluations.summaries import enrich_trace_items
+
+    enrich_trace_items(
+        db,
+        workspace_id=workspace_id,
+        trace_source="langfuse",
+        items=items,
+        include_scores=False,
+    )
     return {
-        "items": enrich_imported_traces(rows, workspace_id=workspace_id),
+        "items": items,
         "total": total if total is not None else len(rows),
         "next_cursor": next_cursor,
         "has_more": has_more,
@@ -415,6 +507,7 @@ def list_langfuse_traces(
     min_observations: Optional[int] = Query(None, ge=0),
     organization_id: UUID = Depends(get_organization_id),
     workspace_id: UUID = Depends(get_workspace_id),
+    db: Session = Depends(get_db),
     api_key: str = Depends(get_api_key),
 ):
     _ = api_key
@@ -429,8 +522,18 @@ def list_langfuse_traces(
         environment=environment,
         min_span_count=min_observations,
     )
+    items = enrich_imported_traces(rows, workspace_id=workspace_id)
+    from app.services.trace_evaluations.summaries import enrich_trace_items
+
+    enrich_trace_items(
+        db,
+        workspace_id=workspace_id,
+        trace_source="langfuse",
+        items=items,
+        include_scores=False,
+    )
     return {
-        "items": enrich_imported_traces(rows, workspace_id=workspace_id),
+        "items": items,
         "total": total if total is not None else len(rows),
         "next_cursor": next_cursor,
         "has_more": has_more,
@@ -460,6 +563,7 @@ def get_langfuse_trace(
     trace_id: UUID,
     organization_id: UUID = Depends(get_organization_id),
     workspace_id: UUID = Depends(get_workspace_id),
+    db: Session = Depends(get_db),
     api_key: str = Depends(get_api_key),
 ):
     _ = api_key
@@ -470,6 +574,15 @@ def get_langfuse_trace(
     )
     if detail is None:
         raise HTTPException(status_code=404, detail="Imported Langfuse trace not found")
+    from app.services.trace_evaluations.summaries import enrich_trace_items
+
+    enrich_trace_items(
+        db,
+        workspace_id=workspace_id,
+        trace_source="langfuse",
+        items=[detail],
+        include_scores=True,
+    )
     return detail
 
 

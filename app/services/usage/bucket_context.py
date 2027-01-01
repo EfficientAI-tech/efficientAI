@@ -27,6 +27,10 @@ KNOWN_CONTEXT_KEYS = frozenset(
         "user_id",
         "trace_id",
         "billing_tier",
+        "trace_evaluation_run_id",
+        "trace_eval_group",
+        "langfuse_import_job_id",
+        "source_type",
     }
 )
 

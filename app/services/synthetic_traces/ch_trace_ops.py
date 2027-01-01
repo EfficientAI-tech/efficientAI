@@ -329,6 +329,12 @@ def close_and_offload_trace_ch(db: Session, *, trace_id: UUID) -> Optional[Trace
     trace.derive_pending = False
     upsert_trace_header(trace)
     clear_live_turns(trace.id)
+    try:
+        from app.services.trace_evaluations.live_trigger import maybe_schedule_closed_trace
+
+        maybe_schedule_closed_trace(trace)
+    except Exception:
+        logger.exception("Live auto-eval schedule failed for closed trace {}", trace.id)
     return trace
 
 
@@ -541,6 +547,12 @@ def finalize_trace_ch(
         latest.failure_flags = flags
         upsert_trace_header(latest)
         clear_live_turns(latest.id)
+        try:
+            from app.services.trace_evaluations.live_trigger import maybe_schedule_closed_trace
+
+            maybe_schedule_closed_trace(latest)
+        except Exception:
+            logger.exception("Live auto-eval schedule failed for finalized trace {}", latest.id)
         return latest
 
 

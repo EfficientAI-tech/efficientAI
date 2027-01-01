@@ -583,6 +583,12 @@ def _close_open_trace(db: Session, trace: SyntheticCallTrace) -> SyntheticCallTr
     trace.failure_flags = _compute_failure_flags(trace)
     db.commit()
     db.refresh(trace)
+    try:
+        from app.services.trace_evaluations.live_trigger import maybe_schedule_closed_trace
+
+        maybe_schedule_closed_trace(trace)
+    except Exception:
+        pass
     return trace
 
 

@@ -9,6 +9,7 @@ import {
   Layers,
   Loader,
   MessageSquare,
+  Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
@@ -32,13 +33,17 @@ import {
   type LangfuseSpan,
   type LangfuseTraceDetail as TraceDetail,
 } from './langfuseUi'
+import TraceEvaluationScores from '../traceEvaluations/TraceEvaluationScores'
+import TraceEvaluationConfigForm from '../traceEvaluations/TraceEvaluationConfigForm'
+import { emptyEvalConfig, isEvalJudgeComplete, type TraceEvalConfig } from '../traceEvaluations/traceEvalUi'
 
-type DetailTab = 'trace' | 'cost' | 'transcript' | 'spans' | 'metadata'
+type DetailTab = 'trace' | 'cost' | 'transcript' | 'evaluation' | 'spans' | 'metadata'
 
 const TABS: Array<{ id: DetailTab; label: string; icon: typeof MessageSquare }> = [
   { id: 'trace', label: 'Trace', icon: Activity },
   { id: 'cost', label: 'Cost', icon: DollarSign },
   { id: 'transcript', label: 'Transcript', icon: MessageSquare },
+  { id: 'evaluation', label: 'Evaluation', icon: Sparkles },
   { id: 'spans', label: 'Spans', icon: Layers },
   { id: 'metadata', label: 'Metadata', icon: Info },
 ]
@@ -47,16 +52,31 @@ export default function LangfuseTraceDetailPanel({
   traceId,
   onClose,
   variant = 'page',
+  showEvaluation = true,
 }: {
   traceId: string
   onClose?: () => void
   variant?: 'page' | 'drawer'
+  showEvaluation?: boolean
 }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { showToast, ToastContainer } = useToast()
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [tab, setTab] = useState<DetailTab>('trace')
+  const [evalOpen, setEvalOpen] = useState(false)
+  const [evalConfig, setEvalConfig] = useState<TraceEvalConfig>({ ...emptyEvalConfig(), enabled: true })
+  const evaluateMutation = useMutation({
+    mutationFn: () =>
+      apiClient.evaluateObservabilityTrace(traceId, {
+        ...evalConfig,
+        trace_source: 'langfuse',
+      }),
+    onSuccess: () => {
+      setEvalOpen(false)
+      void queryClient.invalidateQueries({ queryKey: ['langfuse-trace', traceId] })
+    },
+  })
   const [selectedSpan, setSelectedSpan] = useState<LangfuseSpan | null>(null)
   const query = useQuery({
     queryKey: ['langfuse-trace', traceId],
@@ -110,7 +130,7 @@ export default function LangfuseTraceDetailPanel({
 
   const tabBar = (
     <div className="flex flex-nowrap gap-0.5 overflow-x-auto border-b border-gray-200 bg-white px-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {TABS.map(({ id, label, icon: Icon }) => (
+      {TABS.filter((item) => showEvaluation || item.id !== 'evaluation').map(({ id, label, icon: Icon }) => (
         <button
           key={id}
           type="button"
@@ -213,6 +233,33 @@ export default function LangfuseTraceDetailPanel({
         )}
         {!query.isLoading && trace && tab === 'transcript' && (
           <LangfuseTranscriptTab turns={transcript} onOpenSpans={() => setTab('spans')} />
+        )}
+        {!query.isLoading && trace && tab === 'evaluation' && (
+          <div className="space-y-4 rounded-lg border border-gray-200 bg-white p-4 shadow">
+            <TraceEvaluationScores
+              summary={(trace as { latest_evaluation?: any }).latest_evaluation}
+              onReevaluate={() => setEvalOpen(true)}
+            />
+            {evalOpen && (
+              <div className="rounded-lg border border-gray-200 p-4">
+                <TraceEvaluationConfigForm value={evalConfig} onChange={setEvalConfig} showBatch={false} />
+                <div className="mt-3 flex justify-end">
+                  <Button
+                    variant="primary"
+                    disabled={
+                      !(evalConfig.selected_metric_ids || []).length ||
+                      !isEvalJudgeComplete(evalConfig) ||
+                      evaluateMutation.isPending
+                    }
+                    isLoading={evaluateMutation.isPending}
+                    onClick={() => evaluateMutation.mutate()}
+                  >
+                    Evaluate
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
         )}
         {!query.isLoading && trace && tab === 'spans' && (
           <LangfuseSpansTab traceId={traceId} spans={spans} onSelectedChange={setSelectedSpan} />

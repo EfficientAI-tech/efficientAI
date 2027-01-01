@@ -2435,6 +2435,7 @@ class ApiClient {
     plan?: string
     name?: string
     dataset?: string
+    eval_config?: Record<string, unknown>
   }): Promise<any> {
     const response = await this.client.post('/api/v1/langfuse/imports', data)
     return response.data
@@ -2457,6 +2458,11 @@ class ApiClient {
 
   async getLangfuseImport(jobId: string): Promise<any> {
     const response = await this.client.get(`/api/v1/langfuse/imports/${jobId}`)
+    return response.data
+  }
+
+  async getLangfuseImportInsights(jobId: string): Promise<any> {
+    const response = await this.client.get(`/api/v1/langfuse/imports/${jobId}/insights`)
     return response.data
   }
 
@@ -2507,6 +2513,112 @@ class ApiClient {
     const response = await this.client.get(
       `/api/v1/langfuse/traces/${traceId}/observations/${encodeURIComponent(spanId)}`,
     )
+    return response.data
+  }
+
+  async previewTraceEvaluationWindow(data: {
+    window_start?: string
+    window_end?: string
+    modality?: string
+    include_webhook_calls?: boolean
+    search?: string
+  }): Promise<{ trace_count: number; webhook_count: number; total: number }> {
+    const response = await this.client.post('/api/v1/trace-evaluations/preview-window', data)
+    return response.data
+  }
+
+  async createTraceEvaluationRun(data: Record<string, unknown>): Promise<any> {
+    const response = await this.client.post('/api/v1/trace-evaluations/runs', data)
+    return response.data
+  }
+
+  async listTraceEvaluationRuns(params?: {
+    source_type?: string
+    langfuse_import_job_id?: string
+    skip?: number
+    limit?: number
+  }): Promise<{ items: any[]; total: number }> {
+    const response = await this.client.get('/api/v1/trace-evaluations/runs', { params })
+    return response.data
+  }
+
+  async getTraceEvaluationRun(runId: string): Promise<any> {
+    const response = await this.client.get(`/api/v1/trace-evaluations/runs/${runId}`)
+    return response.data
+  }
+
+  async listTraceEvaluationRows(
+    runId: string,
+    params?: { status?: string; search?: string; skip?: number; limit?: number },
+  ): Promise<{ items: any[]; total: number }> {
+    const response = await this.client.get(`/api/v1/trace-evaluations/runs/${runId}/rows`, { params })
+    return response.data
+  }
+
+  async getTraceEvaluationRow(runId: string, rowId: string): Promise<any> {
+    const response = await this.client.get(`/api/v1/trace-evaluations/runs/${runId}/rows/${rowId}`)
+    return response.data
+  }
+
+  async getTraceEvaluationAggregate(runId: string): Promise<any> {
+    const response = await this.client.get(`/api/v1/trace-evaluations/runs/${runId}/aggregate`)
+    return response.data
+  }
+
+  async getTraceEvaluationSourceInsights(params?: {
+    source_type?: string
+    langfuse_import_job_id?: string
+  }): Promise<any> {
+    const response = await this.client.get('/api/v1/trace-evaluations/insights', { params })
+    return response.data
+  }
+
+  async retryTraceEvaluationRun(runId: string, rowIds?: string[]): Promise<any> {
+    const response = await this.client.post(`/api/v1/trace-evaluations/runs/${runId}/retry`, {
+      row_ids: rowIds,
+    })
+    return response.data
+  }
+
+  async retryTraceEvaluationRow(runId: string, rowId: string): Promise<any> {
+    const response = await this.client.post(`/api/v1/trace-evaluations/runs/${runId}/rows/${rowId}/retry`)
+    return response.data
+  }
+
+  async cancelTraceEvaluationRun(runId: string): Promise<any> {
+    const response = await this.client.post(`/api/v1/trace-evaluations/runs/${runId}/cancel`)
+    return response.data
+  }
+
+  async generateTraceEvaluationInsights(runId: string): Promise<any> {
+    const response = await this.client.post(`/api/v1/trace-evaluations/runs/${runId}/insights`)
+    return response.data
+  }
+
+  async exportTraceEvaluationRun(runId: string): Promise<Blob> {
+    const response = await this.client.get(`/api/v1/trace-evaluations/runs/${runId}/export`, {
+      responseType: 'blob',
+    })
+    return response.data
+  }
+
+  async getLatestTraceEvaluation(traceSource: string, traceId: string): Promise<any> {
+    const response = await this.client.get(`/api/v1/trace-evaluations/traces/${traceSource}/${traceId}`)
+    return response.data
+  }
+
+  async getObservabilityAutoEvaluation(): Promise<any> {
+    const response = await this.client.get('/api/v1/observability/auto-evaluation')
+    return response.data
+  }
+
+  async updateObservabilityAutoEvaluation(data: Record<string, unknown>): Promise<any> {
+    const response = await this.client.put('/api/v1/observability/auto-evaluation', data)
+    return response.data
+  }
+
+  async evaluateObservabilityTrace(traceId: string, data: Record<string, unknown>): Promise<any> {
+    const response = await this.client.post(`/api/v1/observability/traces/${traceId}/evaluate`, data)
     return response.data
   }
 

@@ -605,6 +605,10 @@ def test_ensure_usage_context_and_path_inference():
         infer_product_section_from_path("/api/v1/unknown")
         == LLMUsageProductSection.OTHER
     )
+    assert (
+        infer_product_section_from_path("/api/v1/trace-evaluations/runs")
+        == LLMUsageProductSection.TRACE_EVALUATIONS
+    )
 
     org_id = uuid4()
     workspace_id = uuid4()

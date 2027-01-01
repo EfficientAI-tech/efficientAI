@@ -117,22 +117,13 @@ def openrouter_batch_variant_exists(model: str) -> bool:
 
 
 def batch_block_reason(provider: str | None, model: str | None) -> str | None:
-    """Why this judge cannot use a provider Batch API, or None when it can.
-
-    Missing provider and model mean the historical OpenAI gpt-4o default,
-    which is batch-capable.
-    """
+    """Why this judge cannot use a provider Batch API, or None when it can."""
     from app.workers.tasks.helpers.llm_evaluation import _is_jev_model
 
     provider_norm = (provider or "").strip().lower()
     model_norm = (model or "").strip()
-    if not provider_norm and not model_norm:
-        provider_norm = "openai"
-        model_norm = "gpt-4o"
-    elif not provider_norm:
-        provider_norm = "openai"
-    elif not model_norm:
-        model_norm = "gpt-4o"
+    if not provider_norm or not model_norm:
+        return "Select an evaluation LLM provider and model before using batch inference."
     if _is_jev_model(model_norm):
         return (
             f"{model_norm} is a JEV/TEV classifier and cannot use batch inference."

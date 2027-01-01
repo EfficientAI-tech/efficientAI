@@ -27,6 +27,9 @@ class LLMUsageProductSection(str, Enum):
     TELEPHONY = "telephony"
     TEST_AGENT = "test_agent"
     RED_TEAM = "red_team"
+    TRACE_EVALUATIONS = "trace_evaluations"
+    LANGFUSE_TRACE_EVALUATIONS = "langfuse_trace_evaluations"
+    LIVE_TRACE_EVALUATIONS = "live_trace_evaluations"
     OTHER = "other"
 
 
@@ -120,6 +123,7 @@ _PATH_SECTION_RULES: tuple[tuple[str, LLMUsageProductSection], ...] = (
     ("telephony", LLMUsageProductSection.TELEPHONY),
     ("test-agent", LLMUsageProductSection.TEST_AGENT),
     ("red-team", LLMUsageProductSection.RED_TEAM),
+    ("trace-evaluations", LLMUsageProductSection.TRACE_EVALUATIONS),
 )
 
 

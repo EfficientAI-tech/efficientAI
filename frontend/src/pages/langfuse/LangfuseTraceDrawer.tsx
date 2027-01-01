@@ -8,10 +8,12 @@ export default function LangfuseTraceDrawer({
   open,
   traceId,
   onClose,
+  showEvaluation = true,
 }: {
   open: boolean
   traceId: string | null
   onClose: () => void
+  showEvaluation?: boolean
 }) {
   useBodyScrollLock(open && Boolean(traceId))
 
@@ -50,7 +52,12 @@ export default function LangfuseTraceDrawer({
             transition={{ type: 'spring', damping: 32, stiffness: 320 }}
             className="fixed top-0 right-0 bottom-0 z-[101] flex h-[100dvh] w-full flex-col overflow-hidden overscroll-contain border-l border-gray-200 bg-white shadow-2xl md:w-[60vw]"
           >
-            <LangfuseTraceDetailPanel traceId={traceId} onClose={onClose} variant="drawer" />
+            <LangfuseTraceDetailPanel
+              traceId={traceId}
+              onClose={onClose}
+              variant="drawer"
+              showEvaluation={showEvaluation}
+            />
           </motion.aside>
         </>
       )}

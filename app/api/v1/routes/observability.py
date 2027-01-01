@@ -262,6 +262,12 @@ def _upsert_call_recording(
 
     response = _serialize_call_recording(call_recording, include_data=True, agent=agent_obj)
     response["action"] = action
+    try:
+        from app.services.trace_evaluations.live_trigger import maybe_schedule_webhook_call
+
+        maybe_schedule_webhook_call(call_recording)
+    except Exception:
+        pass
     return response
 
 
@@ -479,6 +485,9 @@ async def list_calls_hub(
         modality_filter=modality,
         serialize_obs_call=_serialize_call_recording,
     )
+    from app.services.trace_evaluations.summaries import enrich_calls_hub_items
+
+    enrich_calls_hub_items(db, workspace_id=workspace_id, items=items)
     page = (skip // limit) + 1 if limit else 1
     page_count = max(1, (filtered_total + limit - 1) // limit)
     return {
@@ -889,6 +898,221 @@ async def evaluate_call(
         "status": evaluator_result.status,
         "message": "Evaluation queued successfully",
     }
+
+
+class AutoEvalConfigPayload(BaseModel):
+    enabled: bool = False
+    modality_filter: str = "all"
+    include_webhook_calls: bool = True
+    sampling_rate: float = 1.0
+    selected_metric_ids: List[str] = []
+    selected_metric_groups: Optional[Dict[str, Any]] = None
+    llm_provider: Optional[str] = None
+    llm_model: Optional[str] = None
+    llm_credential_id: Optional[UUID] = None
+    llm_config: Optional[Dict[str, Any]] = None
+    metric_llm_overrides: Optional[Dict[str, Any]] = None
+    discover_new_metrics: bool = False
+
+
+class SingleTraceEvalPayload(BaseModel):
+    selected_metric_ids: List[str]
+    selected_metric_groups: Optional[Dict[str, Any]] = None
+    llm_provider: Optional[str] = None
+    llm_model: Optional[str] = None
+    llm_credential_id: Optional[UUID] = None
+    llm_config: Optional[Dict[str, Any]] = None
+    metric_llm_overrides: Optional[Dict[str, Any]] = None
+    discover_new_metrics: bool = False
+    inference_mode: str = "sync"
+    name: Optional[str] = None
+    trace_source: str = "otlp_trace"
+
+
+def _serialize_auto_eval(config) -> Dict[str, Any]:
+    if config is None:
+        return {
+            "enabled": False,
+            "modality_filter": "all",
+            "include_webhook_calls": True,
+            "sampling_rate": 1.0,
+            "selected_metric_ids": [],
+        }
+    return {
+        "id": str(config.id),
+        "enabled": bool(config.enabled),
+        "modality_filter": config.modality_filter,
+        "include_webhook_calls": bool(config.include_webhook_calls),
+        "sampling_rate": float(config.sampling_rate or 1.0),
+        "selected_metric_ids": config.selected_metric_ids or [],
+        "selected_metric_groups": config.selected_metric_groups,
+        "llm_provider": config.llm_provider,
+        "llm_model": config.llm_model,
+        "llm_credential_id": str(config.llm_credential_id) if config.llm_credential_id else None,
+        "llm_config": config.llm_config,
+        "metric_llm_overrides": config.metric_llm_overrides,
+        "discover_new_metrics": bool(config.discover_new_metrics),
+    }
+
+
+@router.get("/auto-evaluation")
+async def get_auto_evaluation_config(
+    organization_id: UUID = Depends(get_organization_id),
+    workspace_id: UUID = Depends(get_workspace_id),
+    db: Session = Depends(get_db),
+    api_key: str = Depends(get_api_key),
+):
+    del api_key
+    from app.models.database import TraceAutoEvalConfig
+
+    config = (
+        db.query(TraceAutoEvalConfig)
+        .filter(
+            TraceAutoEvalConfig.organization_id == organization_id,
+            TraceAutoEvalConfig.workspace_id == workspace_id,
+        )
+        .first()
+    )
+    return _serialize_auto_eval(config)
+
+
+@router.put("/auto-evaluation")
+async def update_auto_evaluation_config(
+    body: AutoEvalConfigPayload,
+    organization_id: UUID = Depends(get_organization_id),
+    workspace_id: UUID = Depends(get_workspace_id),
+    db: Session = Depends(get_db),
+    api_key: str = Depends(get_api_key),
+):
+    del api_key
+    from app.models.database import TraceAutoEvalConfig
+    from app.services.trace_evaluations.live_trigger import invalidate_auto_eval_cache
+    from app.services.trace_evaluations.validation import (
+        TraceEvalValidationError,
+        load_selected_metrics,
+        resolve_eval_judge,
+        validate_eval_config,
+    )
+
+    if body.enabled:
+        try:
+            payload = validate_eval_config({**body.model_dump(), "enabled": True, "inference_mode": "sync"})
+            payload = resolve_eval_judge(db, organization_id=organization_id, payload=payload)
+            load_selected_metrics(
+                db,
+                organization_id=organization_id,
+                workspace_id=workspace_id,
+                metric_ids=payload["selected_metric_ids"],
+            )
+            body.llm_provider = payload.get("llm_provider")
+            body.llm_model = payload.get("llm_model")
+        except TraceEvalValidationError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    config = (
+        db.query(TraceAutoEvalConfig)
+        .filter(
+            TraceAutoEvalConfig.organization_id == organization_id,
+            TraceAutoEvalConfig.workspace_id == workspace_id,
+        )
+        .first()
+    )
+    if config is None:
+        config = TraceAutoEvalConfig(
+            organization_id=organization_id,
+            workspace_id=workspace_id,
+        )
+        db.add(config)
+    config.enabled = bool(body.enabled)
+    config.modality_filter = body.modality_filter if body.modality_filter in {"all", "voice", "chat"} else "all"
+    config.include_webhook_calls = bool(body.include_webhook_calls)
+    config.sampling_rate = min(1.0, max(0.01, float(body.sampling_rate or 1.0)))
+    config.selected_metric_ids = list(body.selected_metric_ids or [])
+    config.selected_metric_groups = body.selected_metric_groups
+    config.llm_provider = body.llm_provider
+    config.llm_model = body.llm_model
+    config.llm_credential_id = body.llm_credential_id
+    config.llm_config = body.llm_config
+    config.metric_llm_overrides = body.metric_llm_overrides
+    config.discover_new_metrics = bool(body.discover_new_metrics)
+    db.commit()
+    db.refresh(config)
+    invalidate_auto_eval_cache(workspace_id)
+    return _serialize_auto_eval(config)
+
+
+@router.post("/traces/{trace_id}/evaluate")
+async def evaluate_observability_trace(
+    trace_id: UUID,
+    body: SingleTraceEvalPayload,
+    organization_id: UUID = Depends(get_organization_id),
+    workspace_id: UUID = Depends(get_workspace_id),
+    db: Session = Depends(get_db),
+    api_key: str = Depends(get_api_key),
+):
+    del api_key
+    from app.models.database import TraceEvaluationRow, TraceEvaluationRun
+    from app.services.trace_evaluations.validation import (
+        TraceEvalValidationError,
+        load_selected_metrics,
+        resolve_eval_judge,
+        validate_eval_config,
+    )
+    from app.workers.concurrency.trace_fair_dispatch import schedule_trace_fair_dispatch
+
+    try:
+        payload = validate_eval_config({**body.model_dump(), "enabled": True})
+        payload = resolve_eval_judge(db, organization_id=organization_id, payload=payload)
+        load_selected_metrics(
+            db,
+            organization_id=organization_id,
+            workspace_id=workspace_id,
+            metric_ids=payload["selected_metric_ids"],
+        )
+    except TraceEvalValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    source = body.trace_source if body.trace_source in {"otlp_trace", "webhook_call", "langfuse"} else "otlp_trace"
+    from app.services.trace_evaluations.closed import trace_is_closed
+
+    if not trace_is_closed(
+        db,
+        organization_id=organization_id,
+        workspace_id=workspace_id,
+        trace_source=source,
+        trace_id=trace_id,
+    ):
+        raise HTTPException(status_code=400, detail="Traces can be evaluated only after they are Closed")
+    run = TraceEvaluationRun(
+        organization_id=organization_id,
+        workspace_id=workspace_id,
+        name=body.name or "Single trace evaluation",
+        source_type="observability_window",
+        source_filters={"single_trace_id": str(trace_id), "trace_source": source},
+        selected_metric_ids=payload["selected_metric_ids"],
+        selected_metric_groups=payload.get("selected_metric_groups"),
+        discover_new_metrics=bool(payload.get("discover_new_metrics")),
+        llm_provider=payload.get("llm_provider"),
+        llm_model=payload.get("llm_model"),
+        llm_credential_id=payload.get("llm_credential_id"),
+        llm_config=payload.get("llm_config"),
+        metric_llm_overrides=payload.get("metric_llm_overrides"),
+        inference_mode="sync",
+        status="running",
+        total_rows=1,
+    )
+    db.add(run)
+    db.flush()
+    row = TraceEvaluationRow(
+        run_id=run.id,
+        organization_id=organization_id,
+        workspace_id=workspace_id,
+        trace_source=source,
+        trace_id=trace_id,
+        status="pending",
+    )
+    db.add(row)
+    db.commit()
+    schedule_trace_fair_dispatch(max_workspace_turns=1)
+    return {"run_id": str(run.id), "row_id": str(row.id), "status": "pending"}
 
 
 from app.core.auth.capabilities import CALLS_DELETE, REPORTS_GENERATE, REPORTS_VIEW

@@ -1372,3 +1372,15 @@ def test_evaluate_with_llm_non_jev_model_uses_standard_prompt(monkeypatch):
     user_content = captured["messages"][1]["content"]
     assert "Metrics to Evaluate" in user_content
     assert '"is_urgent"' in user_content
+
+
+def test_resolve_judge_model_requires_explicit_provider_and_model():
+    with pytest.raises(ValueError, match="provider and model"):
+        llm_evaluation._resolve_judge_model(None)
+    with pytest.raises(ValueError, match="provider and model"):
+        llm_evaluation._resolve_judge_model(SimpleNamespace(llm_provider="openai", llm_model=None))
+    provider, model = llm_evaluation._resolve_judge_model(
+        SimpleNamespace(llm_provider="openai", llm_model="gpt-5.6-luna")
+    )
+    assert provider.value == "openai"
+    assert model == "gpt-5.6-luna"

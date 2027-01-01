@@ -56,7 +56,8 @@ export function evaluatorDrawerScopeTags(
     | 'waterfall'
     | 'timeline'
     | 'spans'
-    | 'metadata',
+    | 'metadata'
+    | 'evaluation',
   scope: EvaluatorCallScope,
 ): { tags: string[]; hint?: string } {
   const plat = platformLabel(scope.platform)

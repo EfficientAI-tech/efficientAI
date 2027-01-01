@@ -22,6 +22,9 @@ export const PRODUCT_SECTION_HEADLINES: Record<string, string> = {
   red_team: 'Red team',
   call_import_evaluations: 'Call import evaluations',
   call_imports: 'Call imports',
+  trace_evaluations: 'Traces evaluation',
+  langfuse_trace_evaluations: 'Traces evaluation',
+  live_trace_evaluations: 'Traces evaluation',
   other: 'Other',
 }
 
@@ -42,7 +45,21 @@ export const PRODUCT_SECTION_HINTS: Record<string, string> = {
   conversation_evaluations: 'Conversation evaluations',
   test_agent: 'Test agent sessions',
   red_team: 'Red team runs',
+  trace_evaluations: 'Traces evaluation — Langfuse traces and live traces',
+  langfuse_trace_evaluations: 'Traces evaluation — Langfuse traces',
+  live_trace_evaluations: 'Traces evaluation — live traces',
   other: 'Other product usage',
+}
+
+export const TRACE_EVAL_PRODUCT_SECTIONS = new Set([
+  'trace_evaluations',
+  'langfuse_trace_evaluations',
+  'live_trace_evaluations',
+])
+
+export const TRACE_EVAL_CHILD_LABELS: Record<string, string> = {
+  langfuse_trace_evaluations: 'Langfuse traces',
+  live_trace_evaluations: 'Live traces',
 }
 
 export const CALL_IMPORT_HINT =

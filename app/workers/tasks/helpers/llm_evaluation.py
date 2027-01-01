@@ -2965,7 +2965,7 @@ def _resolve_judge_model(evaluator) -> tuple[Any, str]:
         if llm_provider.value in ("together", "meta"):
             llm_model = normalize_together_model_name(llm_model)
         return llm_provider, llm_model
-    return ModelProvider.OPENAI, "gpt-4o"
+    raise ValueError("Select an evaluation LLM provider and model")
 
 
 def judge_max_tokens(non_class_metrics: list, filtered_groups, llm_model: str) -> int:

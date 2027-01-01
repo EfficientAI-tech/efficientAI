@@ -31,6 +31,8 @@ import {
   CALL_IMPORT_PRODUCT_SECTIONS,
   PRODUCT_SECTION_HEADLINES,
   PRODUCT_SECTION_HINTS,
+  TRACE_EVAL_CHILD_LABELS,
+  TRACE_EVAL_PRODUCT_SECTIONS,
   USAGE_SECTION_SOURCE_PREFIX,
 } from './usageProductHints'
 import { usageModelDisplayLabel, type UsageModelLabelContext } from './usageModelLabel'
@@ -201,12 +203,16 @@ function compositeRowTitle(row: WorkspaceSourceRow, options?: FilterOptions): st
   const fromFilters = row.resource_id
     ? options?.resources?.find((r) => idKey(r.id) === idKey(row.resource_id))?.label
     : undefined
-  return (
+  const title =
     usableResourceLabel(row.resource_label) ||
     fromFilters ||
     row.product_section_label ||
     'Unscoped usage'
-  )
+  const child = TRACE_EVAL_CHILD_LABELS[row.product_section || '']
+  if (child && !title.includes(child) && TRACE_EVAL_PRODUCT_SECTIONS.has(row.product_section || '')) {
+    return `${child} / ${title}`
+  }
+  return title
 }
 
 function sortRows(rows: BreakdownRow[]): BreakdownRow[] {

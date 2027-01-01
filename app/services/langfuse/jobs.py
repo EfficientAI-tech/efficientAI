@@ -53,6 +53,7 @@ def create_import_job(
     name: Optional[str] = None,
     dataset: Optional[str] = None,
     created_by_user_id: Optional[UUID] = None,
+    eval_config: Optional[Dict[str, Any]] = None,
 ) -> LangfuseImportJob:
     discovery = discover_integration(
         integration,
@@ -85,12 +86,13 @@ def create_import_job(
         created_by_user_id=created_by_user_id,
         mode=mode if mode in {"api", "blob"} else "api",
         status="pending",
-        include_io=include_io,
+        include_io=True,
         range_start=start,
         range_end=end,
         blob_prefix=blob_prefix,
         discovery=discovery,
         observations_total=int(discovery.get("observation_count") or 0),
+        eval_config=eval_config,
     )
     db.add(job)
     db.flush()
@@ -134,10 +136,12 @@ def resume_import_job(db: Session, job: LangfuseImportJob) -> LangfuseImportJob:
 
 def delete_import_job(db: Session, job: LangfuseImportJob) -> Dict[str, Any]:
     from app.services.langfuse.store import delete_imported_traces_for_job
+    from app.services.trace_evaluations.cancel import cancel_runs_for_langfuse_job
 
     if job.status in {"pending", "running", "paused"}:
         job.status = "cancelled"
         db.commit()
+    cancel_runs_for_langfuse_job(db, job.id)
     deleted_traces = delete_imported_traces_for_job(
         organization_id=job.organization_id,
         workspace_id=job.workspace_id,

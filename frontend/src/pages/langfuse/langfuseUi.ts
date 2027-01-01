@@ -59,6 +59,11 @@ export type LangfuseTraceDetail = {
   usage?: LangfuseTraceUsage | null
   transcript?: LangfuseTranscriptTurn[]
   spans?: LangfuseSpan[]
+  latest_evaluation?: {
+    status?: string
+    metric_scores?: Record<string, { value?: unknown; metric_name?: string; rationale?: string }>
+    error_message?: string | null
+  } | null
 }
 
 export type LangfuseTraceListItem = {
@@ -78,6 +83,13 @@ export type LangfuseTraceListItem = {
   models?: string[]
   input_preview?: unknown
   output_preview?: unknown
+  latest_evaluation?: {
+    status?: string
+    pass_count?: number
+    fail_count?: number
+    scored_count?: number
+    metric_scores?: Record<string, unknown>
+  } | null
 }
 
 export type ObservationNode = LangfuseSpan & { children: ObservationNode[]; depth: number }

@@ -23,6 +23,7 @@ export interface MetricRow {
   children?: MetricRow[]
   scoring_method?: string | null
   compare_transcripts?: boolean
+  capture_rationale?: boolean
 }
 
 export function isCategorizationParent(metric: MetricRow): boolean {

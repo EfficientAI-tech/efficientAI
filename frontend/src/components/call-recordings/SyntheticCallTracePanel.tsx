@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import {
   Activity,
@@ -35,6 +35,10 @@ import {
 } from './callTimelineUtils'
 import { computeResponseLatencySummary, responseLatencySampleLabel, RESPONSE_LATENCY_SAMPLE_HINT } from '../../lib/traceLatencySummary'
 import { TurnSignalBadges } from './TraceTurnBadges'
+import TraceEvaluationScores from '../../pages/traceEvaluations/TraceEvaluationScores'
+import TraceEvaluationConfigForm from '../../pages/traceEvaluations/TraceEvaluationConfigForm'
+import { emptyEvalConfig, type TraceEvalConfig } from '../../pages/traceEvaluations/traceEvalUi'
+import Button from '../Button'
 import {
   FAILURE_FLAG_LABELS,
   buildSpanTranscriptMessages,
@@ -57,6 +61,7 @@ interface SyntheticCallTracePanelProps {
   onClose?: () => void
   embedded?: boolean
   hideRecording?: boolean
+  hideEvaluation?: boolean
   /** When set, parent owns tab navigation (e.g. unified call-details tab bar). */
   activeTab?: SyntheticTraceDetailTab
   hideTabBar?: boolean
@@ -113,13 +118,14 @@ interface OtelSpan {
   events?: Array<{ name?: string; attributes?: Record<string, unknown> }>
 }
 
-export type SyntheticTraceDetailTab = 'trace' | 'waterfall' | 'transcript' | 'timeline' | 'spans' | 'metadata'
+export type SyntheticTraceDetailTab = 'trace' | 'waterfall' | 'transcript' | 'evaluation' | 'timeline' | 'spans' | 'metadata'
 type DetailTab = SyntheticTraceDetailTab
 
 const TABS: Array<{ id: DetailTab; label: string; icon: typeof Activity }> = [
   { id: 'trace', label: 'Trace', icon: Activity },
   { id: 'waterfall', label: 'Waterfall', icon: BarChart3 },
   { id: 'transcript', label: 'Transcript', icon: MessageSquare },
+  { id: 'evaluation', label: 'Evaluation', icon: BarChart3 },
   { id: 'timeline', label: 'Timeline', icon: Clock },
   { id: 'spans', label: 'Spans', icon: Layers },
   { id: 'metadata', label: 'Metadata', icon: Info },
@@ -358,6 +364,56 @@ function MetricTile({
   )
 }
 
+function TraceEvaluationTab({
+  traceId,
+  forceForm = false,
+}: {
+  traceId?: string | null
+  forceForm?: boolean
+}) {
+  const queryClient = useQueryClient()
+  const [config, setConfig] = useState<TraceEvalConfig>({ ...emptyEvalConfig(), enabled: true })
+  const [showForm, setShowForm] = useState(forceForm)
+  const query = useQuery({
+    queryKey: ['trace-evaluation-latest', 'otlp_trace', traceId],
+    queryFn: () => apiClient.getLatestTraceEvaluation('otlp_trace', traceId || ''),
+    enabled: Boolean(traceId),
+  })
+  const evaluateMutation = useMutation({
+    mutationFn: () =>
+      apiClient.evaluateObservabilityTrace(traceId || '', {
+        ...config,
+        trace_source: 'otlp_trace',
+      }),
+    onSuccess: () => {
+      setShowForm(false)
+      void queryClient.invalidateQueries({ queryKey: ['trace-evaluation-latest', 'otlp_trace', traceId] })
+    },
+  })
+  return (
+    <div className="space-y-4">
+      <TraceEvaluationScores
+        summary={query.data?.latest_evaluation || query.data}
+        onReevaluate={() => setShowForm(true)}
+      />
+      {(showForm || forceForm) && (
+        <div className="rounded-lg border border-gray-200 p-4">
+          <TraceEvaluationConfigForm value={config} onChange={setConfig} showBatch={false} />
+          <div className="mt-3 flex justify-end">
+            <Button
+              variant="primary"
+              disabled={!(config.selected_metric_ids || []).length || evaluateMutation.isPending}
+              onClick={() => evaluateMutation.mutate()}
+            >
+              Evaluate
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function SyntheticCallTracePanel({
   evaluatorResultId,
   traceId,
@@ -365,12 +421,16 @@ export default function SyntheticCallTracePanel({
   onClose,
   embedded = false,
   hideRecording = false,
+  hideEvaluation = false,
   activeTab: controlledTab,
   hideTabBar = false,
 }: SyntheticCallTracePanelProps) {
   const [internalTab, setInternalTab] = useState<DetailTab>('trace')
+  const [evaluateFormOpen, setEvaluateFormOpen] = useState(false)
   const tab = controlledTab ?? internalTab
-  const visibleTabs = embedded ? TABS.filter((item) => item.id !== 'transcript') : TABS
+  const visibleTabs = (embedded ? TABS.filter((item) => item.id !== 'transcript') : TABS).filter(
+    (item) => !hideEvaluation || item.id !== 'evaluation',
+  )
 
   const lookupKey = traceId ?? callShortId ?? evaluatorResultId
   const lookupMode = traceId ? 'by-trace' : callShortId ? 'by-call-short-id' : 'by-result'
@@ -675,6 +735,12 @@ export default function SyntheticCallTracePanel({
         </div>
       )}
 
+      {tab === 'evaluation' && (
+        <div className={embedded ? 'pb-4' : 'p-5 pb-16'}>
+          <TraceEvaluationTab traceId={resolvedTraceId} forceForm={evaluateFormOpen} />
+        </div>
+      )}
+
       {tab === 'transcript' && !embedded && (
         <div className="bg-gray-50/50 p-5 pb-16">
           {transcriptMessages.length === 0 ? (
@@ -859,16 +925,28 @@ export default function SyntheticCallTracePanel({
               )}
             </div>
           </div>
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-              aria-label="Close"
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setInternalTab('evaluation')
+                setEvaluateFormOpen(true)
+              }}
             >
-              <X className="h-5 w-5" />
-            </button>
-          )}
+              Evaluate
+            </Button>
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                aria-label="Close"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className={`space-y-2.5 bg-gray-50 ${isDrawer ? 'px-5 pb-3 pt-4' : 'space-y-3 px-5 py-4'}`}>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Download, Loader, RefreshCw, Trash2 } from 'lucide-react'
 import { apiClient } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/apiErrors'
@@ -30,6 +30,13 @@ type ImportJob = {
   created_at?: string | null
   last_error?: string | null
   discovery?: { project?: { name?: string; id?: string } }
+  latest_evaluation?: {
+    status?: string
+    total_rows?: number
+    completed_rows?: number
+    failed_rows?: number
+    skipped_rows?: number
+  } | null
 }
 
 function importLabel(job: ImportJob): string {
@@ -59,6 +66,7 @@ export default function LangfuseCallsPanel({
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [page, setPage] = useState(1)
   const [pendingDelete, setPendingDelete] = useState<ImportJob | null>(null)
+  const [manualRefreshing, setManualRefreshing] = useState(false)
 
   useEffect(() => {
     const handle = window.setTimeout(() => setDebouncedSearch(search.trim()), 300)
@@ -78,7 +86,13 @@ export default function LangfuseCallsPanel({
     staleTime: 10_000,
     refetchInterval: (query) => {
       const items = (query.state.data?.items || []) as ImportJob[]
-      return items.some((job) => ACTIVE_STATUSES.has(job.status)) ? 4000 : false
+      return items.some(
+        (job) =>
+          ACTIVE_STATUSES.has(job.status) ||
+          ['pending', 'materializing', 'running'].includes(job.latest_evaluation?.status || ''),
+      )
+        ? 4000
+        : false
     },
   })
   const jobs = (jobsQuery.data?.items || []) as ImportJob[]
@@ -146,7 +160,12 @@ export default function LangfuseCallsPanel({
             </select>
             <Button
               variant="secondary"
-              onClick={() => jobsQuery.refetch()}
+              onClick={() => {
+                if (manualRefreshing) return
+                setManualRefreshing(true)
+                void jobsQuery.refetch().finally(() => setManualRefreshing(false))
+              }}
+              isLoading={manualRefreshing}
               leftIcon={<RefreshCw className="h-4 w-4" />}
             >
               Refresh
@@ -223,15 +242,30 @@ export default function LangfuseCallsPanel({
                         )}
                       </td>
                       <td className="px-6 py-4">
-                        <div className="mb-1 text-xs font-medium text-gray-700">{importPercent(job)}%</div>
-                        <CallImportProgressBar
-                          total={job.observations_total}
-                          completed={job.observations_written}
-                          failed={job.status === 'failed' ? 1 : 0}
-                        />
-                        <div className="mt-1 text-[10px] text-gray-500">
-                          {job.observations_written} observations · {job.traces_written} traces
-                        </div>
+                        {job.latest_evaluation && job.status === 'completed' ? (
+                          <>
+                            <div className="mb-1 text-xs font-medium text-gray-700">
+                              Evaluation · {job.latest_evaluation.completed_rows ?? 0}/{job.latest_evaluation.total_rows ?? 0} traces
+                            </div>
+                            <CallImportProgressBar
+                              total={job.latest_evaluation.total_rows || 0}
+                              completed={(job.latest_evaluation.completed_rows || 0) + (job.latest_evaluation.skipped_rows || 0)}
+                              failed={job.latest_evaluation.failed_rows || 0}
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <div className="mb-1 text-xs font-medium text-gray-700">{importPercent(job)}%</div>
+                            <CallImportProgressBar
+                              total={job.observations_total}
+                              completed={job.observations_written}
+                              failed={job.status === 'failed' ? 1 : 0}
+                            />
+                            <div className="mt-1 text-[10px] text-gray-500">
+                              {job.observations_written} observations · {job.traces_written} traces
+                            </div>
+                          </>
+                        )}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <StatusBadge status={job.status} />
@@ -241,12 +275,6 @@ export default function LangfuseCallsPanel({
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="flex items-center justify-end gap-3">
-                          <Link
-                            to={`/observability/calls/langfuse/imports/${job.id}`}
-                            className="font-medium text-primary-600 hover:text-primary-700"
-                          >
-                            View
-                          </Link>
                           <button
                             type="button"
                             aria-label={`Delete ${importLabel(job)}`}

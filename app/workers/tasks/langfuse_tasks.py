@@ -31,6 +31,17 @@ def _lock_key(organization_id) -> str:
     return f"langfuse:import:{organization_id}"
 
 
+def _handoff_langfuse_evaluation(db, job: LangfuseImportJob) -> None:
+    try:
+        from app.services.trace_evaluations.run_create import (
+            create_and_enqueue_langfuse_evaluation,
+        )
+
+        create_and_enqueue_langfuse_evaluation(db, job)
+    except Exception:
+        logger.exception("Langfuse import {} evaluation handoff failed", job.id)
+
+
 def _mark_memory_retry(db, job: LangfuseImportJob) -> None:
     if job.status not in {"paused", "cancelled"}:
         job.status = "running"
@@ -52,11 +63,15 @@ def run_langfuse_import_task(self, job_id: str) -> dict:
     token = None
     global_slot_held = False
     client = None
+    handoff_job_id = None
     try:
         job = db.query(LangfuseImportJob).filter(LangfuseImportJob.id == UUID(job_id)).first()
         if job is None:
             return {"status": "missing"}
-        if job.status in {"paused", "cancelled", "completed"}:
+        if job.status in {"paused", "cancelled"}:
+            return {"status": job.status}
+        if job.status == "completed":
+            handoff_job_id = str(job.id)
             return {"status": job.status}
 
         client = _redis()
@@ -79,6 +94,9 @@ def run_langfuse_import_task(self, job_id: str) -> dict:
 
         if job.mode == "blob":
             result = process_blob_job(db, job_id=job.id)
+            db.refresh(job)
+            if job.status == "completed":
+                handoff_job_id = str(job.id)
             return result
 
         result: dict = {"status": "running"}
@@ -103,6 +121,7 @@ def run_langfuse_import_task(self, job_id: str) -> dict:
         job.finished_at = datetime.now(timezone.utc)
         job.last_error = None
         db.commit()
+        handoff_job_id = str(job.id)
         return {"status": "completed", **result}
     except Retry:
         raise
@@ -124,3 +143,15 @@ def run_langfuse_import_task(self, job_id: str) -> dict:
             except redis.RedisError:
                 pass
         db.close()
+        if handoff_job_id:
+            handoff_db = SessionLocal()
+            try:
+                completed_job = (
+                    handoff_db.query(LangfuseImportJob)
+                    .filter(LangfuseImportJob.id == UUID(handoff_job_id))
+                    .first()
+                )
+                if completed_job is not None:
+                    _handoff_langfuse_evaluation(handoff_db, completed_job)
+            finally:
+                handoff_db.close()

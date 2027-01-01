@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router-dom'
-import { AlertCircle, ArrowLeft, Loader, RefreshCw, Trash2 } from 'lucide-react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { AlertCircle, ArrowLeft, BarChart3, Loader, RefreshCw, Trash2 } from 'lucide-react'
 import { apiClient } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/apiErrors'
 import Button from '../../components/Button'
@@ -14,10 +14,17 @@ import { useToast } from '../../hooks/useToast'
 import LangfuseStageTracker from './LangfuseStageTracker'
 import LangfuseTraceDrawer from './LangfuseTraceDrawer'
 import { formatDuration, formatWhen, type LangfuseTraceListItem } from './langfuseUi'
+import RunTraceEvaluationModal from '../traceEvaluations/RunTraceEvaluationModal'
+import TraceEvaluationRunsTable from '../traceEvaluations/TraceEvaluationRunsTable'
+import TraceSourceInsightsDashboard from '../traceEvaluations/TraceSourceInsightsDashboard'
+import { type TraceEvaluationSummary } from '../traceEvaluations/traceEvalUi'
 
 const PAGE_SIZE_OPTIONS = [50, 100, 200] as const
 const DEFAULT_PAGE_SIZE = 50
 const ACTIVE_STATUSES = new Set(['pending', 'running', 'paused'])
+const EVAL_IN_FLIGHT = new Set(['pending', 'materializing', 'running'])
+
+type DetailTab = 'rows' | 'evaluations' | 'insights'
 
 type ImportJob = {
   id: string
@@ -37,6 +44,10 @@ type ImportJob = {
   windows_total?: number
   windows_completed?: number
   current_window_status?: string | null
+  include_io?: boolean
+  eval_config?: { enabled?: boolean } | null
+  latest_evaluation?: TraceEvaluationSummary | null
+  latest_evaluation_id?: string | null
   discovery?: { project?: { name?: string; id?: string } }
 }
 
@@ -51,16 +62,29 @@ function importPercent(job?: ImportJob | null): number {
 export default function LangfuseImportDetail() {
   const { jobId } = useParams()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const { showToast, ToastContainer } = useToast()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(DEFAULT_PAGE_SIZE)
+  const [evalPage, setEvalPage] = useState(1)
+  const [evalPageSize, setEvalPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(DEFAULT_PAGE_SIZE)
   const [search, setSearch] = useState('')
   const [environment, setEnvironment] = useState('all')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [pendingTrace, setPendingTrace] = useState<LangfuseTraceListItem | null>(null)
-  const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null)
+  const [selectedTraceId, setSelectedTraceId] = useState<string | null>(searchParams.get('trace'))
   const [confirmDeleteImport, setConfirmDeleteImport] = useState(false)
+  const tabParam = searchParams.get('tab')
+  const detailTab: DetailTab = tabParam === 'evaluations' || tabParam === 'insights' ? tabParam : 'rows'
+  const [evalModalOpen, setEvalModalOpen] = useState(false)
+
+  const setDetailTab = (tab: DetailTab) => {
+    const next = new URLSearchParams(searchParams)
+    if (tab === 'rows') next.delete('tab')
+    else next.set('tab', tab)
+    setSearchParams(next, { replace: true })
+  }
 
   useEffect(() => {
     const handle = window.setTimeout(() => setDebouncedSearch(search.trim()), 300)
@@ -73,8 +97,11 @@ export default function LangfuseImportDetail() {
     enabled: Boolean(jobId),
     staleTime: 5_000,
     refetchInterval: (query) => {
-      const status = query.state.data?.status
-      return status && ACTIVE_STATUSES.has(status) ? 4000 : false
+      const data = query.state.data as ImportJob | undefined
+      if (data?.status && ACTIVE_STATUSES.has(data.status)) return 4000
+      if (data?.latest_evaluation?.status && EVAL_IN_FLIGHT.has(data.latest_evaluation.status)) return 4000
+      if (data?.status === 'completed' && data.eval_config?.enabled && !data.latest_evaluation_id) return 4000
+      return false
     },
   })
   const job = jobQuery.data as ImportJob | undefined
@@ -91,7 +118,7 @@ export default function LangfuseImportDetail() {
     enabled: Boolean(jobId),
     placeholderData: keepPreviousData,
     staleTime: 10_000,
-    refetchInterval: inFlight ? 30_000 : false,
+    refetchInterval: inFlight || EVAL_IN_FLIGHT.has(job?.latest_evaluation?.status || '') ? 8_000 : false,
   })
 
   useEffect(() => {
@@ -100,6 +127,19 @@ export default function LangfuseImportDetail() {
   }, [inFlight, jobId, queryClient])
 
   const traces = (tracesQuery.data?.items || []) as LangfuseTraceListItem[]
+  const evaluationsQuery = useQuery({
+    queryKey: ['langfuse-import-evaluations', jobId, evalPage, evalPageSize],
+    queryFn: () =>
+      apiClient.listTraceEvaluationRuns({
+        langfuse_import_job_id: jobId,
+        skip: (evalPage - 1) * evalPageSize,
+        limit: evalPageSize,
+      }),
+    enabled: Boolean(jobId),
+    refetchInterval: 5000,
+  })
+  const evalTotal = evaluationsQuery.data?.total || 0
+  const evalPageCount = Math.max(1, Math.ceil(evalTotal / evalPageSize))
   const total = tracesQuery.data?.total || 0
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
   const environments = useMemo(() => {
@@ -108,9 +148,22 @@ export default function LangfuseImportDetail() {
     return Array.from(values)
   }, [tracesQuery.data?.environments, environment])
 
+  const insightsQuery = useQuery({
+    queryKey: ['langfuse-import-insights', jobId],
+    queryFn: () => apiClient.getLangfuseImportInsights(jobId || ''),
+    enabled: Boolean(jobId) && detailTab === 'insights',
+  })
+
   useEffect(() => {
     if (page > pageCount) setPage(pageCount)
   }, [page, pageCount])
+  useEffect(() => {
+    if (evalPage > evalPageCount) setEvalPage(evalPageCount)
+  }, [evalPage, evalPageCount])
+  useEffect(() => {
+    const traceId = searchParams.get('trace')
+    if (traceId) setSelectedTraceId(traceId)
+  }, [searchParams])
   const importTitle = job?.name || job?.discovery?.project?.name || 'Langfuse import'
   const retrying =
     Boolean(job?.last_error) &&
@@ -143,6 +196,38 @@ export default function LangfuseImportDetail() {
     },
     onError: (error) => showToast(getApiErrorMessage(error, 'Failed to delete import.'), 'error'),
   })
+  const cancelEvalMutation = useMutation({
+    mutationFn: (runId: string) => apiClient.cancelTraceEvaluationRun(runId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['langfuse-import-evaluations', jobId] })
+      void queryClient.invalidateQueries({ queryKey: ['langfuse-import', jobId] })
+    },
+  })
+  const pauseMutation = useMutation({
+    mutationFn: () => apiClient.pauseLangfuseImport(jobId || ''),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['langfuse-import', jobId] }),
+    onError: (error) => showToast(getApiErrorMessage(error, 'Could not pause this import.'), 'error'),
+  })
+  const resumeMutation = useMutation({
+    mutationFn: () => apiClient.resumeLangfuseImport(jobId || ''),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['langfuse-import', jobId] }),
+    onError: (error) => showToast(getApiErrorMessage(error, 'Could not resume this import.'), 'error'),
+  })
+  const [manualRefreshing, setManualRefreshing] = useState(false)
+  const refresh = async () => {
+    if (manualRefreshing) return
+    setManualRefreshing(true)
+    try {
+      await Promise.all([
+        jobQuery.refetch(),
+        tracesQuery.refetch(),
+        evaluationsQuery.refetch(),
+        insightsQuery.refetch(),
+      ])
+    } finally {
+      setManualRefreshing(false)
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -159,10 +244,8 @@ export default function LangfuseImportDetail() {
           <Button
             variant="secondary"
             size="sm"
-            onClick={() => {
-              void jobQuery.refetch()
-              void tracesQuery.refetch()
-            }}
+            onClick={() => void refresh()}
+            isLoading={manualRefreshing}
             leftIcon={<RefreshCw className="h-4 w-4" />}
           >
             Refresh
@@ -171,11 +254,8 @@ export default function LangfuseImportDetail() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() =>
-                apiClient.pauseLangfuseImport(job.id).then(() => {
-                  void queryClient.invalidateQueries({ queryKey: ['langfuse-import', jobId] })
-                })
-              }
+              isLoading={pauseMutation.isPending}
+              onClick={() => pauseMutation.mutate()}
             >
               Pause
             </Button>
@@ -184,15 +264,27 @@ export default function LangfuseImportDetail() {
             <Button
               variant="primary"
               size="sm"
-              onClick={() =>
-                apiClient.resumeLangfuseImport(job.id).then(() => {
-                  void queryClient.invalidateQueries({ queryKey: ['langfuse-import', jobId] })
-                })
-              }
+              isLoading={resumeMutation.isPending}
+              onClick={() => resumeMutation.mutate()}
             >
               Resume
             </Button>
           )}
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={job?.status !== 'completed' || job?.include_io === false}
+            title={
+              job?.status !== 'completed'
+                ? 'Wait until the import finishes copying observations'
+                : job?.include_io === false
+                  ? 'Input and output bodies are required for evaluation'
+                  : undefined
+            }
+            onClick={() => setEvalModalOpen(true)}
+          >
+            Run Evaluation
+          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -238,40 +330,69 @@ export default function LangfuseImportDetail() {
                   windowsCompleted={job.windows_completed}
                   windowsTotal={job.windows_total}
                   currentWindowStatus={job.current_window_status}
+                  evaluation={job.latest_evaluation}
                 />
               </div>
             )}
 
-            <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50/80 p-3 shadow-sm">
-              <div className="mb-2.5 flex items-center justify-between border-b border-slate-200 pb-2">
-                <h3 className="text-sm font-semibold text-slate-900">Observation import</h3>
-                <span className="text-sm font-semibold text-slate-900">{importPercent(job)}%</span>
+            <div className={`mt-4 grid gap-3 ${job?.latest_evaluation ? 'lg:grid-cols-2' : 'grid-cols-1'}`}>
+              <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3 shadow-sm">
+                <div className="mb-2.5 flex items-center justify-between border-b border-slate-200 pb-2">
+                  <h3 className="text-sm font-semibold text-slate-900">Observation import</h3>
+                  <span className="text-sm font-semibold text-slate-900">{importPercent(job)}%</span>
+                </div>
+                <CallImportProgressBar
+                  total={job?.observations_total ?? 0}
+                  completed={job?.observations_written ?? 0}
+                  failed={job?.status === 'failed' ? 1 : 0}
+                />
+                {job?.current_window_status && job.status !== 'completed' ? (
+                  <p className="mt-2 text-xs text-gray-600">
+                    Current window {job.current_window_status}
+                    {job.status === 'paused' ? ' · paused' : ''}
+                  </p>
+                ) : null}
+                <div className="mt-2.5 grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="rounded-md border border-slate-100 bg-white p-2">
+                    <div className="text-gray-500">Total</div>
+                    <div className="font-semibold text-gray-900">{job?.observations_total ?? 0}</div>
+                  </div>
+                  <div className="rounded-md border border-green-100 bg-white p-2">
+                    <div className="text-green-700">Written</div>
+                    <div className="font-semibold text-green-800">{job?.observations_written ?? 0}</div>
+                  </div>
+                  <div className="rounded-md border border-slate-100 bg-white p-2">
+                    <div className="text-gray-500">Traces</div>
+                    <div className="font-semibold text-gray-900">{job?.traces_written ?? 0}</div>
+                  </div>
+                </div>
               </div>
-              <CallImportProgressBar
-                total={job?.observations_total ?? 0}
-                completed={job?.observations_written ?? 0}
-                failed={job?.status === 'failed' ? 1 : 0}
-              />
-              {job?.current_window_status && job.status !== 'completed' ? (
-                <p className="mt-2 text-xs text-gray-600">
-                  Current window {job.current_window_status}
-                  {job.status === 'paused' ? ' · paused' : ''}
-                </p>
-              ) : null}
-              <div className="mt-2.5 grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="rounded-md border border-slate-100 bg-white p-2">
-                  <div className="text-gray-500">Total</div>
-                  <div className="font-semibold text-gray-900">{job?.observations_total ?? 0}</div>
+              {job?.latest_evaluation && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 shadow-sm">
+                  <h3 className="mb-2.5 border-b border-emerald-200 pb-2 text-sm font-semibold text-emerald-950">
+                    Evaluation progress
+                  </h3>
+                  <CallImportProgressBar
+                    total={job.latest_evaluation.total_rows || 0}
+                    completed={(job.latest_evaluation.completed_rows || 0) + (job.latest_evaluation.skipped_rows || 0)}
+                    failed={job.latest_evaluation.failed_rows || 0}
+                  />
+                  <div className="mt-2.5 grid grid-cols-3 gap-2 text-center text-xs">
+                    <div className="rounded-md border border-emerald-100 bg-white p-2">
+                      <div className="text-gray-500">Total</div>
+                      <div className="font-semibold text-gray-900">{job.latest_evaluation.total_rows ?? 0}</div>
+                    </div>
+                    <div className="rounded-md border border-green-100 bg-white p-2">
+                      <div className="text-green-700">Completed</div>
+                      <div className="font-semibold text-green-800">{job.latest_evaluation.completed_rows ?? 0}</div>
+                    </div>
+                    <div className="rounded-md border border-red-100 bg-white p-2">
+                      <div className="text-red-700">Failed</div>
+                      <div className="font-semibold text-red-800">{job.latest_evaluation.failed_rows ?? 0}</div>
+                    </div>
+                  </div>
                 </div>
-                <div className="rounded-md border border-green-100 bg-white p-2">
-                  <div className="text-green-700">Written</div>
-                  <div className="font-semibold text-green-800">{job?.observations_written ?? 0}</div>
-                </div>
-                <div className="rounded-md border border-slate-100 bg-white p-2">
-                  <div className="text-gray-500">Traces</div>
-                  <div className="font-semibold text-gray-900">{job?.traces_written ?? 0}</div>
-                </div>
-              </div>
+              )}
             </div>
           </div>
 
@@ -293,138 +414,223 @@ export default function LangfuseImportDetail() {
             </div>
           )}
 
+          <div className="border-b border-gray-200">
+            <nav className="-mb-px flex gap-6" aria-label="Langfuse import sections">
+              <button
+                type="button"
+                onClick={() => setDetailTab('rows')}
+                className={`whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition ${detailTab === 'rows'
+                    ? 'border-primary-500 text-primary-600'
+                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+                  }`}
+              >
+                Rows
+                <span className="ml-2 inline-flex items-center justify-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
+                  {total}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDetailTab('evaluations')}
+                className={`whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition ${detailTab === 'evaluations'
+                    ? 'border-primary-500 text-primary-600'
+                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+                  }`}
+              >
+                Evaluations
+                <span className="ml-2 inline-flex items-center justify-center rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
+                  {evaluationsQuery.data?.total || 0}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDetailTab('insights')}
+                className={`whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition ${detailTab === 'insights'
+                    ? 'border-primary-500 text-primary-600'
+                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+                  }`}
+              >
+                <BarChart3 className="mr-1 -mt-0.5 inline h-3.5 w-3.5" />
+                Insights
+              </button>
+            </nav>
+          </div>
+
           <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow">
-            <div className="flex flex-col gap-3 border-b border-gray-200 px-6 py-3 lg:flex-row lg:items-center lg:justify-between">
-              <h2 className="text-lg font-semibold text-gray-900">Traces in this import</h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value)
-                    setPage(1)
-                  }}
-                  placeholder="Search name or ID…"
-                  className="rounded-md border border-gray-300 px-3 py-1.5 text-sm"
+            {detailTab === 'evaluations' ? (
+              <div>
+                <div className="border-b border-gray-200 px-6 py-4">
+                  <h2 className="text-lg font-semibold text-gray-900">Evaluations</h2>
+                  <p className="mt-0.5 text-xs text-gray-500">
+                    Click a run to view progress, selected metrics, and scores. Use Run Evaluation to start a new run.
+                  </p>
+                </div>
+                <TraceEvaluationRunsTable
+                  runs={evaluationsQuery.data?.items || []}
+                  detailPath={(run) => `/observability/calls/langfuse/imports/${jobId}/evaluations/${run.id}`}
+                  onCancel={(runId) => cancelEvalMutation.mutate(runId)}
+                  cancellingRunId={cancelEvalMutation.isPending ? cancelEvalMutation.variables : null}
                 />
-                <select
-                  value={environment}
-                  onChange={(e) => {
-                    setEnvironment(e.target.value)
-                    setPage(1)
+                <TableListPagination
+                  page={evalPage}
+                  pageCount={evalPageCount}
+                  total={evalTotal}
+                  pageSize={evalPageSize}
+                  pageSizeOptions={PAGE_SIZE_OPTIONS}
+                  onPageSizeChange={(next) => {
+                    setEvalPageSize(next as (typeof PAGE_SIZE_OPTIONS)[number])
+                    setEvalPage(1)
                   }}
-                  className="rounded-md border border-gray-300 px-3 py-1.5 text-sm"
-                >
-                  <option value="all">All environments</option>
-                  {environments.map((value) => (
-                    <option key={value} value={value}>
-                      {value}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value) as (typeof PAGE_SIZE_OPTIONS)[number])
-                    setPage(1)
-                  }}
-                  className="rounded-md border border-gray-300 px-3 py-1.5 text-sm"
-                  aria-label="Traces per page"
-                >
-                  {PAGE_SIZE_OPTIONS.map((size) => (
-                    <option key={size} value={size}>
-                      {size} / page
-                    </option>
-                  ))}
-                </select>
+                  onPrev={() => setEvalPage((current) => Math.max(1, current - 1))}
+                  onNext={() => setEvalPage((current) => Math.min(evalPageCount, current + 1))}
+                />
               </div>
-            </div>
-            {tracesQuery.isLoading ? (
-              <div className="p-10 text-center text-sm text-gray-500">Loading traces…</div>
-            ) : traces.length === 0 ? (
-              <div className="p-10 text-center text-sm text-gray-500">
-                {job?.status === 'running' || job?.status === 'pending'
-                  ? 'Traces will appear here as this import writes them.'
-                  : search || environment !== 'all'
-                    ? 'No traces match this filter.'
-                    : 'No traces were written for this import.'}
-              </div>
+            ) : detailTab === 'insights' ? (
+              <TraceSourceInsightsDashboard
+                loading={insightsQuery.isLoading}
+                data={insightsQuery.data}
+                description="Cross-run signals for this Langfuse import. Trend lines show each metric across every evaluation."
+              />
             ) : (
               <>
-                <div className="overflow-hidden">
-                  <table className="w-full table-fixed divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="w-[34%] px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                          Trace
-                        </th>
-                        <th className="w-[16%] px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                          Environment
-                        </th>
-                        <th className="w-[14%] px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                          Duration
-                        </th>
-                        <th className="w-[18%] px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                          Started
-                        </th>
-                        <th className="w-[10%] px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
-                          Observations
-                        </th>
-                        <th className="w-[8%] px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-200 bg-white">
-                      {traces.map((trace) => (
-                        <tr
-                          key={trace.id}
-                          className="cursor-pointer hover:bg-gray-50"
-                          onClick={() => setSelectedTraceId(trace.id)}
-                        >
-                          <td className="px-4 py-3">
-                            <div className="truncate text-sm font-semibold text-gray-900">
-                              {trace.name || 'Untitled trace'}
-                            </div>
-                          </td>
-                          <td className="truncate px-4 py-3 text-sm text-gray-700">
-                            {trace.environment || '—'}
-                          </td>
-                          <td className="truncate px-4 py-3 text-sm text-gray-700">
-                            {formatDuration(trace.duration_ms)}
-                          </td>
-                          <td className="truncate px-4 py-3 text-sm text-gray-500">
-                            {formatWhen(trace.started_at)}
-                          </td>
-                          <td className="truncate px-4 py-3 text-sm text-gray-700">
-                            {trace.span_count ?? 0}
-                          </td>
-                          <td
-                            className="px-4 py-3 text-right"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <button
-                              type="button"
-                              aria-label={`Delete ${trace.name || 'trace'}`}
-                              className="rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600"
-                              onClick={() => setPendingTrace(trace)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </td>
-                        </tr>
+                <div className="flex flex-col gap-3 border-b border-gray-200 px-6 py-3 lg:flex-row lg:items-center lg:justify-between">
+                  <h2 className="text-lg font-semibold text-gray-900">Imported rows</h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="search"
+                      value={search}
+                      onChange={(e) => {
+                        setSearch(e.target.value)
+                        setPage(1)
+                      }}
+                      placeholder="Search name or ID…"
+                      className="rounded-md border border-gray-300 px-3 py-1.5 text-sm"
+                    />
+                    <select
+                      value={environment}
+                      onChange={(e) => {
+                        setEnvironment(e.target.value)
+                        setPage(1)
+                      }}
+                      className="rounded-md border border-gray-300 px-3 py-1.5 text-sm"
+                    >
+                      <option value="all">All environments</option>
+                      {environments.map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
                       ))}
-                    </tbody>
-                  </table>
+                    </select>
+                  </div>
                 </div>
-                <TableListPagination
-                  page={page}
-                  pageCount={pageCount}
-                  total={total}
-                  pageSize={pageSize}
-                  onPrev={() => setPage((current) => Math.max(1, current - 1))}
-                  onNext={() => setPage((current) => Math.min(pageCount, current + 1))}
-                />
+                {tracesQuery.isLoading ? (
+                  <div className="p-10 text-center text-sm text-gray-500">Loading rows…</div>
+                ) : traces.length === 0 ? (
+                  <div className="p-10 text-center text-sm text-gray-500">
+                    {job?.status === 'running' || job?.status === 'pending'
+                      ? 'Rows will appear here as this import writes them.'
+                      : search || environment !== 'all'
+                        ? 'No rows match this filter.'
+                        : 'No traces were written for this import.'}
+                  </div>
+                ) : (
+                  <>
+                    <div className="overflow-x-auto">
+                      <table className="min-w-max w-full divide-y divide-gray-200">
+                        <thead className="bg-gray-50">
+                          <tr>
+                            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                              Trace
+                            </th>
+                            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                              Environment
+                            </th>
+                            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                              Duration
+                            </th>
+                            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                              Started
+                            </th>
+                            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                              Observations
+                            </th>
+                            <th className="px-4 py-3 text-left text-xs font-medium uppercase tracking-wider text-gray-500">
+                              Status
+                            </th>
+                            <th className="px-4 py-3 text-right text-xs font-medium uppercase tracking-wider text-gray-500">
+                              Actions
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-200 bg-white">
+                          {traces.map((trace) => (
+                            <tr
+                              key={trace.id}
+                              className="cursor-pointer hover:bg-gray-50"
+                              onClick={() => {
+                                setSelectedTraceId(trace.id)
+                                const next = new URLSearchParams(searchParams)
+                                next.set('trace', trace.id)
+                                setSearchParams(next, { replace: true })
+                              }}
+                            >
+                              <td className="px-4 py-3">
+                                <div className="truncate text-sm font-semibold text-gray-900">
+                                  {trace.name || 'Untitled trace'}
+                                </div>
+                              </td>
+                              <td className="truncate px-4 py-3 text-sm text-gray-700">
+                                {trace.environment || '—'}
+                              </td>
+                              <td className="truncate px-4 py-3 text-sm text-gray-700">
+                                {formatDuration(trace.duration_ms)}
+                              </td>
+                              <td className="truncate px-4 py-3 text-sm text-gray-500">
+                                {formatWhen(trace.started_at)}
+                              </td>
+                              <td className="truncate px-4 py-3 text-sm text-gray-700">
+                                {trace.span_count ?? 0}
+                              </td>
+                              <td className="px-4 py-3">
+                                {trace.status ? (
+                                  <StatusBadge status={trace.status} size="sm" />
+                                ) : (
+                                  <span className="text-sm text-gray-400">—</span>
+                                )}
+                              </td>
+                              <td
+                                className="px-4 py-3 text-right"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label={`Delete ${trace.name || 'trace'}`}
+                                  className="rounded-lg p-1.5 text-gray-400 hover:bg-rose-50 hover:text-rose-600"
+                                  onClick={() => setPendingTrace(trace)}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <TableListPagination
+                      page={page}
+                      pageCount={pageCount}
+                      total={total}
+                      pageSize={pageSize}
+                      pageSizeOptions={PAGE_SIZE_OPTIONS}
+                      onPageSizeChange={(next) => {
+                        setPageSize(next as (typeof PAGE_SIZE_OPTIONS)[number])
+                        setPage(1)
+                      }}
+                      onPrev={() => setPage((current) => Math.max(1, current - 1))}
+                      onNext={() => setPage((current) => Math.min(pageCount, current + 1))}
+                    />
+                  </>
+                )}
               </>
             )}
           </div>
@@ -434,7 +640,13 @@ export default function LangfuseImportDetail() {
       <LangfuseTraceDrawer
         open={Boolean(selectedTraceId)}
         traceId={selectedTraceId}
-        onClose={() => setSelectedTraceId(null)}
+        onClose={() => {
+          setSelectedTraceId(null)
+          const next = new URLSearchParams(searchParams)
+          next.delete('trace')
+          setSearchParams(next, { replace: true })
+        }}
+        showEvaluation={false}
       />
 
       <ConfirmModal
@@ -462,6 +674,18 @@ export default function LangfuseImportDetail() {
           if (!deleteImportMutation.isPending) setConfirmDeleteImport(false)
         }}
         onConfirm={() => deleteImportMutation.mutate()}
+      />
+      <RunTraceEvaluationModal
+        open={evalModalOpen}
+        onClose={() => setEvalModalOpen(false)}
+        mode="langfuse_import"
+        langfuseImportJobId={jobId}
+        includeIo={job?.include_io !== false}
+        onStarted={() => {
+          void queryClient.invalidateQueries({ queryKey: ['langfuse-import', jobId] })
+          void queryClient.invalidateQueries({ queryKey: ['langfuse-import-evaluations', jobId] })
+          setDetailTab('evaluations')
+        }}
       />
     </div>
   )

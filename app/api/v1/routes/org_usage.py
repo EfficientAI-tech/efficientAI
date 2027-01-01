@@ -81,6 +81,9 @@ SECTION_LABELS = {
     "telephony": "Telephony",
     "test_agent": "Test Agent",
     "red_team": "Red Teaming",
+    "trace_evaluations": "Traces evaluation",
+    "langfuse_trace_evaluations": "Traces evaluation / Langfuse traces",
+    "live_trace_evaluations": "Traces evaluation / Live traces",
     "other": "Other",
 }
 

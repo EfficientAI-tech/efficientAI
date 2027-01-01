@@ -85,6 +85,9 @@ PLATFORM_WORKER_QUEUE = "platform"
 NOTIFICATIONS_WORKER_QUEUE = os.environ.get("NOTIFICATIONS_WORKER_QUEUE", "platform")
 TRACES_WORKER_QUEUE = "traces"
 LANGFUSE_IMPORT_QUEUE = "langfuse-import"
+TRACE_EVAL_CONTROL_QUEUE = "trace-eval-control"
+TRACE_EVAL_QUEUE = "trace-evaluations"
+TRACE_EVAL_WORKER_QUEUES = f"{TRACE_EVAL_CONTROL_QUEUE},{TRACE_EVAL_QUEUE}"
 HARBOR_WORKER_QUEUE = "harbor-sim"
 # Same queue as the default worker (`eai start-all` does not restart workers on
 # API reload). Phone dials from a red team run are placed in-process so they do
@@ -141,6 +144,18 @@ def _platform_beat_schedule() -> dict:
         "sweep-orphan-s3-batches": {
             "task": "sweep_orphan_s3_batches",
             "schedule": 900.0,
+        },
+        "flush-trace-eval-progress-counters": {
+            "task": "flush_trace_eval_progress_counters",
+            "schedule": _eval_progress_flush_beat_seconds(),
+        },
+        "sweep-stale-trace-evaluations": {
+            "task": "sweep_stale_trace_evaluations",
+            "schedule": 120.0,
+        },
+        "poll-trace-eval-batch-jobs": {
+            "task": "poll_trace_eval_batch_jobs",
+            "schedule": 60.0,
         },
     }
     if not getattr(settings, "CLICKHOUSE_URL", None):
@@ -249,6 +264,17 @@ celery_app.conf.task_routes = {
     "process_s3_otlp_batch": {"queue": TRACES_WORKER_QUEUE},
     "sweep_orphan_s3_batches": {"queue": TRACES_WORKER_QUEUE},
     "run_langfuse_import": {"queue": LANGFUSE_IMPORT_QUEUE},
+    "materialize_trace_evaluation_run": {"queue": TRACE_EVAL_CONTROL_QUEUE},
+    "finalize_trace_evaluation_run": {"queue": TRACE_EVAL_CONTROL_QUEUE},
+    "retry_trace_evaluation_run": {"queue": TRACE_EVAL_CONTROL_QUEUE},
+    "cancel_trace_evaluation_run": {"queue": TRACE_EVAL_CONTROL_QUEUE},
+    "enqueue_live_trace_auto_eval": {"queue": TRACE_EVAL_CONTROL_QUEUE},
+    "submit_trace_eval_batch": {"queue": TRACE_EVAL_CONTROL_QUEUE},
+    "poll_trace_eval_batch_jobs": {"queue": TRACE_EVAL_CONTROL_QUEUE},
+    "flush_trace_eval_progress_counters": {"queue": TRACE_EVAL_CONTROL_QUEUE},
+    "sweep_stale_trace_evaluations": {"queue": TRACE_EVAL_CONTROL_QUEUE},
+    "dispatch_fair_trace_eval_rows": {"queue": TRACE_EVAL_QUEUE},
+    "evaluate_trace_row": {"queue": TRACE_EVAL_QUEUE},
 }
 
 
