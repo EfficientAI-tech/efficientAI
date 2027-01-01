@@ -4036,6 +4036,8 @@ class LangfuseImportJob(Base):
     )
     name = Column(String(255), nullable=True)
     dataset = Column(String(255), nullable=True)
+    provider = Column(String(64), nullable=False, default="langfuse", server_default="langfuse")
+    tags = Column(JSONB, nullable=False, default=list, server_default="[]")
     created_by_user_id = Column(
         UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),

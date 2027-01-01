@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -12,6 +12,22 @@ from app.models.database import Integration, LangfuseImportJob, LangfuseImportWi
 from app.services.langfuse.credentials import build_client
 from app.services.langfuse.discovery import discover_project
 from app.services.langfuse.windows import slice_windows
+
+
+def _normalize_tags(raw: Optional[Any]) -> List[str]:
+    if raw is None:
+        return []
+    items = raw.split(",") if isinstance(raw, str) else list(raw)
+    tags: List[str] = []
+    seen = set()
+    for item in items:
+        tag = str(item or "").strip()
+        key = tag.lower()
+        if not tag or key in seen:
+            continue
+        seen.add(key)
+        tags.append(tag[:64])
+    return tags[:20]
 
 
 def _parse_dt(value: Optional[str]) -> Optional[datetime]:
@@ -52,6 +68,8 @@ def create_import_job(
     plan: str = "pro",
     name: Optional[str] = None,
     dataset: Optional[str] = None,
+    provider: Optional[str] = None,
+    tags: Optional[list] = None,
     created_by_user_id: Optional[UUID] = None,
     eval_config: Optional[Dict[str, Any]] = None,
 ) -> LangfuseImportJob:
@@ -82,7 +100,9 @@ def create_import_job(
         workspace_id=workspace_id,
         integration_id=integration.id,
         name=(name or "").strip() or None,
-        dataset=(dataset or "").strip() or None,
+        dataset=(dataset or "").strip() or "Langfuse",
+        provider=(provider or "").strip().lower() or "langfuse",
+        tags=_normalize_tags(tags),
         created_by_user_id=created_by_user_id,
         mode=mode if mode in {"api", "blob"} else "api",
         status="pending",

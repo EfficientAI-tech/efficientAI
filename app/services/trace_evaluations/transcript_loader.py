@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -15,6 +16,9 @@ from app.services.langfuse.store import _get_imported_observations, _get_importe
 MAX_TRANSCRIPT_CHARS = 120_000
 TOOL_TURN_CHARS = 800
 OMIT_MARKER = "[... middle turns omitted for context limit ...]"
+_SPEAKER_LINE = re.compile(r"^(user|assistant|agent)\s*:\s*(.*)$", re.IGNORECASE)
+_USER_ROLES = {"user", "human", "customer"}
+_TOOL_ROLES = {"tool", "function"}
 
 
 @dataclass
@@ -34,33 +38,160 @@ def _clip(text: str, limit: int) -> str:
 
 def _role_label(role: str, tool_name: Optional[str] = None) -> str:
     normalized = (role or "").strip().lower()
-    if normalized in {"user", "human", "customer"}:
+    if normalized in _USER_ROLES:
         return "User"
-    if normalized in {"tool", "function"}:
+    if normalized in _TOOL_ROLES:
         return f"Tool ({tool_name})" if tool_name else "Tool"
     return "Agent"
+
+
+def _turn_extra(turn: Dict[str, Any]) -> Dict[str, Any]:
+    extra = turn.get("extra")
+    return extra if isinstance(extra, dict) else {}
+
+
+def _normalized_role(role: str) -> str:
+    normalized = (role or "").strip().lower()
+    if normalized in _TOOL_ROLES:
+        return "tool"
+    if normalized in _USER_ROLES:
+        return "user"
+    return "agent"
+
+
+def _user_lines(turn: Dict[str, Any]) -> List[str]:
+    extra = _turn_extra(turn)
+    lines: List[str] = []
+    primary = str(turn.get("user_text") or extra.get("user_text") or "").strip()
+    if primary:
+        lines.append(primary)
+    for utterance in extra.get("user_utterances") or []:
+        text = str(utterance or "").strip()
+        if text and text not in lines:
+            lines.append(text)
+    return lines
+
+
+def _assistant_text(turn: Dict[str, Any]) -> str:
+    extra = _turn_extra(turn)
+    return str(turn.get("assistant_text") or extra.get("assistant_text") or "").strip()
+
+
+def _split_prefixed_transcript(transcript: str) -> List[Tuple[str, str]]:
+    pieces: List[Tuple[str, str]] = []
+    current_role: Optional[str] = None
+    current_parts: List[str] = []
+
+    def flush() -> None:
+        nonlocal current_role, current_parts
+        text = " ".join(part for part in current_parts if part).strip()
+        if current_role and text:
+            pieces.append((current_role, text))
+        current_role = None
+        current_parts = []
+
+    for raw in transcript.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        match = _SPEAKER_LINE.match(line)
+        if match:
+            flush()
+            label = match.group(1).lower()
+            current_role = "user" if label == "user" else "agent"
+            current_parts = [match.group(2).strip()]
+            continue
+        if current_role:
+            current_parts.append(line)
+        else:
+            return []
+    flush()
+    return pieces
+
+
+def expand_turn(turn: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Turn one stored trace turn into speaker lines the scorer and drawer share."""
+    if not isinstance(turn, dict):
+        return []
+    role = str(turn.get("role") or "").strip().lower()
+    text = str(turn.get("text") or turn.get("content") or "").strip()
+    offset_ms = turn.get("offset_ms")
+    span_id = turn.get("span_id")
+    tool_name = turn.get("tool_name")
+    if text:
+        return [
+            {
+                "role": _normalized_role(role),
+                "text": text,
+                "offset_ms": offset_ms,
+                "span_id": span_id,
+                "tool_name": tool_name,
+            }
+        ]
+
+    pieces: List[Dict[str, Any]] = []
+    for user_text in _user_lines(turn):
+        pieces.append(
+            {
+                "role": "user",
+                "text": user_text,
+                "offset_ms": offset_ms,
+                "span_id": span_id,
+                "tool_name": None,
+            }
+        )
+    assistant_text = _assistant_text(turn)
+    if assistant_text:
+        pieces.append(
+            {
+                "role": "agent",
+                "text": assistant_text,
+                "offset_ms": offset_ms,
+                "span_id": span_id,
+                "tool_name": None,
+            }
+        )
+    if pieces:
+        return pieces
+
+    transcript = str(turn.get("transcript") or "").strip()
+    if not transcript:
+        return []
+    split = _split_prefixed_transcript(transcript)
+    if split:
+        return [
+            {
+                "role": speaker,
+                "text": spoken,
+                "offset_ms": offset_ms,
+                "span_id": span_id,
+                "tool_name": None,
+            }
+            for speaker, spoken in split
+        ]
+    return [
+        {
+            "role": _normalized_role(role),
+            "text": transcript,
+            "offset_ms": offset_ms,
+            "span_id": span_id,
+            "tool_name": tool_name,
+        }
+    ]
 
 
 def format_turns(turns: List[Dict[str, Any]]) -> str:
     lines: List[str] = []
     for turn in turns:
-        role = str(turn.get("role") or "")
-        tool_name = turn.get("tool_name")
-        text = str(turn.get("text") or turn.get("content") or "").strip()
-        if not text:
-            user_text = str(turn.get("user_text") or "").strip()
-            assistant_text = str(turn.get("assistant_text") or "").strip()
-            transcript = str(turn.get("transcript") or "").strip()
-            if user_text:
-                lines.append(f"[User]: {user_text}")
-            if assistant_text:
-                lines.append(f"[Agent]: {assistant_text}")
-            if transcript and not user_text and not assistant_text:
-                lines.append(transcript)
-            continue
-        if role.lower() in {"tool", "function"}:
-            text = _clip(text, TOOL_TURN_CHARS)
-        lines.append(f"[{_role_label(role, tool_name)}]: {text}")
+        for piece in expand_turn(turn):
+            role = str(piece.get("role") or "")
+            tool_name = piece.get("tool_name")
+            text = str(piece.get("text") or "").strip()
+            if not text:
+                continue
+            if role in _TOOL_ROLES:
+                text = _clip(text, TOOL_TURN_CHARS)
+            lines.append(f"[{_role_label(role, tool_name)}]: {text}")
     return "\n".join(lines).strip()
 
 
@@ -212,29 +343,7 @@ def load_webhook_transcript(db: Session, *, recording_id: UUID) -> TranscriptRes
 def _normalize_turns(turns: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     normalized: List[Dict[str, Any]] = []
     for turn in turns:
-        if not isinstance(turn, dict):
-            continue
-        role = str(turn.get("role") or "").strip().lower() or "agent"
-        text = str(turn.get("text") or turn.get("content") or "").strip()
-        if not text:
-            user_text = str(turn.get("user_text") or "").strip()
-            assistant_text = str(turn.get("assistant_text") or "").strip()
-            transcript = str(turn.get("transcript") or "").strip()
-            if user_text:
-                normalized.append({"role": "user", "text": user_text, "offset_ms": turn.get("offset_ms")})
-            if assistant_text:
-                normalized.append({"role": "agent", "text": assistant_text, "offset_ms": turn.get("offset_ms")})
-            if transcript and not user_text and not assistant_text:
-                normalized.append({"role": role, "text": transcript, "offset_ms": turn.get("offset_ms")})
-            continue
-        payload = {
-            "role": "tool" if role in {"tool", "function"} else ("user" if role in {"user", "human", "customer"} else "agent"),
-            "text": text,
-            "offset_ms": turn.get("offset_ms"),
-            "span_id": turn.get("span_id"),
-            "tool_name": turn.get("tool_name"),
-        }
-        normalized.append(payload)
+        normalized.extend(expand_turn(turn))
     return normalized
 
 

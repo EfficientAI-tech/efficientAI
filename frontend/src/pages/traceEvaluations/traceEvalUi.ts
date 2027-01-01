@@ -15,6 +15,8 @@ export type TraceEvalConfig = {
   inference_mode?: 'sync' | 'batch'
   classification_provider?: string | null
   classification_model?: string | null
+  classification_credential_id?: string | null
+  classification_required?: boolean
 }
 
 export type TraceMetricScore = {
@@ -47,6 +49,37 @@ export function isEvalJudgeComplete(config: TraceEvalConfig): boolean {
   const provider = (config.llm_provider || '').trim()
   const model = (config.llm_model || '').trim()
   return Boolean(provider && (model || config.llm_credential_id))
+}
+
+export function isClassificationSelectionComplete(config: TraceEvalConfig): boolean {
+  const provider = (
+    config.classification_provider ||
+    (config.llm_config?.classification_provider as string) ||
+    ''
+  ).trim()
+  const model = (
+    config.classification_model ||
+    (config.llm_config?.classification_model as string) ||
+    ''
+  ).trim()
+  const credential =
+    config.classification_credential_id ||
+    (config.llm_config?.classification_credential_id as string) ||
+    ''
+  return Boolean(provider && (model || credential))
+}
+
+export function isTraceEvalReady(
+  config: TraceEvalConfig,
+  options?: { requireClassification?: boolean; batchBlockReason?: string | null },
+): boolean {
+  if (!(config.selected_metric_ids || []).length) return false
+  if (!isEvalJudgeComplete(config)) return false
+  if ((options?.requireClassification || config.classification_required) && !isClassificationSelectionComplete(config)) {
+    return false
+  }
+  if ((config.inference_mode || 'sync') === 'batch' && options?.batchBlockReason) return false
+  return true
 }
 
 export function isUnsupportedTraceMetric(metric: MetricRow): boolean {
@@ -107,4 +140,18 @@ export function formatWhen(iso?: string | null): string {
   if (!iso) return '—'
   const date = new Date(iso)
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString()
+}
+
+export function formatWindowRange(start?: string | null, end?: string | null): string {
+  if (!start || !end) return ''
+  const startDate = new Date(start)
+  const endDate = new Date(end)
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) return ''
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }
+  return `${startDate.toLocaleDateString(undefined, opts)} → ${endDate.toLocaleDateString(undefined, opts)}`
+}
+
+export function suggestedCallsEvaluationName(start?: string | null, end?: string | null): string {
+  const window = formatWindowRange(start, end)
+  return window ? `Calls · ${window}` : 'Calls evaluation'
 }

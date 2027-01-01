@@ -55,6 +55,8 @@ class ImportCreateRequest(BaseModel):
     plan: str = "pro"
     name: Optional[str] = None
     dataset: Optional[str] = None
+    provider: Optional[str] = None
+    tags: Optional[List[str]] = None
     eval_config: Optional[Dict[str, Any]] = None
 
 
@@ -64,6 +66,8 @@ class ImportJobResponse(BaseModel):
     workspace_id: UUID
     name: Optional[str] = None
     dataset: Optional[str] = None
+    provider: str = "langfuse"
+    tags: List[str] = Field(default_factory=list)
     mode: str
     status: str
     include_io: bool
@@ -164,6 +168,8 @@ def _job_response(
         workspace_id=job.workspace_id,
         name=job.name,
         dataset=job.dataset,
+        provider=str(getattr(job, "provider", None) or "langfuse"),
+        tags=list(job.tags or []) if isinstance(getattr(job, "tags", None), list) else [],
         mode=job.mode,
         status=job.status,
         include_io=bool(job.include_io),
@@ -273,6 +279,9 @@ def start_langfuse_import(
 ):
     _ = api_key
     integration = _get_langfuse_integration(db, organization_id, body.integration_id)
+    provider = (body.provider or "langfuse").strip().lower() or "langfuse"
+    if provider != "langfuse":
+        raise HTTPException(status_code=400, detail="Only Langfuse imports are supported")
     eval_config = body.eval_config if isinstance(body.eval_config, dict) else None
     include_io = True
     if eval_config and eval_config.get("enabled"):
@@ -302,6 +311,8 @@ def start_langfuse_import(
             plan=body.plan,
             name=body.name,
             dataset=body.dataset,
+            provider=body.provider,
+            tags=body.tags,
             created_by_user_id=principal.user_id,
             eval_config=eval_config,
         )
@@ -336,6 +347,8 @@ def list_langfuse_imports(
                 cast(LangfuseImportJob.id, String).ilike(needle),
                 LangfuseImportJob.name.ilike(needle),
                 LangfuseImportJob.dataset.ilike(needle),
+                LangfuseImportJob.provider.ilike(needle),
+                cast(LangfuseImportJob.tags, String).ilike(needle),
                 LangfuseImportJob.status.ilike(needle),
                 LangfuseImportJob.mode.ilike(needle),
                 cast(LangfuseImportJob.discovery, String).ilike(needle),

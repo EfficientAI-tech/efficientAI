@@ -210,10 +210,9 @@ services:
       sh -c "celery -A app.workers.celery_app worker -Q platform --pool threads --concurrency 2 --loglevel=info &
       exec celery -A app.workers.celery_app beat --loglevel=info"
 
-  # Dedicated worker for call-import + evaluation queues. Celery drains
-  # ``imports`` (recording fetch) before ``diarization`` (manual diarise),
-  # then ``eval-control`` (cancel/retry/materialize), then ``evaluations``
-  # (fair dispatch + LLM scoring).
+  # Dedicated worker for call-import, call-eval, and trace-eval queues.
+  # Control queues stay ahead of bulk work so cancel/retry/materialize remain
+  # reachable. Trace-eval inflight limits keep scoring from taking every thread.
   # The default ``worker`` service handles ``celery`` (evaluator cron runs)
   # and ``audio-metrics`` (Praat/UTMOS audio metric tasks).
   # Evaluator cron dispatch runs on ``worker-usage`` (Beat schedule).
@@ -241,6 +240,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      clickhouse:
+        condition: service_healthy
     volumes:
       - ./uploads:/app/uploads
       - ./.data:/app/.data
@@ -248,8 +249,8 @@ services:
       # Optional: mount GCP service account for GCS auth
       # - ./secrets/gcp-sa.json:/app/secrets/gcp-sa.json:ro
     # Thread pool. Each shard basket follows this --concurrency plus 4 spare
-    # (12 → steady 8 + overflow 8) unless config sets both sharding pool numbers.
-    command: eai worker --config /app/config.yml --loglevel info --queues platform-imports,import-control,imports,diarization,eval-control,evaluations --pool threads --concurrency 12
+    # unless config sets both sharding pool numbers.
+    command: eai worker --config /app/config.yml --loglevel info --queues import-control,eval-control,trace-eval-control,platform-imports,imports,diarization,evaluations,trace-evaluations --pool threads --concurrency 16
 
   # Low-priority usage pricing: Redis flush + cost recompute/backfill.
   worker-usage:
@@ -307,35 +308,6 @@ services:
       - ./.data:/app/.data
       - ./config.docker.yml:/app/config.yml:ro
     command: eai worker --config /app/config.yml --loglevel info --queues traces,langfuse-import --pool threads --concurrency 8
-
-  worker-trace-evals:
-    image: ghcr.io/efficientai-tech/efficientai-worker:${EFFICIENTAI_VERSION:-latest}
-    build:
-      context: .
-      dockerfile: docker/Dockerfile.worker
-      args:
-        INSTALL_EXTRAS: ""
-    container_name: efficientai_worker_trace_evals
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-efficientai}:${POSTGRES_PASSWORD:-password}@db:5432/${POSTGRES_DB:-efficientai}
-      REDIS_URL: redis://redis:6379/0
-      CELERY_BROKER_URL: redis://redis:6379/0
-      CELERY_RESULT_BACKEND: redis://redis:6379/0
-      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      clickhouse:
-        condition: service_healthy
-    volumes:
-      - ./uploads:/app/uploads
-      - ./.data:/app/.data
-      - ./config.docker.yml:/app/config.yml:ro
-    command: eai worker --config /app/config.yml --loglevel info --queues trace-eval-control,trace-evaluations --pool threads --concurrency 8
 
   # Harbor simulation runs (test agent ↔ production agent). Harbor needs Python 3.12,
   # so this worker builds its own image. Each task runs one Harbor job subprocess that

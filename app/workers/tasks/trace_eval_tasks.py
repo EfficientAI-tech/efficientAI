@@ -18,6 +18,7 @@ from app.services.trace_evaluations.progress import (
     increment_progress,
     maybe_finalize_status,
     recount_progress,
+    repair_overwritten_terminal_rows,
     seed_progress,
 )
 from app.services.trace_evaluations.scoring import score_transcript
@@ -368,6 +369,7 @@ def finalize_trace_evaluation_run_task(run_id: str) -> dict:
             return {"status": "missing"}
         if run.status in {"cancelled"}:
             return {"status": run.status}
+        repair_overwritten_terminal_rows(db, run)
         flush_progress(db, run)
         recount_progress(db, run)
         next_status = maybe_finalize_status(run)
@@ -499,6 +501,24 @@ def flush_trace_eval_progress_counters_task() -> dict:
 def sweep_stale_trace_evaluations_task() -> dict:
     db = SessionLocal()
     try:
+        repaired_runs = (
+            db.query(TraceEvaluationRun)
+            .filter(TraceEvaluationRun.status.in_(("pending", "materializing", "running")))
+            .all()
+        )
+        repaired = 0
+        for run in repaired_runs:
+            changed = repair_overwritten_terminal_rows(db, run)
+            if not changed:
+                continue
+            repaired += changed
+            recount_progress(db, run)
+            next_status = maybe_finalize_status(run)
+            if next_status in {"completed", "partial", "failed"}:
+                run.status = next_status
+                run.finished_at = run.finished_at or _utcnow()
+        if repaired:
+            db.commit()
         cutoff = _utcnow() - timedelta(minutes=30)
         requeued = 0
         last_id = None
@@ -509,6 +529,7 @@ def sweep_stale_trace_evaluations_task() -> dict:
                     TraceEvaluationRow.status == "running",
                     TraceEvaluationRow.started_at.isnot(None),
                     TraceEvaluationRow.started_at < cutoff,
+                    TraceEvaluationRow.finished_at.is_(None),
                 )
                 .order_by(TraceEvaluationRow.id.asc())
             )
@@ -549,6 +570,6 @@ def sweep_stale_trace_evaluations_task() -> dict:
         from app.services.trace_evaluations.run_create import recover_missed_langfuse_evaluations
 
         recovered = recover_missed_langfuse_evaluations(db)
-        return {"requeued": requeued, "recovered_langfuse_evals": recovered}
+        return {"requeued": requeued, "repaired": repaired, "recovered_langfuse_evals": recovered}
     finally:
         db.close()

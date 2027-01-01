@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import { XCircle } from 'lucide-react'
 import Button from '../../components/Button'
 import StatusBadge from '../../components/shared/StatusBadge'
-import { formatWhen } from './traceEvalUi'
+import { formatWhen, formatWindowRange } from './traceEvalUi'
 
 export default function TraceEvaluationRunsTable({
   runs,
@@ -41,6 +41,7 @@ export default function TraceEvaluationRunsTable({
         <tbody className="divide-y divide-gray-200 bg-white">
           {runs.map((run) => {
             const headerLabel = run.name?.trim() ? run.name : `Evaluation ${String(run.id).slice(0, 8)}`
+            const windowLabel = formatWindowRange(run.window_start, run.window_end)
             const inFlight = ['pending', 'materializing', 'running'].includes(run.status)
             return (
               <tr
@@ -61,6 +62,9 @@ export default function TraceEvaluationRunsTable({
                     {headerLabel}
                   </div>
                   <div className="mt-0.5 font-mono text-xs text-gray-400">{String(run.id).slice(0, 8)}</div>
+                  {windowLabel ? (
+                    <div className="mt-0.5 text-xs text-gray-500">{windowLabel}</div>
+                  ) : null}
                   {run.created_at ? (
                     <div className="mt-0.5 text-[11px] text-gray-400">{formatWhen(run.created_at)}</div>
                   ) : null}
@@ -72,7 +76,10 @@ export default function TraceEvaluationRunsTable({
                   {(run.selected_metric_ids || []).length}
                 </td>
                 <td className="whitespace-nowrap px-4 py-4 align-top text-sm text-gray-600">
-                  {run.completed_rows ?? 0}/{run.total_rows ?? 0} rows
+                  {(run.completed_rows ?? 0) + (run.skipped_rows ?? 0)}/{run.total_rows ?? 0} rows
+                  {(run.skipped_rows ?? 0) > 0 ? (
+                    <div className="text-[11px] text-gray-400">{run.skipped_rows} skipped</div>
+                  ) : null}
                 </td>
                 <td className="whitespace-nowrap px-4 py-4 align-top">
                   <StatusBadge status={run.status} size="sm" />

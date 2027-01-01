@@ -167,7 +167,7 @@ export default function LangfuseTraceDetailPanel({
             className="inline-flex items-center gap-1 text-sm text-primary-600 hover:text-primary-700"
           >
             <ArrowLeft className="h-4 w-4" />
-            {trace?.import_job_id ? 'Back to import' : 'Back to Langfuse imports'}
+            {trace?.import_job_id ? 'Back to import' : 'Back to 3P imports'}
           </Link>
         ) : (
           <div className="min-w-0">

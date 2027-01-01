@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from app.services.trace_evaluations.transcript_loader import (
+    _normalize_turns,
     clip_transcript,
     format_turns,
 )
@@ -71,6 +72,84 @@ def test_empty_dialogue_is_detectable():
     text = format_turns([{"role": "tool", "tool_name": "cron", "text": "ok"}])
     assert "[User]:" not in text
     assert "[Agent]:" not in text
+
+
+def test_langfuse_import_defaults_dataset_and_tags(monkeypatch):
+    from app.services.langfuse import jobs as langfuse_jobs
+
+    class FakeDB:
+        def add(self, obj):
+            if getattr(obj, "id", None) is None:
+                obj.id = uuid4()
+
+        def flush(self):
+            return None
+
+        def commit(self):
+            return None
+
+        def refresh(self, obj):
+            return None
+
+    monkeypatch.setattr(
+        langfuse_jobs,
+        "discover_integration",
+        lambda *args, **kwargs: {
+            "range_start": "2026-01-01T00:00:00+00:00",
+            "range_end": "2026-01-02T00:00:00+00:00",
+            "observation_count": 0,
+            "daily_counts": [],
+        },
+    )
+    job = langfuse_jobs.create_import_job(
+        FakeDB(),
+        organization_id=uuid4(),
+        workspace_id=uuid4(),
+        integration=SimpleNamespace(id=uuid4()),
+        dataset="  ",
+        tags=[" QA ", "qa", "prod"],
+    )
+    assert job.dataset == "Langfuse"
+    assert job.provider == "langfuse"
+    assert job.tags == ["QA", "prod"]
+    typed = langfuse_jobs.create_import_job(
+        FakeDB(),
+        organization_id=uuid4(),
+        workspace_id=uuid4(),
+        integration=SimpleNamespace(id=uuid4()),
+        dataset="Support calls",
+    )
+    assert typed.dataset == "Support calls"
+
+
+def test_stored_otlp_turns_expand_user_and_agent_speech():
+    turns = [
+        {
+            "turn_number": 1,
+            "extra": {
+                "assistant_text": "Hi there, welcome to Acme Corp!",
+            },
+            "transcript": "Assistant: Hi there, welcome to Acme Corp!",
+        },
+        {
+            "turn_number": 2,
+            "extra": {
+                "user_text": "I would like to explore TornadoKit.",
+                "assistant_text": "Great choice, the Tornado Kit is a classic!",
+            },
+            "transcript": (
+                "User: I would like to explore TornadoKit.\n"
+                "Assistant: Great choice, the Tornado Kit is a classic!"
+            ),
+        },
+    ]
+    text = format_turns(turns)
+    assert "[Agent]: Hi there, welcome to Acme Corp!" in text
+    assert "[User]: I would like to explore TornadoKit." in text
+    assert "[Agent]: Great choice, the Tornado Kit is a classic!" in text
+    normalized = _normalize_turns(turns)
+    assert [item["role"] for item in normalized] == ["agent", "user", "agent"]
+    assert normalized[1]["text"] == "I would like to explore TornadoKit."
 
 
 def test_rejects_audio_and_wer_metrics():
@@ -198,3 +277,64 @@ def test_retry_and_cancel_use_bulk_updates():
     assert "trace_is_closed" in worker_src
     assert "trace_is_closed" in live_src
     assert "Trace is still open" in worker_src
+    dispatch_src = (ROOT / "app" / "workers" / "concurrency" / "trace_fair_dispatch.py").read_text()
+    delay_at = dispatch_src.find("evaluate_trace_row_task.delay")
+    running_at = dispatch_src.find('row.status = "running"')
+    assert running_at != -1 and delay_at != -1 and running_at < delay_at
+    close_src = (ROOT / "app" / "services" / "synthetic_traces" / "trace_service.py").read_text()
+    ch_src = (ROOT / "app" / "services" / "synthetic_traces" / "ch_trace_ops.py").read_text()
+    assert close_src.count("maybe_schedule_closed_trace") >= 3
+    assert ch_src.count("maybe_schedule_closed_trace") >= 2
+
+
+def test_default_window_evaluation_name_includes_range():
+    from datetime import datetime, timezone
+
+    from app.services.trace_evaluations.run_create import default_window_evaluation_name
+
+    start = datetime(2026, 10, 3, 20, 37, tzinfo=timezone.utc)
+    end = datetime(2027, 1, 1, 20, 37, tzinfo=timezone.utc)
+    assert default_window_evaluation_name("Calls evaluation", start, end) == "Calls · 3 Oct 2026 → 1 Jan 2027"
+    assert default_window_evaluation_name("Nightly QA", start, end) == "Nightly QA"
+
+
+def test_repair_overwritten_terminal_rows_restores_empty_skips():
+    from datetime import datetime, timezone
+
+    from app.services.trace_evaluations.progress import repair_overwritten_terminal_rows
+
+    skipped = SimpleNamespace(
+        status="running",
+        finished_at=datetime.now(timezone.utc),
+        error_message="Empty transcript",
+        metric_scores={},
+    )
+    scored = SimpleNamespace(
+        status="running",
+        finished_at=datetime.now(timezone.utc),
+        error_message=None,
+        metric_scores={"m1": {"value": 1}},
+    )
+    still_running = SimpleNamespace(
+        status="running",
+        finished_at=None,
+        error_message=None,
+        metric_scores={},
+    )
+
+    class _Query:
+        def filter(self, *args, **kwargs):
+            return self
+
+        def all(self):
+            return [skipped, scored, still_running]
+
+    class _Db:
+        def query(self, model):
+            return _Query()
+
+    repaired = repair_overwritten_terminal_rows(_Db(), SimpleNamespace(id=uuid4()))
+    assert repaired == 2
+    assert skipped.status == "skipped"
+    assert scored.status == "completed"
+    assert still_running.status == "running"

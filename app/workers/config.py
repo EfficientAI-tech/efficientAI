@@ -77,7 +77,8 @@ PLATFORM_IMPORTS_WORKER_QUEUE = "platform-imports"
 # Platform historical imports (discovery + hydrate) must run on a worker that
 # consumes this queue — same pool as CSV import workers is fine.
 IMPORTS_WORKER_QUEUES = (
-    f"{PLATFORM_IMPORTS_WORKER_QUEUE},import-control,imports,diarization,eval-control,evaluations"
+    "import-control,eval-control,trace-eval-control,"
+    f"{PLATFORM_IMPORTS_WORKER_QUEUE},imports,diarization,evaluations,trace-evaluations"
 )
 EVAL_CONTROL_QUEUE = "eval-control"
 USAGE_WORKER_QUEUE = "usage"

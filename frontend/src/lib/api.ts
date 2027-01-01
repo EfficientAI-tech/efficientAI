@@ -2435,6 +2435,8 @@ class ApiClient {
     plan?: string
     name?: string
     dataset?: string
+    provider?: string
+    tags?: string[]
     eval_config?: Record<string, unknown>
   }): Promise<any> {
     const response = await this.client.post('/api/v1/langfuse/imports', data)

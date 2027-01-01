@@ -706,11 +706,11 @@ def start_worker_all(config: str, loglevel: str, media_port: Optional[int]):
 )
 @click.option(
     "--imports-worker-concurrency",
-    default=12,
+    default=16,
     type=int,
     help=(
-        "Concurrency for the imports+diarization+evaluations worker "
-        "(default: 12; thread pool). Each shard basket follows this number, "
+        "Concurrency for the imports+diarization+evaluations+trace-evaluations worker "
+        "(default: 16; thread pool). Each shard basket follows this number, "
         "plus a little spare, unless database.sharding pool_size and "
         "max_overflow are both set."
     ),
@@ -843,7 +843,6 @@ def start_all(
     worker_imports_process = None
     worker_usage_process = None
     worker_traces_process = None
-    worker_trace_evals_process = None
     worker_harbor_process = None
     beat_process = None
     platform_worker_process = None
@@ -867,7 +866,7 @@ def start_all(
     def cleanup_processes():
         """Clean up spawned processes."""
         nonlocal worker_process, worker_imports_process, worker_usage_process
-        nonlocal worker_traces_process, worker_trace_evals_process, beat_process, platform_worker_process, telephony_process
+        nonlocal worker_traces_process, beat_process, platform_worker_process, telephony_process
         nonlocal worker_harbor_process
         _terminate(telephony_process, "Telephony media server")
         _terminate(beat_process, "Celery Beat")
@@ -876,7 +875,6 @@ def start_all(
         _terminate(worker_imports_process, "Celery worker (imports)")
         _terminate(worker_usage_process, "Celery worker (usage)")
         _terminate(worker_traces_process, "Celery worker (traces)")
-        _terminate(worker_trace_evals_process, "Celery worker (trace evaluations)")
         _terminate(worker_harbor_process, "Celery worker (harbor)")
     
     # Register cleanup on exit
@@ -1092,26 +1090,6 @@ def start_all(
                 f"pool=threads, concurrency={traces_worker_concurrency})"
             ),
             prefix="[WORKER-TRACES]",
-        )
-
-        from app.workers.config import TRACE_EVAL_WORKER_QUEUES
-
-        worker_trace_evals_process = _spawn_worker(
-            [
-                "celery",
-                "-A",
-                "app.workers.celery_app",
-                "worker",
-                f"--loglevel={worker_loglevel}",
-                "-Q",
-                TRACE_EVAL_WORKER_QUEUES,
-                "-P",
-                "threads",
-                "-c",
-                "8",
-            ],
-            label="Celery worker (trace-eval-control + trace-evaluations queues)",
-            prefix="[WORKER-TRACE-EVALS]",
         )
 
         import importlib.util

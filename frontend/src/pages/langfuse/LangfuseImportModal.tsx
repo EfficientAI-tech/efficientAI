@@ -12,7 +12,9 @@ import PlatformImportWindowPicker, {
 } from './PlatformImportWindowPicker'
 import { formatWhen } from './langfuseUi'
 import TraceEvaluationConfigForm from '../traceEvaluations/TraceEvaluationConfigForm'
-import { emptyEvalConfig, isEvalJudgeComplete, type TraceEvalConfig } from '../traceEvaluations/traceEvalUi'
+import { emptyEvalConfig, isTraceEvalReady, type TraceEvalConfig } from '../traceEvaluations/traceEvalUi'
+import { batchInferenceBlockReason } from '../traceEvaluations/batchInferenceEligibility'
+import LangfuseMark from './LangfuseMark'
 
 type Step = 'setup' | 'evaluation' | 'review' | 'started'
 
@@ -70,6 +72,9 @@ export default function LangfuseImportModal({
   const [importName, setImportName] = useState('')
   const [nameTouched, setNameTouched] = useState(false)
   const [dataset, setDataset] = useState('')
+  const [provider, setProvider] = useState('langfuse')
+  const [tagInput, setTagInput] = useState('')
+  const [tags, setTags] = useState<string[]>([])
   const [windowStart, setWindowStart] = useState('')
   const [windowEnd, setWindowEnd] = useState('')
   const [preset, setPreset] = useState('30d')
@@ -91,8 +96,8 @@ export default function LangfuseImportModal({
     enabled: open,
   })
   const credentials = useMemo(
-    () => (integrationsQuery.data || []).filter((row: Integration) => row.platform === 'langfuse' && row.is_active),
-    [integrationsQuery.data],
+    () => (integrationsQuery.data || []).filter((row: Integration) => row.platform === provider && row.is_active),
+    [integrationsQuery.data, provider],
   )
   useEffect(() => {
     if (!open) return
@@ -101,6 +106,9 @@ export default function LangfuseImportModal({
     setImportName('')
     setNameTouched(false)
     setDataset('')
+    setProvider('langfuse')
+    setTagInput('')
+    setTags([])
     setMode('api')
     setEvalEnabled(false)
     setEvalConfig({ ...emptyEvalConfig(), enabled: false })
@@ -169,7 +177,11 @@ export default function LangfuseImportModal({
             }
             : undefined,
         name: importName.trim(),
-        dataset: dataset.trim() || undefined,
+        dataset: dataset.trim() || 'Langfuse',
+        provider,
+        tags: tagInput.trim()
+          ? [...tags, tagInput.trim()].filter((tag, index, all) => all.findIndex((item) => item.toLowerCase() === tag.toLowerCase()) === index)
+          : tags,
         eval_config: evalEnabled
           ? { ...evalConfig, enabled: true, name: evalConfig.name || `${importName} evaluation` }
           : { enabled: false },
@@ -183,6 +195,7 @@ export default function LangfuseImportModal({
   if (!open) return null
 
   const canConfigure =
+    Boolean(provider) &&
     Boolean(integrationId) &&
     Boolean(windowStart) &&
     Boolean(windowEnd) &&
@@ -247,26 +260,75 @@ export default function LangfuseImportModal({
         <div className="max-h-[calc(90vh-12.5rem)] space-y-5 overflow-y-auto px-6 py-5">
           {step === 'setup' && (
             <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-sm">
-                  <span className="font-medium text-gray-700">Name</span>
-                  <input
-                    className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                    value={importName}
-                    onChange={(e) => {
-                      setNameTouched(true)
-                      setImportName(e.target.value)
+              <div>
+                <span className="font-medium text-gray-700">Provider</span>
+                <div className="mt-1.5 grid gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProvider('langfuse')
+                      setIntegrationId('')
                     }}
-                  />
-                </label>
+                    className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm ${provider === 'langfuse'
+                        ? 'border-primary-500 bg-primary-50 text-gray-900'
+                        : 'border-gray-300 bg-white text-gray-700'
+                      }`}
+                  >
+                    <LangfuseMark className="h-5 w-5" withLabel />
+                  </button>
+                </div>
+              </div>
+              <label className="block text-sm">
+                <span className="font-medium text-gray-700">Name</span>
+                <input
+                  className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                  value={importName}
+                  onChange={(e) => {
+                    setNameTouched(true)
+                    setImportName(e.target.value)
+                  }}
+                />
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block text-sm">
                   <span className="font-medium text-gray-700">Dataset</span>
                   <input
                     className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                    placeholder="e.g. Q4 production traces"
+                    placeholder="Langfuse"
                     value={dataset}
                     onChange={(e) => setDataset(e.target.value)}
                   />
+                </label>
+                <label className="block text-sm">
+                  <span className="font-medium text-gray-700">Tags</span>
+                  <input
+                    className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                    placeholder="Add a tag and press Enter"
+                    value={tagInput}
+                    onChange={(e) => setTagInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter' && e.key !== ',') return
+                      e.preventDefault()
+                      const next = tagInput.trim().replace(/,$/, '')
+                      if (!next) return
+                      setTags((current) => (current.some((tag) => tag.toLowerCase() === next.toLowerCase()) ? current : [...current, next]))
+                      setTagInput('')
+                    }}
+                  />
+                  {tags.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {tags.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 hover:bg-gray-200"
+                          onClick={() => setTags((current) => current.filter((item) => item !== tag))}
+                        >
+                          {tag} ×
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                 </label>
               </div>
 
@@ -489,7 +551,17 @@ export default function LangfuseImportModal({
                   </div>
                   <div>
                     <dt className="text-xs uppercase tracking-wide text-gray-500">Dataset</dt>
-                    <dd className="mt-1 text-sm font-medium text-gray-900">{dataset.trim() || '—'}</dd>
+                    <dd className="mt-1 text-sm font-medium text-gray-900">{dataset.trim() || 'Langfuse'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-gray-500">Provider</dt>
+                    <dd className="mt-1 text-sm font-medium text-gray-900">
+                      <LangfuseMark className="h-4 w-4" withLabel />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide text-gray-500">Tags</dt>
+                    <dd className="mt-1 text-sm font-medium text-gray-900">{tags.length ? tags.join(', ') : '—'}</dd>
                   </div>
                   <div>
                     <dt className="text-xs uppercase tracking-wide text-gray-500">Project</dt>
@@ -580,7 +652,13 @@ export default function LangfuseImportModal({
                 variant="primary"
                 disabled={
                   evalEnabled &&
-                  (!(evalConfig.selected_metric_ids || []).length || !isEvalJudgeComplete(evalConfig))
+                  !isTraceEvalReady(evalConfig, {
+                    batchBlockReason: batchInferenceBlockReason({
+                      runProvider: evalConfig.llm_provider,
+                      runModel: evalConfig.llm_model,
+                      runCredentialId: evalConfig.llm_credential_id,
+                    }),
+                  })
                 }
                 onClick={() => setStep('review')}
               >
@@ -603,7 +681,13 @@ export default function LangfuseImportModal({
                 disabled={
                   importMutation.isPending ||
                   (evalEnabled &&
-                    (!(evalConfig.selected_metric_ids || []).length || !isEvalJudgeComplete(evalConfig)))
+                    !isTraceEvalReady(evalConfig, {
+                      batchBlockReason: batchInferenceBlockReason({
+                        runProvider: evalConfig.llm_provider,
+                        runModel: evalConfig.llm_model,
+                        runCredentialId: evalConfig.llm_credential_id,
+                      }),
+                    }))
                 }
                 isLoading={importMutation.isPending}
                 onClick={() => importMutation.mutate()}

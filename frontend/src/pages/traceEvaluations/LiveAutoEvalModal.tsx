@@ -6,7 +6,7 @@ import { apiClient } from '../../lib/api'
 import { getApiErrorMessage } from '../../lib/apiErrors'
 import Button from '../../components/Button'
 import TraceEvaluationConfigForm from './TraceEvaluationConfigForm'
-import { emptyEvalConfig, isEvalJudgeComplete, type TraceEvalConfig } from './traceEvalUi'
+import { emptyEvalConfig, isTraceEvalReady, type TraceEvalConfig } from './traceEvalUi'
 
 export default function LiveAutoEvalModal({
   open,
@@ -51,11 +51,12 @@ export default function LiveAutoEvalModal({
   const saveMutation = useMutation({
     mutationFn: () =>
       apiClient.updateObservabilityAutoEvaluation({
+        ...config,
         enabled,
         modality_filter: modality,
         include_webhook_calls: includeWebhook,
         sampling_rate: Math.min(1, Math.max(0.01, sampling / 100)),
-        ...config,
+        inference_mode: 'sync',
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['observability-auto-evaluation'] })
@@ -64,14 +65,16 @@ export default function LiveAutoEvalModal({
   })
 
   if (!open || typeof document === 'undefined') return null
+  const canSave = !query.isLoading && (!enabled || isTraceEvalReady(config))
+
   return createPortal(
     <div className="fixed inset-0 z-[210] flex items-center justify-center bg-gray-500/75 p-4">
-      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col rounded-lg bg-white shadow-xl">
+      <div className="flex h-[90vh] max-h-[90vh] w-full max-w-5xl flex-col rounded-lg bg-white shadow-xl">
         <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
           <div>
             <h3 className="text-lg font-semibold text-gray-900">Auto-evaluate live traces</h3>
             <p className="mt-0.5 text-xs text-gray-500">
-              Closed voice and chat traces are scored automatically. Open traces wait until they close.
+              Score closed production traces as they finish. Open traces wait until they close.
             </p>
           </div>
           <button type="button" onClick={onClose} className="text-gray-400 hover:text-gray-600" aria-label="Close">
@@ -90,36 +93,62 @@ export default function LiveAutoEvalModal({
             </p>
           ) : (
             <>
-              <label className="flex items-center gap-2 text-sm font-medium text-gray-900">
-                <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
-                Evaluate closed voice and chat traces automatically
-              </label>
-              <div className="flex flex-wrap gap-4 text-sm">
-                <label className="flex items-center gap-2">
-                  Modality
+              <button
+                type="button"
+                onClick={() => setEnabled((current) => !current)}
+                className={`flex w-full items-start justify-between gap-4 rounded-lg border px-4 py-3 text-left transition ${
+                  enabled ? 'border-primary-500 bg-primary-50' : 'border-gray-200 bg-white hover:border-gray-300'
+                }`}
+              >
+                <span>
+                  <span className="block text-sm font-semibold text-gray-900">
+                    {enabled ? 'Auto-evaluation is on' : 'Auto-evaluation is off'}
+                  </span>
+                  <span className="mt-1 block text-xs text-gray-600">
+                    When this is on, each closed voice or chat trace is scored with the metrics and judge below.
+                    Playground and still-open traces are left out.
+                  </span>
+                </span>
+                <span
+                  className={`mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition ${
+                    enabled ? 'bg-primary-600' : 'bg-gray-300'
+                  }`}
+                  aria-hidden
+                >
+                  <span
+                    className={`h-5 w-5 rounded-full bg-white shadow transition ${enabled ? 'translate-x-5' : 'translate-x-0'}`}
+                  />
+                </span>
+              </button>
+
+              <div className="grid gap-3 rounded-lg border border-gray-200 bg-gray-50/80 p-4 sm:grid-cols-3">
+                <label className="block text-sm">
+                  <span className="font-medium text-gray-700">Modality</span>
                   <select
-                    className="rounded-md border border-gray-300 px-2 py-1"
+                    className="mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
                     value={modality}
                     onChange={(event) => setModality(event.target.value as 'all' | 'voice' | 'chat')}
                   >
-                    <option value="all">All</option>
-                    <option value="voice">Voice</option>
-                    <option value="chat">Chat</option>
+                    <option value="all">Voice and chat</option>
+                    <option value="voice">Voice only</option>
+                    <option value="chat">Chat only</option>
                   </select>
                 </label>
-                <label className="flex items-center gap-2">
-                  Sampling
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    className="w-20 rounded-md border border-gray-300 px-2 py-1"
-                    value={sampling}
-                    onChange={(event) => setSampling(Number(event.target.value) || 100)}
-                  />
-                  %
+                <label className="block text-sm">
+                  <span className="font-medium text-gray-700">Sampling</span>
+                  <div className="mt-1 flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
+                      value={sampling}
+                      onChange={(event) => setSampling(Number(event.target.value) || 100)}
+                    />
+                    <span className="text-sm text-gray-500">%</span>
+                  </div>
                 </label>
-                <label className="flex items-center gap-2">
+                <label className="flex items-end gap-2 pb-2 text-sm text-gray-700">
                   <input
                     type="checkbox"
                     checked={includeWebhook}
@@ -128,13 +157,20 @@ export default function LiveAutoEvalModal({
                   Include webhook calls
                 </label>
               </div>
+
               <TraceEvaluationConfigForm
                 value={config}
                 onChange={setConfig}
                 showName={false}
                 showBatch={false}
-                disabled={saveMutation.isPending || !enabled}
+                compact
+                disabled={saveMutation.isPending}
               />
+              {enabled && !isTraceEvalReady(config) ? (
+                <p className="text-sm text-amber-800">
+                  Pick at least one metric and a judge model before turning auto-evaluation on.
+                </p>
+              ) : null}
               {saveMutation.isError && (
                 <p className="text-sm text-red-600">
                   {getApiErrorMessage(saveMutation.error, 'Could not save auto-evaluation.')}
@@ -150,10 +186,7 @@ export default function LiveAutoEvalModal({
           <Button
             variant="primary"
             isLoading={saveMutation.isPending}
-            disabled={
-              query.isLoading ||
-              (enabled && (!(config.selected_metric_ids || []).length || !isEvalJudgeComplete(config)))
-            }
+            disabled={!canSave || saveMutation.isPending}
             onClick={() => saveMutation.mutate()}
           >
             Save

@@ -10,12 +10,13 @@ import StatusBadge from '../../components/shared/StatusBadge'
 import TableListPagination from '../../components/TableListPagination'
 import CallImportProgressBar from '../langfuse/CallImportProgressBar'
 import { formatWhen } from '../langfuse/langfuseUi'
+import { AuditMetaChip } from '../../components/callImports/AuditMetaChips'
 import { useToast } from '../../hooks/useToast'
 import TraceEvaluationInsightsPanel from './TraceEvaluationInsightsPanel'
 import TraceEvaluationRowDrawer from './TraceEvaluationRowDrawer'
 import TraceEvaluationSplitLayout from './TraceEvaluationSplitLayout'
 import TraceEvaluationVisualizationsPanel from './TraceEvaluationVisualizationsPanel'
-import { formatMetricScoreValue, type TraceMetricScore } from './traceEvalUi'
+import { formatMetricScoreValue, formatWindowRange, type TraceMetricScore } from './traceEvalUi'
 
 type Tab = 'table' | 'visualizations' | 'insights'
 
@@ -107,7 +108,10 @@ export default function TraceEvaluationDetail() {
     : '/observability/calls?section=evaluations'
   const pageCount = Math.max(1, Math.ceil((rowsQuery.data?.total || 0) / pageSize))
   const inFlight = ['pending', 'materializing', 'running'].includes(run?.status)
-  const unfinishedRows = Math.max(0, (run?.total_rows || 0) - (run?.completed_rows || 0))
+  const unfinishedRows = Math.max(
+    0,
+    (run?.total_rows || 0) - (run?.completed_rows || 0) - (run?.skipped_rows || 0),
+  )
   const canRetryUnfinished = !inFlight && unfinishedRows > 0
   const metricColumns = useMemo(() => {
     const selected = (run?.selected_metric_ids || []) as string[]
@@ -238,14 +242,14 @@ export default function TraceEvaluationDetail() {
         <div className="mt-1 font-mono text-xs text-gray-500">{run?.id}</div>
         <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-gray-600">
           {run?.status && <StatusBadge status={run.status} />}
-          {run?.llm_model ? (
-            <span>
-              Judge: <span className="font-medium text-gray-800">{run.llm_provider ? `${run.llm_provider} · ` : ''}{run.llm_model}</span>
-            </span>
-          ) : null}
-          {run?.created_by_email ? <span>Run by {run.created_by_email}</span> : null}
-          {run?.started_at ? <span>Started {formatWhen(run.started_at)}</span> : null}
-          {run?.finished_at ? <span>Finished {formatWhen(run.finished_at)}</span> : null}
+          <AuditMetaChip
+            label="Judge"
+            value={run?.llm_model ? `${run.llm_provider ? `${run.llm_provider} · ` : ''}${run.llm_model}` : undefined}
+          />
+          <AuditMetaChip label="Run by" value={run?.created_by_email} />
+          <AuditMetaChip label="Window" value={formatWindowRange(run?.window_start, run?.window_end) || undefined} />
+          <AuditMetaChip label="Started" value={run?.started_at ? formatWhen(run.started_at) : undefined} />
+          {run?.finished_at ? <AuditMetaChip label="Finished" value={formatWhen(run.finished_at)} /> : null}
         </div>
         {metricColumns.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
@@ -266,7 +270,7 @@ export default function TraceEvaluationDetail() {
             completed={(run?.completed_rows || 0) + (run?.skipped_rows || 0)}
             failed={run?.failed_rows || 0}
           />
-          <div className="mt-2.5 grid grid-cols-3 gap-2 text-center text-xs">
+          <div className="mt-2.5 grid grid-cols-4 gap-2 text-center text-xs">
             <div className="rounded-md border border-emerald-100 bg-white p-2">
               <div className="text-gray-500">Total</div>
               <div className="font-semibold text-gray-900">{run?.total_rows ?? 0}</div>
@@ -274,6 +278,10 @@ export default function TraceEvaluationDetail() {
             <div className="rounded-md border border-green-100 bg-white p-2">
               <div className="text-green-700">Completed</div>
               <div className="font-semibold text-green-800">{run?.completed_rows ?? 0}</div>
+            </div>
+            <div className="rounded-md border border-amber-100 bg-white p-2">
+              <div className="text-amber-700">Skipped</div>
+              <div className="font-semibold text-amber-800">{run?.skipped_rows ?? 0}</div>
             </div>
             <div className="rounded-md border border-red-100 bg-white p-2">
               <div className="text-red-700">Failed</div>
@@ -405,6 +413,11 @@ export default function TraceEvaluationDetail() {
                               </td>
                               <td className="px-3 py-4 whitespace-nowrap">
                                 <StatusBadge status={row.status} size="sm" />
+                                {row.error_message && ['skipped', 'failed', 'cancelled'].includes(row.status) ? (
+                                  <div className="mt-1 max-w-[180px] truncate text-[11px] text-gray-500" title={row.error_message}>
+                                    {row.error_message}
+                                  </div>
+                                ) : null}
                               </td>
                               {metricColumns.map((metric) => {
                                 const score = row.metric_scores?.[metric.id] as TraceMetricScore | undefined

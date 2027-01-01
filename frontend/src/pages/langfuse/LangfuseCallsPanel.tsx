@@ -12,6 +12,7 @@ import CallImportProgressBar from './CallImportProgressBar'
 import { useToast } from '../../hooks/useToast'
 import { useWorkspaceStore } from '../../store/workspaceStore'
 import LangfuseImportModal from './LangfuseImportModal'
+import LangfuseMark from './LangfuseMark'
 
 const PAGE_SIZE = 20
 const ACTIVE_STATUSES = new Set(['pending', 'running', 'paused'])
@@ -20,6 +21,8 @@ type ImportJob = {
   id: string
   name?: string | null
   dataset?: string | null
+  provider?: string | null
+  tags?: string[] | null
   mode: string
   status: string
   observations_total: number
@@ -127,7 +130,10 @@ export default function LangfuseCallsPanel({
       <div className="p-6">
         <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">Langfuse imports</h2>
+            <h2 className="inline-flex items-center gap-2 text-lg font-semibold text-gray-900">
+              <LangfuseMark className="h-5 w-5" />
+              Langfuse imports
+            </h2>
             <p className="mt-1 text-sm text-gray-600">
               Each import pulls historical traces from a connected Langfuse project.
             </p>
@@ -240,6 +246,15 @@ export default function LangfuseCallsPanel({
                         ) : (
                           <span className="text-xs text-gray-400">—</span>
                         )}
+                        {job.tags && job.tags.length > 0 ? (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {job.tags.map((tag) => (
+                              <span key={tag} className="rounded-full bg-primary-50 px-2 py-0.5 text-[11px] font-medium text-primary-700">
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="px-6 py-4">
                         {job.latest_evaluation && job.status === 'completed' ? (

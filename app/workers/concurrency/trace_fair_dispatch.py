@@ -122,10 +122,13 @@ def _dispatch_workspace(db, *, workspace_id: UUID, evaluate_trace_row_task) -> t
             lease_id=str(row.id),
         ):
             break
-        async_result = evaluate_trace_row_task.delay(str(row.id))
+        # Mark running before enqueueing. Empty-transcript rows can finish in
+        # milliseconds; writing "running" after delay() overwrites skipped.
         row.status = "running"
-        row.celery_task_id = async_result.id
         row.started_at = datetime.now(timezone.utc)
+        db.flush()
+        async_result = evaluate_trace_row_task.delay(str(row.id))
+        row.celery_task_id = async_result.id
         dispatched += 1
     db.commit()
     if parked:

@@ -1794,6 +1794,12 @@ def finalize_trace(
     trace.failure_flags = _compute_failure_flags(trace)
     db.commit()
     db.refresh(trace)
+    try:
+        from app.services.trace_evaluations.live_trigger import maybe_schedule_closed_trace
+
+        maybe_schedule_closed_trace(trace)
+    except Exception:
+        logger.exception("Live auto-eval schedule failed for finalized trace {}", trace.id)
     return trace
 
 
@@ -2049,6 +2055,12 @@ def close_and_offload_trace(db: Session, *, trace_id: UUID) -> Optional[Syntheti
     trace.derive_pending = False
     db.commit()
     db.refresh(trace)
+    try:
+        from app.services.trace_evaluations.live_trigger import maybe_schedule_closed_trace
+
+        maybe_schedule_closed_trace(trace)
+    except Exception:
+        logger.exception("Live auto-eval schedule failed for closed trace {}", trace.id)
     return trace
 
 

@@ -18,6 +18,7 @@ import RunTraceEvaluationModal from '../traceEvaluations/RunTraceEvaluationModal
 import TraceEvaluationRunsTable from '../traceEvaluations/TraceEvaluationRunsTable'
 import TraceSourceInsightsDashboard from '../traceEvaluations/TraceSourceInsightsDashboard'
 import { type TraceEvaluationSummary } from '../traceEvaluations/traceEvalUi'
+import LangfuseMark from './LangfuseMark'
 
 const PAGE_SIZE_OPTIONS = [50, 100, 200] as const
 const DEFAULT_PAGE_SIZE = 50
@@ -30,6 +31,8 @@ type ImportJob = {
   id: string
   name?: string | null
   dataset?: string | null
+  provider?: string | null
+  tags?: string[] | null
   mode: string
   status: string
   observations_total: number
@@ -238,7 +241,7 @@ export default function LangfuseImportDetail() {
           className="inline-flex items-center gap-1 text-sm text-primary-600 hover:text-primary-700"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to Langfuse imports
+          Back to 3P imports
         </Link>
         <div className="flex items-center gap-2">
           <Button
@@ -306,14 +309,22 @@ export default function LangfuseImportDetail() {
         <>
           <div className="rounded-lg bg-white p-4 shadow">
             <div className="min-w-0">
-              <h1 className="truncate text-2xl font-bold text-gray-900">{importTitle}</h1>
+              <h1 className="flex min-w-0 items-center gap-2 truncate text-2xl font-bold text-gray-900">
+                <LangfuseMark className="h-6 w-6" />
+                <span className="truncate">{importTitle}</span>
+              </h1>
               <div className="mt-2 flex min-w-0 max-w-full flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-gray-600">
                 {job?.status && <StatusBadge status={job.status} />}
                 <AuditMetaChip
                   label="Project"
                   value={job?.discovery?.project?.name || job?.discovery?.project?.id}
                 />
+                <span className="inline-flex items-center gap-1.5 text-sm text-gray-600">
+                  <span className="text-gray-500">Provider:</span>
+                  <LangfuseMark className="h-4 w-4" withLabel />
+                </span>
                 <AuditMetaChip label="Dataset" value={job?.dataset} />
+                <AuditMetaChip label="Tags" value={job?.tags?.length ? job.tags.join(', ') : undefined} />
                 <AuditMetaChip label="Created" value={formatWhen(job?.created_at)} />
                 <AuditMetaChip label="Created by" value={job?.created_by_email} />
                 {job?.finished_at ? (
@@ -420,8 +431,8 @@ export default function LangfuseImportDetail() {
                 type="button"
                 onClick={() => setDetailTab('rows')}
                 className={`whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition ${detailTab === 'rows'
-                    ? 'border-primary-500 text-primary-600'
-                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+                  ? 'border-primary-500 text-primary-600'
+                  : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
                   }`}
               >
                 Rows
@@ -433,8 +444,8 @@ export default function LangfuseImportDetail() {
                 type="button"
                 onClick={() => setDetailTab('evaluations')}
                 className={`whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition ${detailTab === 'evaluations'
-                    ? 'border-primary-500 text-primary-600'
-                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+                  ? 'border-primary-500 text-primary-600'
+                  : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
                   }`}
               >
                 Evaluations
@@ -446,8 +457,8 @@ export default function LangfuseImportDetail() {
                 type="button"
                 onClick={() => setDetailTab('insights')}
                 className={`whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition ${detailTab === 'insights'
-                    ? 'border-primary-500 text-primary-600'
-                    : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+                  ? 'border-primary-500 text-primary-600'
+                  : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
                   }`}
               >
                 <BarChart3 className="mr-1 -mt-0.5 inline h-3.5 w-3.5" />

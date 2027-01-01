@@ -22,6 +22,26 @@ from app.services.trace_evaluations.validation import (
 )
 
 
+def _format_window_label(start: Optional[datetime], end: Optional[datetime]) -> str:
+    if start is None or end is None:
+        return ""
+    return f"{start.strftime('%-d %b %Y')} → {end.strftime('%-d %b %Y')}"
+
+
+def default_window_evaluation_name(
+    name: Optional[str],
+    start: Optional[datetime],
+    end: Optional[datetime],
+) -> str:
+    cleaned = str(name or "").strip()
+    window = _format_window_label(start, end)
+    if cleaned and cleaned not in {"Calls evaluation", "Trace evaluation"}:
+        return cleaned
+    if window:
+        return f"Calls · {window}"
+    return cleaned or "Calls evaluation"
+
+
 def _parse_dt(value: Optional[str | datetime]) -> Optional[datetime]:
     if value is None or value == "":
         return None
@@ -239,7 +259,7 @@ def create_window_evaluation(
         organization_id=organization_id,
         workspace_id=workspace_id,
         created_by_user_id=created_by_user_id,
-        name=payload.get("name") or "Trace evaluation",
+        name=default_window_evaluation_name(payload.get("name"), start, end),
         source_type="observability_window",
         window_start=start,
         window_end=end,

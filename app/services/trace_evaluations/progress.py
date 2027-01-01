@@ -70,6 +70,34 @@ def flush_progress(db: Session, run: TraceEvaluationRun) -> TraceEvaluationRun:
     return run
 
 
+def repair_overwritten_terminal_rows(db: Session, run: TraceEvaluationRun) -> int:
+    """Restore rows that finished, then were written back to running by dispatch."""
+    repaired = 0
+    rows = (
+        db.query(TraceEvaluationRow)
+        .filter(
+            TraceEvaluationRow.run_id == run.id,
+            TraceEvaluationRow.status == "running",
+            TraceEvaluationRow.finished_at.isnot(None),
+        )
+        .all()
+    )
+    for row in rows:
+        error = str(row.error_message or "")
+        scores = row.metric_scores if isinstance(row.metric_scores, dict) else {}
+        if error in {"Empty transcript", "Trace is still open"}:
+            row.status = "skipped"
+        elif scores:
+            row.status = "completed"
+            row.error_message = None
+        elif error:
+            row.status = "failed"
+        else:
+            continue
+        repaired += 1
+    return repaired
+
+
 def recount_progress(db: Session, run: TraceEvaluationRun) -> TraceEvaluationRun:
     counts = {"pending": 0, "running": 0, "completed": 0, "failed": 0, "skipped": 0, "cancelled": 0}
     rows = (

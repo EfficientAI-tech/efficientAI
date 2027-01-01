@@ -8,7 +8,9 @@ import { getApiErrorMessage } from '../../lib/apiErrors'
 import Button from '../../components/Button'
 import { toDatetimeLocalValue } from '../langfuse/PlatformImportWindowPicker'
 import TraceEvaluationConfigForm from './TraceEvaluationConfigForm'
-import { emptyEvalConfig, isEvalJudgeComplete, type TraceEvalConfig } from './traceEvalUi'
+import TraceEvalWindowPicker from './TraceEvalWindowPicker'
+import { emptyEvalConfig, isTraceEvalReady, suggestedCallsEvaluationName, type TraceEvalConfig } from './traceEvalUi'
+import { batchInferenceBlockReason } from './batchInferenceEligibility'
 
 export default function RunTraceEvaluationModal({
   open,
@@ -28,24 +30,41 @@ export default function RunTraceEvaluationModal({
   const [config, setConfig] = useState<TraceEvalConfig>(emptyEvalConfig())
   const [windowStart, setWindowStart] = useState('')
   const [windowEnd, setWindowEnd] = useState('')
+  const [windowPreset, setWindowPreset] = useState('7d')
   const [modality, setModality] = useState<'all' | 'voice' | 'chat'>('all')
   const [includeWebhook, setIncludeWebhook] = useState(true)
+  const [nameTouched, setNameTouched] = useState(false)
 
   useEffect(() => {
     if (!open) return
-    setConfig({
-      ...emptyEvalConfig(),
-      enabled: true,
-      name: mode === 'langfuse_import' ? 'Langfuse evaluation' : 'Calls evaluation',
-    })
     const end = new Date()
     const start = new Date(end)
     start.setDate(start.getDate() - 7)
-    setWindowStart(toDatetimeLocalValue(start))
-    setWindowEnd(toDatetimeLocalValue(end))
+    const nextStart = toDatetimeLocalValue(start)
+    const nextEnd = toDatetimeLocalValue(end)
+    setWindowStart(nextStart)
+    setWindowEnd(nextEnd)
+    setWindowPreset('7d')
     setModality('all')
     setIncludeWebhook(true)
+    setNameTouched(false)
+    setConfig({
+      ...emptyEvalConfig(),
+      enabled: true,
+      name:
+        mode === 'langfuse_import'
+          ? 'Langfuse evaluation'
+          : suggestedCallsEvaluationName(nextStart, nextEnd),
+    })
   }, [open, mode])
+
+  useEffect(() => {
+    if (!open || mode !== 'observability_window' || nameTouched || !windowStart || !windowEnd) return
+    setConfig((current) => ({
+      ...current,
+      name: suggestedCallsEvaluationName(windowStart, windowEnd),
+    }))
+  }, [open, mode, nameTouched, windowStart, windowEnd])
 
   const previewQuery = useQuery({
     queryKey: ['trace-eval-preview', windowStart, windowEnd, modality, includeWebhook],
@@ -79,7 +98,15 @@ export default function RunTraceEvaluationModal({
 
   if (!open || typeof document === 'undefined') return null
   const blocked = mode === 'langfuse_import' && !includeIo
-  const canStart = !blocked && (config.selected_metric_ids || []).length > 0 && isEvalJudgeComplete(config)
+  const canStart =
+    !blocked &&
+    isTraceEvalReady(config, {
+      batchBlockReason: batchInferenceBlockReason({
+        runProvider: config.llm_provider,
+        runModel: config.llm_model,
+        runCredentialId: config.llm_credential_id,
+      }),
+    })
 
   return createPortal(
     <div className="fixed inset-0 z-[210] flex items-center justify-center bg-gray-500/75 p-4">
@@ -119,26 +146,24 @@ export default function RunTraceEvaluationModal({
           )}
           {mode === 'observability_window' && (
             <div className="space-y-3 rounded-lg border border-gray-200 bg-gray-50/80 p-4">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="block text-sm">
-                  <span className="font-medium text-gray-700">Window start</span>
-                  <input
-                    type="datetime-local"
-                    className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-                    value={windowStart}
-                    onChange={(event) => setWindowStart(event.target.value)}
-                  />
-                </label>
-                <label className="block text-sm">
-                  <span className="font-medium text-gray-700">Window end</span>
-                  <input
-                    type="datetime-local"
-                    className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm"
-                    value={windowEnd}
-                    onChange={(event) => setWindowEnd(event.target.value)}
-                  />
-                </label>
-              </div>
+              <TraceEvalWindowPicker
+                windowStart={windowStart}
+                windowEnd={windowEnd}
+                activePreset={windowPreset}
+                onPreset={(presetId, days) => {
+                  const end = new Date()
+                  const start = new Date(end)
+                  start.setDate(start.getDate() - days)
+                  setWindowPreset(presetId)
+                  setWindowStart(toDatetimeLocalValue(start))
+                  setWindowEnd(toDatetimeLocalValue(end))
+                }}
+                onRangeChange={(start, end) => {
+                  setWindowPreset('')
+                  setWindowStart(start)
+                  setWindowEnd(end)
+                }}
+              />
               <div className="flex flex-wrap items-center gap-3 text-sm">
                 <label className="flex items-center gap-2">
                   Modality
@@ -170,6 +195,13 @@ export default function RunTraceEvaluationModal({
             value={config}
             onChange={setConfig}
             disabled={startMutation.isPending || blocked}
+            rowCount={mode === 'observability_window' ? previewQuery.data?.total : undefined}
+            suggestedName={
+              mode === 'observability_window'
+                ? suggestedCallsEvaluationName(windowStart, windowEnd)
+                : undefined
+            }
+            onNameEdited={() => setNameTouched(true)}
           />
           {startMutation.isError && (
             <p className="text-sm text-red-600">{getApiErrorMessage(startMutation.error, 'Could not start evaluation.')}</p>
